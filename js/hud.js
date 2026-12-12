@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const SPEAKER = { Yusuf: '#e9cf9b', Mom: '#ff9db1', Rami: '#ff6a5f', 'Mr. Silk': '#f2c14e', 'Imam Hamza': '#5fd3c4', Viper: '#6fe39a', Jinx: '#c9c9c9', Karim: '#e8b884', Fatima: '#f0b86a', Omar: '#8fb8e8', Tariq: '#c8c8c8', Leila: '#ff8fc0' };
 const DCOL = { old: '#e2c99a', downtown: '#9fb2c4', strip: '#6d4a7c', docks: '#8c9399', park: '#79ad62', suburb: '#d8d0c0', mid: '#c4b8a6', industrial: '#a39a8c' };
 const SOUL_WORDS = [[12, 'Halal'], [30, 'Slipping'], [50, 'Tempted'], [70, 'Lost'], [88, 'Haram'], [101, 'Gone']];
-const WM = 1140; // metres covered by the map image
+const WM = HALF * 2 + 180; // metres covered by the map image
 
 export const HUD = {
   el: {}, dq: null, cq: null, moneyShown: 0, ph: null,
@@ -16,7 +16,7 @@ export const HUD = {
     this.el.dialog.addEventListener('click', () => { G.pressed.Click = true; });
     this.mctx = this.el.mini.getContext('2d');
     const dpr = Math.min(2, window.devicePixelRatio || 1); this.el.mini.width = this.el.mini.height = 200 * dpr; this.dpr = dpr;
-    this.base = this.renderBase(1024);
+    this.base = this.renderBase(1536);
   },
   show(on) { this.el.hud.classList.toggle('hide', !on); },
   setChapter(t) { this.el.chap.textContent = t; },
@@ -216,7 +216,7 @@ export const HUD = {
     const labels = [[LM.home, 'Home'], [LM.shop, "Mom's shop"], [LM.mosque, 'Masjid an-Noor'], [LM.garage, "Rami's garage"], [LM.casino, 'Velvet Casino'], [LM.karim, "Karim's bakery"]];
     for (const [lm, t] of labels) { const [sx, sy] = toS(lm.x, lm.z); x.fillStyle = 'rgba(15,10,12,.85)'; const w = x.measureText(t).width + 12; x.fillRect(sx - w / 2, sy - 11, w, 22); x.fillStyle = '#fff'; x.fillText(t, sx, sy); }
     x.font = '400 22px Anton, Impact, sans-serif'; x.fillStyle = 'rgba(20,12,16,.55)';
-    for (const [t, wx, wz] of [['OLD QUARTER', -330, 260], ['DOWNTOWN', 40, -170], ['THE STRIP', 220, 160], ['THE DOCKS', 400, -330], ['SUBURBS', -200, -420], ['PARK', -230, -120]]) { const [sx, sy] = toS(wx, wz); x.fillText(t, sx, sy); }
+    for (const [t, wx, wz] of [['OLD QUARTER', -90, 260], ['DOWNTOWN', 280, -170], ['THE STRIP', 460, 160], ['THE DOCKS', 640, -400], ['THE HILLS', 100, -600], ['PARK', 10, -120], ['WEST TOWERS', -440, -360], ['PALM GARDENS', -400, 40], ['WESTSIDE', -560, 400], ['THE YARDS', 500, 610], ['SOUTH END', 40, 610]]) { const [sx, sy] = toS(wx, wz); x.fillText(t, sx, sy); }
     for (const b of this.blips()) { const [sx, sy] = toS(b.x, b.z); x.fillStyle = b.c; x.strokeStyle = '#111'; x.lineWidth = 2; x.beginPath(); if (b.sq) x.rect(sx - 6, sy - 6, 12, 12); else x.arc(sx, sy, b.r + 2, 0, 7); x.fill(); x.stroke(); }
     const P = G.player, p = P.car ? P.car.pos : P.pos, [sx, sy] = toS(p.x, p.z), h = P.car ? P.car.heading : P.heading;
     x.save(); x.translate(sx, sy); x.rotate(-h); x.fillStyle = '#fff'; x.strokeStyle = '#111'; x.lineWidth = 2;

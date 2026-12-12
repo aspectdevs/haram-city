@@ -35,7 +35,7 @@ const Grade = {
 };
 
 let renderer, scene, camera, composer, bloom, grade, canvas, isTouch, titleA = 0, menuFrame = 0;
-const titleFocus = new THREE.Vector3(-250, 0, 220);
+const titleFocus = new THREE.Vector3(-10, 0, 220);
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -192,4 +192,5 @@ async function boot() {
   }
 }
 
+if (/[?&]debug\b/.test(location.search)) window.HC = { G, Player, Story, HUD, Actors, Env, setPhase, step: (dt, n = 1) => { for (let i = 0; i < n; i++) step(dt); } };
 boot();

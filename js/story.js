@@ -1,5 +1,5 @@
 import { G, THREE, hyp, sleep, rng, clamp, angDiff, mat } from './core.js';
-import { LM, curb, door, bc, roadPos, setPhase, Env, makeMarker, N, LANE, onBlock, district } from './world.js';
+import { LM, curbO as curb, doorO as door, bc, roadX, roadZ, setPhase, Env, makeMarker, N, LANE, onBlock, district, OX, OZ } from './world.js';
 import { Vehicle, spawnNPC, Actors, toTraffic } from './actors.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
@@ -83,7 +83,7 @@ function claimCar(v) {
   v.owned = true; v.story = true; const i = cur.cars.indexOf(v); if (i >= 0) cur.cars.splice(i, 1);
   G.ownedCar = v;
 }
-const P = (i, j) => ({ x: roadPos(i), z: roadPos(j) });
+const P = (i, j) => ({ x: roadX(i), z: roadZ(j) });
 const off = (p, dx, dz) => ({ x: p.x + dx, z: p.z + dz, h: p.h });
 
 // ---------- Race ----------
@@ -208,10 +208,10 @@ const MISSIONS = [
     ch: 3, title: 'Fast Money', phase: 'sunset', outfit: 1, car: 'hatch', start: () => LM.drop, carSpot: () => curb(8, 8, 'e', 6),
     card: ['CHAPTER THREE', 'Fast Money', 'The South Side · 18:25'],
     async run() {
-      const st = LM.raceStart, side = roadPos(11) - 9.8;
+      const st = LM.raceStart, side = roadZ(11) - 9.8;
       const comet = storyCar('sports', '#c3162b', st); comet.storyAllow = true;
       const viperCar = storyCar('sports', '#1f9a5a', { x: st.x, z: st.z - 2 * LANE, h: st.h });
-      const dukeCar = storyCar('sports', '#6a3fb5', { x: st.x - 9, z: roadPos(11), h: st.h });
+      const dukeCar = storyCar('sports', '#6a3fb5', { x: st.x - 9, z: roadZ(11), h: st.h });
       const rami = npc('rami', { x: st.x + 2, z: side, h: 0 });
       const viper = npc('viper', { x: st.x - 1.5, z: side, h: 0 });
       await talk(rami, 'Meet Rami at the race start');
@@ -221,7 +221,7 @@ const MISSIONS = [
       Player.car.place(st.x, st.z, st.h);
       await race(comet, [viperCar, dukeCar], ['Viper', 'Duke']);
       HUD.banner('YOU WIN!', 'First place', false, 2600); Sound.win();
-      const rami2 = npc('rami', { x: roadPos(6) - 4, z: side, h: 0 });
+      const rami2 = npc('rami', { x: roadX(6) - 4, z: side, h: 0 });
       await goTo(off(rami2.pos, 0, 6), 'Pull over next to Rami', { r: 6 });
       await say([['Rami', "YUSUF! Four thousand dollars, bro! Half of it's yours."], ['Rami', 'And keep the Comet. You earned her.'], ['Yusuf', 'I... I won.'], ['Rami', "Mr. Silk heard about you. He'll want to meet. But first go see your mom. She's been calling everyone looking for you."]], rami2);
       earn(2000); addSoul(6); claimCar(comet);
@@ -361,9 +361,9 @@ function initWallets() {
   const glow = new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const gg = new THREE.RingGeometry(0.35, 0.5, 24).rotateX(-Math.PI / 2);
   let id = 0;
-  while (list.length < 14) {
+  while (list.length < 22) {
     const bx = Math.floor(r() * N), bz = Math.floor(r() * N), k = bc(bx, bz), d = district(bx, bz);
-    if ((bx === 1 && bz === 7) || (bx === 9 && bz === 7)) continue;
+    if ((bx === 1 + OX && bz === 7 + OZ) || (bx === 9 + OX && bz === 7 + OZ)) continue;
     const side = Math.floor(r() * 4), o = (r() - 0.5) * 50;
     const p = side === 0 ? { x: k.x + o, z: k.z - 29.6 } : side === 1 ? { x: k.x + o, z: k.z + 29.6 } : side === 2 ? { x: k.x - 29.6, z: k.z + o } : { x: k.x + 29.6, z: k.z + o };
     const w = { id: id++, x: p.x, z: p.z, found: !!S.wallets[id - 1] };

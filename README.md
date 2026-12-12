@@ -6,11 +6,11 @@ A 3D open-world story game that runs in the browser. No install, no build step.
 
 Yusuf Rahman is the most honest young man in the Old Quarter. He prays on time, runs deliveries for his mother's grocery and has never told a lie. Then an old friend rolls up in a red sports car and offers him five hundred dollars to drop off one package. Just this once.
 
-Over six chapters Yusuf slides from halal to haram: a shady delivery, a street race, lying to his mother, stealing a car, collecting debts for a loan shark. A soul meter tracks how far he has fallen, and the city's colours drain and turn red as it climbs. The last chapter ends in a choice, with two endings.
+Over six chapters Yusuf slides from halal to haram: a shady delivery, a street race, lying to his mother, stealing a car, collecting debts for a loan shark. A soul meter tracks how far he has fallen, and the city's colours drain and turn red as it climbs. The last chapter ends in a choice, with two endings. The full script is in [STORY.md](STORY.md).
 
 ## Features
 
-- A big procedural city: 12 × 12 blocks across an Old Quarter, downtown towers, a neon casino strip, docks with cranes and ships, a park, suburbs and an industrial zone, ringed by desert and mountains
+- A big procedural city: 18 × 18 blocks (about 1.5 km across). The Old Quarter, downtown, a neon casino strip and the docks sit in the middle, surrounded by the Hills, West Towers, Palm Gardens, the Westside, the South End and the Yards, all ringed by desert and mountains
 - Walk, run and drive. Arcade car handling with drifting, a chase camera and eight vehicle types
 - Traffic that follows the roads, pedestrians, parked cars you can steal (once Yusuf has fallen far enough) and a police wanted system
 - Day-to-night lighting: noon, sunset, night and a rainy midnight, with lit windows, street lamps, neon and bloom

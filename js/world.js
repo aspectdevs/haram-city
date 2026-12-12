@@ -2,13 +2,29 @@ import { G, THREE, mat, canvasTex, colliders, clamp, lerp, rng, pick, angDiff } 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------- City layout ----------
-export const N = 12, CELL = 80, ROAD = 16, HALF = (N * CELL) / 2, LANE = 4, SEA_X = 504, PARK = 6.6;
+export const N = 18, CELL = 80, ROAD = 16, HALF = (N * CELL) / 2, LANE = 4, SEA_X = HALF + 24, PARK = 6.6;
+// The story's original 12x12 city sits in the north-east of the grid; OX/OZ shift its block numbers
+export const OX = 6, OZ = 3;
 const R = rng(20261211);
 export const roadPos = (i) => -HALF + i * CELL;
 export const bc = (bx, bz) => ({ x: -HALF + bx * CELL + CELL / 2, z: -HALF + bz * CELL + CELL / 2 });
 export const blockOf = (x, z) => ({ bx: Math.floor((x + HALF) / CELL), bz: Math.floor((z + HALF) / CELL) });
 
 export function district(bx, bz) {
+  const ox = bx - OX, oz = bz - OZ;
+  if (ox >= 0 && ox < 12 && oz >= 0 && oz < 12) return coreDistrict(ox, oz);
+  // outer ring added around the original city
+  if (bz < OZ) return bx >= 14 ? 'docks' : bx <= 1 ? 'suburb' : bx < OX && bz === 0 ? 'park' : 'suburb';
+  if (bx <= 1) return 'suburb';
+  if (bx < OX) {
+    if (bx >= 3 && bx <= 4 && bz >= 8 && bz <= 9) return 'park';
+    if (bx >= 2 && bx <= 4 && bz >= 3 && bz <= 5) return 'downtown';
+    if (bz >= 15) return 'industrial';
+    return 'mid';
+  }
+  return bx >= 12 ? 'industrial' : 'mid';
+}
+function coreDistrict(bx, bz) {
   if (bx >= 10 && bz <= 5) return 'docks';
   if (bx >= 7 && bx <= 10 && bz >= 6 && bz <= 9) return 'strip';
   if ((bx === 2 || bx === 3) && (bz === 3 || bz === 4)) return 'park';
@@ -39,21 +55,24 @@ export function door(bx, bz, side, off = 0) {
   return { x: k.x + 30.2, z: k.z + off, h: Math.PI / 2 };
 }
 export const LM = {};
+const doorO = (bx, bz, s, o) => door(bx + OX, bz + OZ, s, o), curbO = (bx, bz, s, o) => curb(bx + OX, bz + OZ, s, o);
+export { doorO, curbO };
+export const roadX = (i) => roadPos(i + OX), roadZ = (j) => roadPos(j + OZ);
 function initLM() {
-  LM.home = door(1, 9, 'n', 6); LM.homeCar = curb(1, 9, 'n', 16);
-  LM.shop = door(2, 8, 'n', 0);
-  LM.mosque = door(1, 7, 'e', 0);
-  LM.fatima = door(0, 8, 'e', 12);
-  LM.karim = door(3, 10, 'n', 0);
-  LM.omar = door(2, 11, 'n', -18);
-  LM.garage = door(11, 2, 'w', 0);
-  LM.drop = door(8, 8, 'e', -10);
-  LM.casino = door(9, 7, 's', 0);
-  LM.gt = curb(6, 3, 'w', 0);
-  LM.raceStart = { x: roadPos(6) + 14, z: roadPos(11) + LANE, h: Math.PI / 2 };
-  LM.tariq = door(2, 0, 's', 0);
-  LM.leila = door(6, 9, 'n', 10);
-  LM.imamStreet = door(3, 10, 'w', 8);
+  LM.home = doorO(1, 9, 'n', 6); LM.homeCar = curbO(1, 9, 'n', 16);
+  LM.shop = doorO(2, 8, 'n', 0);
+  LM.mosque = doorO(1, 7, 'e', 0);
+  LM.fatima = doorO(0, 8, 'e', 12);
+  LM.karim = doorO(3, 10, 'n', 0);
+  LM.omar = doorO(2, 11, 'n', -18);
+  LM.garage = doorO(11, 2, 'w', 0);
+  LM.drop = doorO(8, 8, 'e', -10);
+  LM.casino = doorO(9, 7, 's', 0);
+  LM.gt = curbO(6, 3, 'w', 0);
+  LM.raceStart = { x: roadX(6) + 14, z: roadZ(11) + LANE, h: Math.PI / 2 };
+  LM.tariq = doorO(2, 0, 's', 0);
+  LM.leila = doorO(6, 9, 'n', 10);
+  LM.imamStreet = doorO(3, 10, 'w', 8);
 }
 initLM();
 
@@ -397,7 +416,7 @@ function genIndustrial(k) {
   for (let i = 0; i < 3; i++) if (R() < 0.7) containerStack(k.x - 16 + i * 8, k.z + 16, Math.PI / 2, 1 + Math.floor(R() * 2));
 }
 function genPark(bx, bz, k) {
-  const lake = bx === 3 && bz === 4;
+  const lake = (bx === 3 + OX && bz === 4 + OZ) || (bx === 3 && bz === 8) || (bx === 4 && bz === 9) || (bx === 3 && bz === 0);
   if (lake) {
     const wm = new THREE.Mesh(new THREE.CircleGeometry(17, 48), waterMat()); wm.rotation.x = -Math.PI / 2; wm.position.set(k.x, 0.28, k.z); wm.receiveShadow = true; scene.add(wm);
     const rim = new THREE.Mesh(new THREE.RingGeometry(17, 18.2, 48), mat('#cdbb9a')); rim.rotation.x = -Math.PI / 2; rim.position.set(k.x, 0.29, k.z); rim.receiveShadow = true; scene.add(rim);
@@ -658,13 +677,13 @@ function buildGround() {
   const sandT = canvasTex(256, 256, (x, w, h) => noiseFill(x, w, h, '#d6bf93', 0.1, 9000), { repeat: [600, 1000] });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(4504, 8000), new THREE.MeshStandardMaterial({ map: sandT, roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(SEA_X - 2252, -0.03, 0); ground.receiveShadow = true; scene.add(ground);
-  const asT = canvasTex(256, 256, (x, w, h) => noiseFill(x, w, h, '#4a4a4c', 0.16, 12000), { repeat: [130, 130] });
+  const asT = canvasTex(256, 256, (x, w, h) => noiseFill(x, w, h, '#4a4a4c', 0.16, 12000), { repeat: [195, 195] });
   G.asphalt = new THREE.MeshStandardMaterial({ map: asT, roughness: 0.92, metalness: 0 });
   const as = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2 + 18, HALF * 2 + 18), G.asphalt);
   as.rotation.x = -Math.PI / 2; as.position.y = 0; as.receiveShadow = true; scene.add(as);
   const quay = new THREE.Mesh(new THREE.PlaneGeometry(SEA_X - HALF - 9, HALF * 2 + 18), mat('#9b968c', { roughness: 0.9 }));
   quay.rotation.x = -Math.PI / 2; quay.position.set((HALF + 9 + SEA_X) / 2, 0.005, 0); quay.receiveShadow = true; scene.add(quay);
-  box(2.5, 2.4, 1400, '#8c877d', SEA_X + 1.2, -2.38, 0, { cast: false });
+  box(2.5, 2.4, HALF * 2 + 200, '#8c877d', SEA_X + 1.2, -2.38, 0, { cast: false });
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 8000), waterMat());
   sea.rotation.x = -Math.PI / 2; sea.position.set(SEA_X + 2000, -0.9, 0); sea.receiveShadow = true; scene.add(sea);
   waterNormal.repeat.set(220, 440);
@@ -676,23 +695,24 @@ function buildGround() {
   inst(sg, new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w, h) => noiseFill(x, w, h, '#6f9a4a', 0.18, 9000), { repeat: [10, 10] }), roughness: 1 }), walks.grass, place, { cast: false });
   // world bounds
   colliders.add({ x0: SEA_X, x1: 3000, z0: -3000, z1: 3000, h: -1 });
-  colliders.add({ x0: -3000, x1: -640, z0: -3000, z1: 3000, h: -1 });
-  colliders.add({ x0: -3000, x1: 3000, z0: -3000, z1: -640, h: -1 });
-  colliders.add({ x0: -3000, x1: 3000, z0: 640, z1: 3000, h: -1 });
+  const EDGE = HALF + 160;
+  colliders.add({ x0: -3000, x1: -EDGE, z0: -3000, z1: 3000, h: -1 });
+  colliders.add({ x0: -3000, x1: 3000, z0: -3000, z1: -EDGE, h: -1 });
+  colliders.add({ x0: -3000, x1: 3000, z0: EDGE, z1: 3000, h: -1 });
   // distant mountains and dunes
   const mts = [];
   for (let i = 0; i < 46; i++) {
     const a = Math.PI * 0.55 + (i / 46) * Math.PI * 1.9 + (R() - 0.5) * 0.1;
-    const r = 1500 + R() * 900;
+    const r = HALF + 1260 + R() * 900;
     mts.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, s: 260 + R() * 380, h: 120 + R() * 260 });
   }
   const mtMat = new THREE.MeshBasicMaterial({ color: '#b89a78', fog: false });
   G.mountainMat = mtMat;
   inst(new THREE.ConeGeometry(1, 1, 6).translate(0, 0.5, 0), mtMat, mts, (d, m) => { d.position.set(m.x, -5, m.z); d.scale.set(m.s, m.h, m.s); d.rotation.y = R() * 6; }, { cast: false, recv: false });
   const dunes = [];
-  for (let i = 0; i < 70; i++) {
-    const x = -1100 + R() * 1550, z = -1100 + R() * 2200;
-    if (Math.abs(x) < 660 && Math.abs(z) < 660) continue;
+  for (let i = 0; i < 110; i++) {
+    const x = -(HALF + 620) + R() * (HALF * 2 + 690), z = -(HALF + 620) + R() * (HALF * 2 + 1240);
+    if (Math.abs(x) < HALF + 180 && Math.abs(z) < HALF + 180) continue;
     dunes.push({ x, z, s: 30 + R() * 70 });
   }
   inst(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ map: sandT, color: '#e6cf9f', roughness: 1 }), dunes, (d, m) => { d.position.set(m.x, -1, m.z); d.scale.set(m.s, m.s * 0.12, m.s * 0.8); d.rotation.y = R() * 6; }, { cast: false });
@@ -712,12 +732,13 @@ function buildBillboards() {
 }
 
 // ---------- Generate everything ----------
+const K = (bx, bz) => bx + OX + ',' + (bz + OZ);
 const CUSTOM = {
-  '1,7': { whole: true, build: buildMosque },
-  '9,7': { whole: true, build: buildCasino },
-  '11,2': { whole: true, build: buildGarage },
-  '2,8': { skip: (i, j) => i === 1 && j === 0, build: (k) => buildShop(k, 'UMM YUSUF GROCERY', { wall: '#eddcb6', aw1: '#c8302e', aw2: '#f4efe4', bg: '#1f5f4a', fg: '#f6d77a', crates: [[-3.5, '#f08a24'], [-1.8, '#6aa83a'], [1.8, '#d93a2b'], [3.5, '#f2d03b']] }) },
-  '3,10': { skip: (i, j) => i === 1 && j === 0, build: (k) => buildShop(k, "KARIM'S BAKERY", { wall: '#e6cfa3', aw1: '#6b3f22', aw2: '#efe2c4', bg: '#5a3418', fg: '#fbe6b8', crates: [[-3, '#d9a35a'], [3, '#c98a3e']] }) },
+  [K(1, 7)]: { whole: true, build: buildMosque },
+  [K(9, 7)]: { whole: true, build: buildCasino },
+  [K(11, 2)]: { whole: true, build: buildGarage },
+  [K(2, 8)]: { skip: (i, j) => i === 1 && j === 0, build: (k) => buildShop(k, 'UMM YUSUF GROCERY', { wall: '#eddcb6', aw1: '#c8302e', aw2: '#f4efe4', bg: '#1f5f4a', fg: '#f6d77a', crates: [[-3.5, '#f08a24'], [-1.8, '#6aa83a'], [1.8, '#d93a2b'], [3.5, '#f2d03b']] }) },
+  [K(3, 10)]: { skip: (i, j) => i === 1 && j === 0, build: (k) => buildShop(k, "KARIM'S BAKERY", { wall: '#e6cfa3', aw1: '#6b3f22', aw2: '#efe2c4', bg: '#5a3418', fg: '#fbe6b8', crates: [[-3, '#d9a35a'], [3, '#c98a3e']] }) },
 };
 
 export function buildWorld(sc, progress) {
@@ -738,9 +759,10 @@ export function buildWorld(sc, progress) {
     streetProps(bx, bz, k, d);
   }
   progress && progress(0.45, 'Raising the towers…');
-  for (const z of [-420, -260, -100]) buildCrane(497, z);
+  for (const z of [-660, -500, -420, -260, -100]) buildCrane(SEA_X - 7, z);
   buildShip(SEA_X + 40, -300, '#7a2b2b');
   buildShip(SEA_X + 70, -60, '#24506e');
+  buildShip(SEA_X + 55, -560, '#2f5a3a');
   genMarkings();
   buildGround();
   buildBuildings();
