@@ -5,6 +5,8 @@ import { Player } from './player.js';
 import { HUD } from './hud.js';
 import { Sound } from './audio.js';
 import { Story, loadSave } from './story.js';
+import { Fight } from './fight.js';
+import { Radio, STATIONS, DHIKR } from './radio.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -94,7 +96,32 @@ function setupInput() {
     tb.addEventListener('pointerup', () => (G.tbtn.run = G.tbtn.brake = false));
     tb.addEventListener('pointercancel', () => (G.tbtn.run = G.tbtn.brake = false));
     $('tM').addEventListener('click', openMenu);
+    $('tP').addEventListener('pointerdown', (e) => { e.preventDefault(); G.pressed.Punch = true; });
+    $('tR').addEventListener('pointerdown', (e) => { e.preventDefault(); if (Player.car) G.radioNext(); });
   }
+}
+
+// radio: R cycles stations while driving
+let radioShow = 0, dhikrT = 0, dhikrI = 0, wasInCar = false;
+G.radioNext = () => {
+  Sound.init();
+  Radio.set((Radio.st + 1) % STATIONS.length);
+  const S = STATIONS[Radio.st];
+  $('rName').textContent = S.name;
+  $('rSub').textContent = S.songs && S.songs.length ? `${S.sub} · Now playing: ${S.songs[Math.floor(Math.random() * S.songs.length)]}` : (S.sub || 'Press R to turn it back on');
+  radioShow = 4; dhikrT = 3.5;
+};
+function updateRadioHud(dt) {
+  const inCar = !!(Player.car && G.mode === 'play');
+  if (inCar && !wasInCar && Radio.st > 0) { $('rName').textContent = STATIONS[Radio.st].name; $('rSub').textContent = STATIONS[Radio.st].sub; radioShow = 2.5; }
+  wasInCar = inCar;
+  radioShow -= dt;
+  if (inCar && Radio.st === 3 && radioShow <= 0) {
+    dhikrT -= dt;
+    if (dhikrT <= 0) { const [a, b] = DHIKR[dhikrI++ % DHIKR.length]; $('rName').textContent = a; $('rSub').textContent = `${b} · SALAH 99.1`; dhikrT = 7; }
+    $('radio').classList.toggle('hide', dhikrT < 1 || G.lock); return;
+  }
+  $('radio').classList.toggle('hide', !(inCar && radioShow > 0) || G.lock);
 }
 
 async function startGame(fresh) {
@@ -133,11 +160,12 @@ function step(dt) {
     Actors.update(dt);
   } else if (G.mode === 'play' && !G.paused) {
     G.t += dt;
-    Player.update(dt); Actors.update(dt); Story.update(dt); Player.updateCamera(dt);
+    Player.update(dt); Fight.update(dt); Actors.update(dt); Story.update(dt); Player.updateCamera(dt);
   }
   if (!G.paused) { G.uni.uTime.value = G.t; updateWorld(dt, G.focus, camera, renderer); }
   HUD.update(G.paused ? 0 : dt);
   Sound.update(dt);
+  updateRadioHud(dt);
   const s = G.soulShown / 100, u = grade.uniforms;
   u.uSat.value = 1.12 - 0.5 * s; u.uTint.value.set(1 + 0.14 * s, 1 - 0.05 * s, 1 - 0.1 * s);
   u.uVig.value = 0.28 + 0.45 * s; u.uGrain.value = 0.015 + 0.05 * s; u.uAb.value = s > 0.8 ? (s - 0.8) * 0.02 : 0; u.uTime.value = G.t % 100;
@@ -163,7 +191,7 @@ async function boot() {
     if (document.fonts) await Promise.race([document.fonts.load('40px Anton').then(() => document.fonts.ready), sleep(2500)]).catch(() => {});
     progress(0.15, 'Laying out the streets…'); await nextFrame();
     buildWorld(scene, progress); await nextFrame();
-    Actors.init(scene); Player.init(scene); HUD.init(); Story.init(scene);
+    Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene);
     G.focus = titleFocus; Actors.respawnAll(titleFocus);
     progress(0.85, 'Waking up the city…'); await nextFrame();
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));

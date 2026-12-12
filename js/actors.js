@@ -111,7 +111,7 @@ export const LOOKS = {
   goon: { skin: '#a77650', top: '#111214', shirt: '#2a2a2a', bottom: '#111214', glasses: true, bald: true },
 };
 const SKINS = ['#8d5524', '#c68642', '#e0ac69', '#b9825a', '#a86b42', '#6b4226', '#d1a07a'];
-function randomLook() {
+export function randomLook() {
   const skin = pick(SKINS), r = Math.random();
   if (r < 0.38) return { skin, hijab: pick(['#7b2d43', '#2f5d62', '#c47f2c', '#3a3a5a', '#e8e0d0', '#5a2a5a', '#1d1d1d', '#b8574a']), top: pick(['#3e4a61', '#2b2b2b', '#5a4a3a', '#6b2a3a', '#2f4a3a', '#8a7a6a']), get long() { return this.top; } };
   if (r < 0.55) return { skin, top: pick(['#f3f0e8', '#e2dccd', '#cfc8b8', '#9a9a9a']), get long() { return this.top; }, kufi: Math.random() < 0.6 ? '#ffffff' : null, beard: Math.random() < 0.7, hair: '#1a120c' };
@@ -411,6 +411,7 @@ function corner(k, idx) { return { x: k.x + (idx === 1 || idx === 2 ? 30 : -30),
 class Ped {
   constructor() { this.h = makeHuman(randomLook()); scene.add(this.h.root); this.pos = new THREE.Vector3(); this.heading = 0; this.speed = 1.3; this.dodge = null; this.alive = true; }
   spawn(focus) {
+    this.mode = null; this.ko = 0; this.hp = 2; this.h.root.rotation.x = 0; this.h.body.rotation.y = 0;
     for (let t = 0; t < 12; t++) {
       const { bx, bz } = blockOf(focus.x + rand(-110, 110), focus.z + rand(-110, 110));
       if (bx < 0 || bz < 0 || bx >= N || bz >= N) continue;
@@ -442,6 +443,7 @@ class Ped {
     this.target = corner(bc(this.bx, this.bz), this.idx);
   }
   update(dt) {
+    if (this.mode && G.fightUpdate && G.fightUpdate(this, dt)) return;
     let vx = 0, vz = 0;
     if (this.dodge) {
       this.dodge.t -= dt; vx = this.dodge.x; vz = this.dodge.z;
@@ -497,6 +499,7 @@ function carCollisions() {
         A.vx += (dx * j) / ma; A.vz += (dz * j) / ma; Bv.vx -= (dx * j) / mb; Bv.vz -= (dz * j) / mb;
         A.impact = Math.max(A.impact, -rv); Bv.impact = Math.max(Bv.impact, -rv);
         for (const C of [A, Bv]) if (C.kind === 'traffic' && -rv > 3) { C.stun = 2; C.speed *= 0.3; }
+        if (-rv > 6 && ((A.kind === 'police' && Bv.kind === 'player') || (Bv.kind === 'police' && A.kind === 'player'))) G.crime && G.crime('cop');
         A.speed = A.vx * A.fx + A.vz * A.fz; Bv.speed = Bv.vx * Bv.fx + Bv.vz * Bv.fz;
       }
     }
@@ -526,8 +529,22 @@ function updatePolice(v, dt, P) {
 }
 
 // ---------- NPCs (story characters) ----------
+function makePram() {
+  const root = new THREE.Group(), g = [];
+  g.push(part(new THREE.BoxGeometry(0.62, 0.36, 0.95), '#2b4a7a', 0, 0.62, 0));
+  g.push(part(new THREE.CylinderGeometry(0.33, 0.33, 0.64, 14, 1, false, 0, Math.PI), '#1f3a63', 0, 0.8, -0.3, { rz: Math.PI / 2 }));
+  g.push(part(new THREE.BoxGeometry(0.56, 0.06, 0.6), '#f4efe2', 0, 0.82, 0.12));
+  g.push(part(new THREE.SphereGeometry(0.12, 12, 10), '#b9825a', 0, 0.9, -0.12));
+  g.push(part(new THREE.SphereGeometry(0.105, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), '#ffffff', 0, 0.94, -0.13));
+  for (const [x, z] of [[-0.3, 0.38], [0.3, 0.38], [-0.3, -0.38], [0.3, -0.38]]) g.push(part(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 12), '#151515', x, 0.13, z, { rz: Math.PI / 2 }));
+  g.push(part(new THREE.BoxGeometry(0.05, 0.05, 0.05), '#999', -0.3, 0.38, 0.38), part(new THREE.BoxGeometry(0.05, 0.05, 0.05), '#999', 0.3, 0.38, 0.38));
+  g.push(part(new THREE.CylinderGeometry(0.025, 0.025, 0.7, 6), '#2a2a2a', 0, 1.05, 0.62, { rz: Math.PI / 2 }));
+  for (const x of [-0.3, 0.3]) g.push(part(new THREE.CylinderGeometry(0.02, 0.02, 0.62, 6), '#2a2a2a', x, 0.78, 0.55, { rx: -0.5 }));
+  const m = new THREE.Mesh(mergeGeometries(g), humanMat); m.castShadow = true; root.add(m);
+  return { root, body: root, anim() {} };
+}
 export function spawnNPC(key, p, name) {
-  const h = makeHuman(LOOKS[key] || LOOKS.tariq);
+  const h = key === 'faris' ? makePram() : makeHuman(LOOKS[key] || LOOKS.tariq);
   scene.add(h.root);
   const n = { key, name: name || key, h, pos: new THREE.Vector3(p.x, groundY(p.x, p.z), p.z), heading: p.h || 0, alive: true };
   n.remove = () => { if (!n.alive) return; n.alive = false; scene.remove(h.root); const i = G.npcs.indexOf(n); if (i >= 0) G.npcs.splice(i, 1); };
@@ -613,7 +630,7 @@ export const Actors = {
     }
   },
   updateWanted(dt) {
-    const want = G.wanted ? Math.min(4, G.wanted + 1) : 0;
+    const want = G.wanted ? Math.min(7, G.wanted + 1 + (G.wanted >= 4 ? 1 : 0)) : 0;
     this.police = this.police.filter((v) => v.alive);
     const P = G.player.car ? G.player.car.pos : G.player.pos;
     if (!G.wanted) {
@@ -626,7 +643,7 @@ export const Actors = {
     for (const v of this.police) nd = Math.min(nd, hyp(v.pos.x, v.pos.z, P.x, P.z));
     G.nearestCop = nd;
     // escaping
-    if (nd > 110) { G.escapeT = (G.escapeT || 0) + dt; if (G.escapeT > 7) { G.wanted--; G.escapeT = 0; const far = this.police.sort((a, b) => hyp(b.pos.x, b.pos.z, P.x, P.z) - hyp(a.pos.x, a.pos.z, P.x, P.z))[0]; if (far) far.remove(); } }
+    if (nd > 110) { G.escapeT = (G.escapeT || 0) + dt; if (G.escapeT > 6 + G.wanted * 1.5) { G.wanted--; G.escapeT = 0; const far = this.police.sort((a, b) => hyp(b.pos.x, b.pos.z, P.x, P.z) - hyp(a.pos.x, a.pos.z, P.x, P.z))[0]; if (far) far.remove(); } }
     else G.escapeT = Math.max(0, (G.escapeT || 0) - dt * 2);
     // busted
     const pspeed = G.player.car ? Math.abs(G.player.car.speed) : G.player.speed;
@@ -642,7 +659,7 @@ export const Actors = {
       const dx = x - P.x, dz = z - P.z;
       if ((dx * fx + dz * fz) / Math.hypot(dx, dz) > 0.5 && t < 12) continue; // avoid spawning in view
       if (pointBlocked(x, z, 2)) continue;
-      const v = new Vehicle('police', '#14161a'); v.kind = 'police';
+      const v = new Vehicle('police', '#14161a'); v.kind = 'police'; v.spec.max = 34 + G.wanted * 2.4; v.spec.acc = 13 + G.wanted;
       v.place(x, z, Math.atan2(P.x - x, P.z - z)); this.police.push(v);
       return v;
     }

@@ -30,7 +30,9 @@ export const Player = {
     const ax = lock ? { x: 0, y: 0 } : axis();
     const ldx = G.mouse.dx + G.look.dx, ldy = G.mouse.dy + G.look.dy;
     if (ldx || ldy) { this.camYaw -= ldx * 0.0028; this.camPitch = clamp(this.camPitch + ldy * 0.0022, -0.2, 1.15); this.lastLook = G.t; }
+    if (G.jack) { HUD.prompt(null); return; }
     if (this.car) this.updateCar(dt, ax, lock); else this.updateFoot(dt, ax);
+    if (this.car && !lock && hit('KeyR')) G.radioNext && G.radioNext();
     if (!lock) this.interact(); else HUD.prompt(null);
     if (!lock && hit('KeyC')) this.callCar();
   },
@@ -74,7 +76,7 @@ export const Player = {
       for (const v of G.vehicles) {
         if (v.kind === 'police') continue;
         const d = hyp(v.pos.x, v.pos.z, this.pos.x, this.pos.z);
-        if (d < 3.5 && d < bd) { bd = d; const mine = v.owned || v.storyAllow; best = { label: mine ? 'Get in' : (G.canSteal && G.canSteal() ? 'Steal this car' : 'Get in'), act: () => this.tryEnter(v) }; }
+        if (d < 3.5 && d < bd && Math.abs(v.speed) < 7) { bd = d; const mine = v.owned || v.storyAllow; best = { label: mine ? 'Get in' : (G.canSteal && G.canSteal() ? (v.kind === 'traffic' ? 'Carjack the driver' : 'Steal this car') : 'Get in'), act: () => this.tryEnter(v) }; }
       }
     }
     if (!best && inCar && Math.abs(this.car.speed) < 4) best = { label: 'Get out', act: () => this.leaveCar() };
@@ -84,8 +86,8 @@ export const Player = {
   tryEnter(v) {
     if (v.owned || v.storyAllow) return this.enterCar(v);
     if (!(G.canSteal && G.canSteal())) { HUD.toast("That's not your car. Yusuf doesn't steal. Not yet.", 'calm'); return; }
-    G.onSteal && G.onSteal(v);
-    this.enterCar(v);
+    G.onSteal && G.onSteal(v, v.kind === 'traffic');
+    if (G.fight) G.fight.startJack(v); else this.enterCar(v);
   },
   enterCar(v) {
     v.ai = null; v.kind = 'player'; v.stun = 0;

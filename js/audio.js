@@ -1,4 +1,5 @@
 import { G, clamp } from './core.js';
+import { Radio } from './radio.js';
 
 // All sound is synthesised with WebAudio, so the page ships no audio files.
 export const Sound = {
@@ -39,6 +40,7 @@ export const Sound = {
       // horn
       this.hornGain = ctx.createGain(); this.hornGain.gain.value = 0; this.hornGain.connect(this.master);
       for (const f of [392, 494]) { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f; const hf = ctx.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 1400; o.connect(hf); hf.connect(this.hornGain); o.start(); }
+      Radio.setup(this);
       this.ok = true;
     } catch (e) { this.ok = false; }
   },
@@ -65,6 +67,12 @@ export const Sound = {
   fail() { [392, 330, 262].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.1, i * 0.18)); },
   win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.3, 'triangle', 0.09, i * 0.1)); },
   beep(hi) { this.tone(hi ? 1320 : 660, hi ? 0.5 : 0.22, 'square', 0.08); },
+  whoosh() { this.noiseBurst(0.12, 0.05, 1600); },
+  punch() { this.noiseBurst(0.09, 0.3, 900); this.tone(110, 0.12, 'sine', 0.25, 0, 60); },
+  thud() { this.tone(70, 0.25, 'sine', 0.3, 0, 40); this.noiseBurst(0.18, 0.15, 300); },
+  glass() { for (let i = 0; i < 5; i++) this.tone(2400 + Math.random() * 2600, 0.12, 'triangle', 0.04, i * 0.025); this.noiseBurst(0.3, 0.16, 6000); },
+  door() { this.noiseBurst(0.06, 0.18, 1200); this.tone(320, 0.05, 'square', 0.05); },
+  engineStart() { this.tone(60, 0.5, 'sawtooth', 0.08, 0, 120); this.noiseBurst(0.4, 0.08, 500); },
   ring() { for (let i = 0; i < 2; i++) { this.tone(1200, 0.12, 'sine', 0.06, i * 0.3); this.tone(1500, 0.12, 'sine', 0.06, i * 0.3 + 0.13); } },
   update(dt) {
     if (!this.ok) return;
@@ -81,6 +89,7 @@ export const Sound = {
     this.rainGain.gain.setTargetAtTime((G.rainAmt || 0) * 0.12, t, 0.5);
     this.droneGain.gain.setTargetAtTime((G.soulShown / 100) ** 1.5 * 0.05, t, 1);
     this.ambGain.gain.setTargetAtTime(G.mode === 'play' ? 0.05 : 0.03, t, 0.5);
+    Radio.update(!!car && !G.paused);
     this.hornGain.gain.setTargetAtTime(car && (G.keys.KeyH || G.tbtn.horn) ? 0.05 : 0, t, 0.02);
   },
 };

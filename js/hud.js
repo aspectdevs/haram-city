@@ -3,7 +3,7 @@ import { N, HALF, SEA_X, bc, district, mapData, LM, Env, PHASES } from './world.
 import { Sound } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
-const SPEAKER = { Yusuf: '#e9cf9b', Mom: '#ff9db1', Rami: '#ff6a5f', Rayyan: '#f2c14e', Muhammad: '#3fe0b0', Bodyguard: '#9a9a9a', 'Imam Hamza': '#5fd3c4', Viper: '#6fe39a', Jinx: '#c9c9c9', Karim: '#e8b884', Fatima: '#f0b86a', Omar: '#8fb8e8', Tariq: '#c8c8c8', Leila: '#ff8fc0', 'Officer Noor': '#7aa6ff', 'Pastor Ron': '#c9a6ff' };
+const SPEAKER = { Yusuf: '#e9cf9b', Mom: '#ff9db1', Rami: '#ff6a5f', Rayyan: '#f2c14e', Muhammad: '#3fe0b0', Bodyguard: '#9a9a9a', 'Imam Hamza': '#5fd3c4', Viper: '#6fe39a', Jinx: '#c9c9c9', Karim: '#e8b884', Fatima: '#f0b86a', Omar: '#8fb8e8', Tariq: '#c8c8c8', Leila: '#ff8fc0', 'Officer Noor': '#7aa6ff', 'Pastor Ron': '#c9a6ff', Faris: '#ffd6e7' };
 const DCOL = { old: '#e2c99a', downtown: '#9fb2c4', strip: '#6d4a7c', docks: '#8c9399', park: '#79ad62', suburb: '#d8d0c0', mid: '#c4b8a6', industrial: '#a39a8c' };
 const SOUL_WORDS = [[12, 'Halal'], [30, 'Slipping'], [50, 'Tempted'], [70, 'Lost'], [88, 'Haram'], [101, 'Gone']];
 const WM = HALF * 2 + 180; // metres covered by the map image
@@ -140,6 +140,9 @@ export const HUD = {
     const w = SOUL_WORDS.find((x) => G.soulShown < x[0]); el.soulWord.textContent = w ? w[1] : 'Gone';
     el.clock.textContent = G.clockText || PHASES[Env.phase].clock;
     this.stars.forEach((s, i) => s.classList.toggle('on', i < G.wanted));
+    const wl = ['', 'SUS', 'HARAM', 'VERY HARAM', 'ASTAGHFIRULLAH', 'RAYYAN MODE'][G.wanted] || '';
+    if (wl !== this._wl) { this._wl = wl; document.getElementById('wantLab').textContent = wl; }
+    const hp = Math.round(G.hp ?? 100); if (hp !== this._hp) { this._hp = hp; const hb = document.getElementById('hpBar'); hb.classList.toggle('hide', hp >= 100); hb.firstElementChild.style.width = hp + '%'; hb.firstElementChild.style.background = hp < 35 ? '#ff4a5a' : '#7fe07a'; }
     el.stars.classList.toggle('flash', G.wanted > 0 && G.nearestCop < 70);
     const car = G.player.car;
     el.speedo.classList.toggle('hide', !car);

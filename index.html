@@ -48,9 +48,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 #money{font:400 28px/1 Anton,Impact,sans-serif;color:#8fe28a;text-shadow:0 2px 10px rgba(0,0,0,.6)}
 #stars{display:flex;gap:4px;height:22px}
 #stars i{width:22px;height:22px;background:rgba(255,255,255,.18);clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
-#stars i.on{background:#fff}
+#stars i.on{background:#ff4a5a;box-shadow:none}
+#want{display:flex;align-items:center;gap:8px}
+#wantLab{font:400 16px/1 Anton,Impact,sans-serif;letter-spacing:.06em;color:#ff4a5a;text-shadow:0 2px 8px rgba(0,0,0,.7)}
+#hpBar{width:150px;height:7px;border-radius:4px;background:rgba(0,0,0,.45);overflow:hidden}#hpBar i{display:block;height:100%;width:100%;background:#7fe07a;transition:width .15s}
+#radio{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:6;text-align:center;padding:8px 16px;pointer-events:none;transition:opacity .4s}
+#radio b{display:block;font:400 22px/1.1 Anton,Impact,sans-serif;letter-spacing:.05em}
+#radio span{font:600 13px/1.3 Barlow;color:#d9cbbb}
+#radio.hide{display:block;opacity:0}
 #stars.flash i.on{animation:fl .5s steps(2) infinite}
-@keyframes fl{50%{background:var(--red)}}
+@keyframes fl{50%{background:#fff}}
 #soul{width:230px;padding:8px 12px 10px}
 #soul .lab{display:flex;justify-content:space-between;font:700 12px/1 Barlow;letter-spacing:.04em;color:#d9cbbb}
 #soul .lab b{color:#fff}
@@ -115,6 +122,15 @@ body.talk #miniWrap,body.talk #speedo{opacity:0}
 #mapBox{width:min(92vw,86vh);padding:12px}
 #bigMap{width:100%;aspect-ratio:1;display:block;border-radius:6px}
 #mapBox p{margin:8px 4px 0;font:600 14px Barlow;color:#cdbfae;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+#credits{position:fixed;inset:0;z-index:36;background:#07040a;overflow:hidden;cursor:pointer}
+#crRoll{position:absolute;left:0;right:0;top:100%;text-align:center;animation:roll 26s linear forwards}
+@keyframes roll{to{transform:translateY(calc(-100% - 100vh))}}
+#crRoll h2{font:400 clamp(56px,9vw,110px)/1 Anton,Impact,sans-serif;margin:0 0 40px}#crRoll h2 b{color:var(--red);font-weight:400}
+#crRoll p{font:600 20px/1.5 Barlow;color:#efe4d4;margin:6px 0}#crRoll p i{display:block;font:500 15px Barlow;color:#a99c8c;font-style:normal}
+#crRoll p.h{margin-top:46px;font:700 13px Barlow;letter-spacing:.3em;text-transform:uppercase;color:var(--sand)}
+#crFinal{position:absolute;inset:0;display:grid;place-content:center;text-align:center;opacity:0;animation:crIn 1.6s ease 25s forwards}#crFinal small{font:700 14px Barlow;letter-spacing:.4em;color:var(--red)}#crFinal h3{margin:12px 0 18px;font:400 clamp(44px,8vw,96px)/1.05 Anton,Impact,sans-serif}#crFinal p{font:500 17px Barlow;color:#a99c8c;margin:0}
+@keyframes crIn{to{opacity:1}}
+#crSkip{position:absolute;bottom:18px;left:0;right:0;text-align:center;font:500 13px Barlow;color:#6f6458;margin:0}
 #ending{position:fixed;inset:0;z-index:35;display:grid;place-items:center;background:rgba(8,4,6,.82);text-align:center;padding:20px}
 #ending .in{max-width:640px}
 #ending small{font:700 14px Barlow;letter-spacing:.3em;color:var(--red)}
@@ -126,7 +142,7 @@ body.talk #miniWrap,body.talk #speedo{opacity:0}
 #joy{position:absolute;left:24px;bottom:24px;width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.25);pointer-events:auto}
 #joy i{position:absolute;left:45px;top:45px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.55)}
 .tb{position:absolute;width:66px;height:66px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(20,12,16,.55);font:800 18px Barlow;pointer-events:auto;display:grid;place-items:center}
-#tE{right:24px;bottom:110px}#tB{right:104px;bottom:40px}#tM{right:24px;bottom:30px;width:56px;height:56px;font-size:14px}
+#tE{right:24px;bottom:110px}#tP{right:104px;bottom:120px}#tR{right:184px;bottom:40px;width:56px;height:56px;font-size:14px}#tB{right:104px;bottom:40px}#tM{right:24px;bottom:30px;width:56px;height:56px;font-size:14px}
 body.touch #miniWrap{left:auto;right:16px;top:auto;bottom:190px;width:130px;height:130px}
 body.touch #speedo{right:auto;left:50%;transform:translateX(-50%);bottom:12px;text-align:center}
 body.touch #prompt{bottom:180px}
@@ -145,11 +161,13 @@ body.touch #prompt{bottom:180px}
   <div id="stats">
     <div id="clock">12:40</div>
     <div id="money">$0</div>
-    <div id="stars"><i></i><i></i><i></i></div>
+    <div id="want"><span id="wantLab"></span><div id="stars"><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div id="hpBar" class="hide"><i></i></div>
     <div id="soul" class="panel"><div class="lab"><span>HALAL</span><b id="soulWord">Halal</b><span>HARAM</span></div><div id="soulBar"><div id="soulMark"></div></div></div>
   </div>
   <div id="timer" class="hide"><small id="timerLab">TIME</small><span id="timerVal">0:00</span></div>
   <div id="toasts"></div>
+  <div id="radio" class="panel hide"><b id="rName"></b><span id="rSub"></span></div>
   <div id="miniWrap"><canvas id="mini" width="200" height="200"></canvas></div>
   <div id="speedo" class="hide"><span id="spd">0</span><small>KM/H</small></div>
   <div id="prompt" class="panel hide"><kbd>E</kbd><span id="promptText"></span></div>
@@ -160,14 +178,14 @@ body.touch #prompt{bottom:180px}
   <div id="banner" class="hide"><h2 id="bTitle">MISSION COMPLETE</h2><p id="bSub"></p></div>
 </div>
 
-<div id="touch" class="hide"><div id="joy"><i></i></div><button class="tb" id="tE">E</button><button class="tb" id="tB">RUN</button><button class="tb" id="tM">MENU</button></div>
+<div id="touch" class="hide"><div id="joy"><i></i></div><button class="tb" id="tE">E</button><button class="tb" id="tB">RUN</button><button class="tb" id="tM">MENU</button><button class="tb" id="tP">HIT</button><button class="tb" id="tR">FM</button></div>
 
 <div id="title" class="hide"><div class="in">
   <h1 id="logo"><span>HARAM</span><em>CITY</em></h1>
   <p id="tag">Yusuf was the most honest man in the Old Quarter. Every fall starts with three words: <b>just this once</b>.</p>
   <button class="btn" id="bNew">NEW STORY<small>Seven chapters · two endings</small></button>
   <button class="btn alt hide" id="bCont">CONTINUE<small id="contSub"></small></button>
-  <div id="keys"><b>W A S D</b> walk / drive &nbsp; <b>Mouse</b> look &nbsp; <b>E</b> talk, get in/out &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> handbrake &nbsp; <b>H</b> horn &nbsp; <b>C</b> call your car &nbsp; <b>M</b> map &nbsp; <b>Esc</b> pause</div>
+  <div id="keys"><b>W A S D</b> walk / drive &nbsp; <b>Mouse</b> look &nbsp; <b>E</b> talk, get in/out &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> handbrake &nbsp; <b>H</b> horn &nbsp; <b>C</b> call your car &nbsp; <b>F</b> / <b>Click</b> punch &nbsp; <b>R</b> radio &nbsp; <b>M</b> map &nbsp; <b>Esc</b> pause</div>
 </div></div>
 
 <div id="card"><div><small id="cSmall">CHAPTER ONE</small><h2 id="cTitle">The Good Son</h2><p id="cSub"></p></div></div>
@@ -184,6 +202,19 @@ body.touch #prompt{bottom:180px}
 </div></div>
 <div id="mapView" class="modal hide"><div id="mapBox" class="panel"><canvas id="bigMap" width="900" height="900"></canvas><p><span>Yellow: objective · Blue: your car · White: you</span><span>M or Esc to close</span></p></div></div>
 
+<div id="credits" class="hide"><div id="crRoll">
+  <h2><b>HARAM</b> CITY</h2>
+  <p class="h">Starring</p>
+  <p>Yusuf Paracha <i>The Good Son</i></p><p>Faris Paracha <i>The Baby Brother</i></p><p>Mom <i>The Heart of the Old Quarter</i></p>
+  <p>Muhammad <i>The Fan Favourite</i></p><p>Rayyan <i>The Velvet Boss</i></p><p>Pastor Ron Alex John <i>Grace Baptist</i></p><p>Imam Hamza <i>Masjid an-Noor</i></p>
+  <p class="h">With</p>
+  <p>Rami · Viper · Jinx · Uncle Karim · Auntie Fatima · Brother Omar · Zaid · Tariq · Leila · Officer Noor · the Bodyguards</p>
+  <p class="h">In loving memory of</p><p>Mr. Paracha</p>
+  <p class="h">Music</p><p>Hits 101.7 · Noor FM 92.4 · Salah 99.1 · Velvet FM 88.8<br><i>every note generated live in your browser</i></p>
+  <p class="h">Built with</p><p>Three.js and the Web Audio API</p>
+  <p class="h">A game by</p><p>aspectdevs</p>
+  <p class="h">Special thanks</p>
+</div><div id="crFinal"><small>CREDIT</small><h3>Muhammad Ali Siddiqui</h3><p>Thank you for playing Haram City</p></div><p id="crSkip">Click or press any key to skip</p></div>
 <div id="ending" class="hide"><div class="in"><small id="eSmall">ENDING</small><h2 id="eTitle">The End</h2><p id="eText"></p><div class="row"><button class="btn" id="eRoam">KEEP EXPLORING</button><button class="btn alt" id="eAgain">PLAY AGAIN</button></div></div></div>
 
 <script type="module" src="js/main.js"></script>

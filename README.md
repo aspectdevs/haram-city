@@ -12,7 +12,10 @@ Over seven chapters Yusuf slides from halal to haram: a shady delivery that turn
 
 - A big procedural city: 18 × 18 blocks (about 1.5 km across). The Old Quarter, downtown, a neon casino strip and the docks sit in the middle, surrounded by the Hills, West Towers, Palm Gardens, the Westside, the South End and the Yards, all ringed by desert and mountains
 - Walk, run and drive. Arcade car handling with drifting, a chase camera and eight vehicle types
-- Traffic that follows the roads, pedestrians, parked cars you can steal (once Yusuf has fallen far enough) and a police wanted system
+- Traffic that follows the roads, and pedestrians you can fight: punch with F or a click, knock people down, and some of them hit back
+- Carjacking with an animation: Yusuf pulls the driver out onto the road, or smashes the window of a parked car, then drives off
+- A haram level instead of plain wanted stars, from SUS up to RAYYAN MODE, with more and faster police at each level
+- Four radio stations, all generated live: Hits 101.7 (pop), Noor FM (nasheeds with voice and daf), Salah 99.1 (calm reflection with dhikr on screen) and Velvet FM (Strip beats). Press R while driving
 - Day-to-night lighting: noon, sunset, night and a rainy midnight, with lit windows, street lamps, neon and bloom
 - Seven chapters and ten missions, voiced through dialogue, phone calls and choices, plus a free-roam mode with lost wallets to find (return them or keep the cash)
 - Minimap, full city map, autosave, and touch controls for phones
