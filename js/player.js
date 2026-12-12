@@ -1,0 +1,157 @@
+import { G, THREE, clamp, damp, dampAngle, axis, key, hit, resolveCircle, rayHit, pointBlocked, hyp } from './core.js';
+import { makeHuman, LOOKS, pushFromCar } from './actors.js';
+import { groundY, roadPos, HALF, CELL, N, PARK } from './world.js';
+import { HUD } from './hud.js';
+import { Sound } from './audio.js';
+
+export const Player = {
+  pos: new THREE.Vector3(), heading: 0, vx: 0, vz: 0, speed: 0, human: null, root: null, car: null, outfit: -1,
+  camYaw: Math.PI, camPitch: 0.28, camD: 4.4, lastLook: -10, shake: 0, fov: 60,
+  init(scene) {
+    this.root = new THREE.Group(); scene.add(this.root);
+    this.setOutfit(0);
+    G.player = this; G.focus = this.pos;
+  },
+  setOutfit(n) {
+    if (n === this.outfit) return;
+    if (this.human) this.root.remove(this.human.root);
+    this.human = makeHuman(LOOKS['yusuf' + n]);
+    this.root.add(this.human.root); this.outfit = n;
+    this.human.root.visible = !this.car;
+  },
+  teleport(x, z, h = 0) {
+    if (this.car) this.leaveCar(true);
+    this.pos.set(x, groundY(x, z), z); this.heading = h; this.vx = this.vz = 0;
+    this.camYaw = h + Math.PI; this.camPitch = 0.28; this.camD = 4.4;
+    this.root.position.copy(this.pos); this.root.rotation.y = h;
+  },
+  update(dt) {
+    const lock = G.lock;
+    const ax = lock ? { x: 0, y: 0 } : axis();
+    const ldx = G.mouse.dx + G.look.dx, ldy = G.mouse.dy + G.look.dy;
+    if (ldx || ldy) { this.camYaw -= ldx * 0.0028; this.camPitch = clamp(this.camPitch + ldy * 0.0022, -0.2, 1.15); this.lastLook = G.t; }
+    if (this.car) this.updateCar(dt, ax, lock); else this.updateFoot(dt, ax);
+    if (!lock) this.interact(); else HUD.prompt(null);
+    if (!lock && hit('KeyC')) this.callCar();
+  },
+  updateFoot(dt, ax) {
+    const run = key('ShiftLeft') || key('ShiftRight') || G.tbtn.run;
+    const cy = this.camYaw, fx = -Math.sin(cy), fz = -Math.cos(cy), rx = Math.cos(cy), rz = -Math.sin(cy);
+    let mx = fx * ax.y + rx * ax.x, mz = fz * ax.y + rz * ax.x;
+    const ml = Math.hypot(mx, mz), vmax = run ? 6.4 : 2.5;
+    if (ml > 0.05) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); this.heading = dampAngle(this.heading, Math.atan2(mx, mz), 12, dt); }
+    this.vx = damp(this.vx, mx * vmax, 10, dt); this.vz = damp(this.vz, mz * vmax, 10, dt);
+    this.pos.x += this.vx * dt; this.pos.z += this.vz * dt;
+    resolveCircle(this.pos, 0.35);
+    for (const v of G.vehicles) pushFromCar(this.pos, v, 0.35);
+    for (const n of G.npcs) {
+      const dx = this.pos.x - n.pos.x, dz = this.pos.z - n.pos.z, d = Math.hypot(dx, dz);
+      if (d < 0.7 && d > 1e-4) { this.pos.x = n.pos.x + (dx / d) * 0.7; this.pos.z = n.pos.z + (dz / d) * 0.7; }
+    }
+    this.pos.y = damp(this.pos.y, groundY(this.pos.x, this.pos.z), 18, dt);
+    this.speed = Math.hypot(this.vx, this.vz);
+    this.root.position.copy(this.pos); this.root.rotation.y = this.heading;
+    this.human.anim(this.speed, dt);
+  },
+  updateCar(dt, ax, lock) {
+    const c = this.car;
+    if (!c.alive) { this.car = null; this.human.root.visible = true; return; }
+    const hb = key('Space') || G.tbtn.brake;
+    c.drive(dt, lock ? 0 : ax.y, lock ? 0 : -ax.x, lock || hb);
+    this.pos.copy(c.pos); this.speed = Math.abs(c.speed);
+    if (c.impact > 6) { Sound.crash(c.impact); this.shake = Math.min(1, c.impact / 18); }
+    c.impact = 0;
+  },
+  interact() {
+    let best = null, bd = 1e9;
+    const inCar = !!this.car;
+    for (const it of G.interactables) {
+      if (it.active && !it.active()) continue;
+      const p = it.getPos(), r = it.r * (inCar ? it.carR || 2.6 : 1), d = hyp(p.x, p.z, this.pos.x, this.pos.z);
+      if (d < r && d < bd && (!inCar || Math.abs(this.car.speed) < 5)) { bd = d; best = it; }
+    }
+    if (!best && !inCar) {
+      for (const v of G.vehicles) {
+        if (v.kind === 'police') continue;
+        const d = hyp(v.pos.x, v.pos.z, this.pos.x, this.pos.z);
+        if (d < 3.5 && d < bd) { bd = d; const mine = v.owned || v.storyAllow; best = { label: mine ? 'Get in' : (G.canSteal && G.canSteal() ? 'Steal this car' : 'Get in'), act: () => this.tryEnter(v) }; }
+      }
+    }
+    if (!best && inCar && Math.abs(this.car.speed) < 4) best = { label: 'Get out', act: () => this.leaveCar() };
+    HUD.prompt(best ? best.label : null);
+    if (best && hit('KeyE')) { G.pressed.KeyE = false; best.act(); }
+  },
+  tryEnter(v) {
+    if (v.owned || v.storyAllow) return this.enterCar(v);
+    if (!(G.canSteal && G.canSteal())) { HUD.toast("That's not your car. Yusuf doesn't steal. Not yet.", 'calm'); return; }
+    G.onSteal && G.onSteal(v);
+    this.enterCar(v);
+  },
+  enterCar(v) {
+    v.ai = null; v.kind = 'player'; v.stun = 0;
+    this.car = v; this.human.root.visible = false; this.vx = this.vz = 0;
+    Sound.blip();
+  },
+  leaveCar(silent) {
+    const c = this.car; if (!c) return;
+    this.car = null; c.kind = 'parked';
+    this.human.root.visible = true; this.vx = this.vz = 0;
+    if (silent) return;
+    const lx = Math.cos(c.heading), lz = -Math.sin(c.heading);
+    let ex = c.pos.x + lx * 2.1, ez = c.pos.z + lz * 2.1;
+    if (pointBlocked(ex, ez, 0.4)) { ex = c.pos.x - lx * 2.1; ez = c.pos.z - lz * 2.1; }
+    if (pointBlocked(ex, ez, 0.4)) { ex = c.pos.x - c.fx * 3.4; ez = c.pos.z - c.fz * 3.4; }
+    this.pos.set(ex, groundY(ex, ez), ez); this.heading = c.heading;
+    this.root.position.copy(this.pos); this.root.rotation.y = this.heading;
+  },
+  callCar() {
+    const oc = G.ownedCar;
+    if (!oc || !oc.alive) { HUD.toast("You don't have a car of your own right now."); return; }
+    if (this.car === oc) return;
+    if (hyp(oc.pos.x, oc.pos.z, this.pos.x, this.pos.z) < 40) { HUD.toast('Your car is right there. Look for the blue mark on the map.'); return; }
+    const p = this.pos, rx = roadPos(clamp(Math.round((p.x + HALF) / CELL), 0, N)), rz = roadPos(clamp(Math.round((p.z + HALF) / CELL), 0, N));
+    let spot;
+    if (Math.abs(p.x - rx) < Math.abs(p.z - rz)) { const s = p.x > rx ? 1 : -1; spot = { x: rx + s * PARK, z: p.z, h: s > 0 ? Math.PI : 0 }; }
+    else { const s = p.z > rz ? 1 : -1; spot = { x: p.x, z: rz + s * PARK, h: s > 0 ? Math.PI / 2 : -Math.PI / 2 }; }
+    if (pointBlocked(spot.x, spot.z, 1.5) || Math.abs(p.x) > HALF + 8 || Math.abs(p.z) > HALF + 8) { HUD.toast("Can't bring your car here. Try standing near a road."); return; }
+    oc.place(spot.x, spot.z, spot.h); oc.kind = 'parked';
+    HUD.toast('Your car has been brought round.', 'good');
+  },
+  setFov(f, dt) {
+    this.fov = damp(this.fov, f, 3, dt);
+    if (Math.abs(G.camera.fov - this.fov) > 0.02) { G.camera.fov = this.fov; G.camera.updateProjectionMatrix(); }
+  },
+  updateCamera(dt) {
+    const cam = G.camera;
+    if (G.dialogCam) {
+      const d = G.dialogCam;
+      if (!d.pos) {
+        const mx = (d.a.x + d.b.x) / 2, mz = (d.a.z + d.b.z) / 2;
+        let px = -(d.b.z - d.a.z), pz = d.b.x - d.a.x; const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
+        const dist = Math.max(3.8, hyp(d.a.x, d.a.z, d.b.x, d.b.z) * 1.1 + 2.4);
+        const ok = (s) => !pointBlocked(mx + px * dist * s, mz + pz * dist * s, 0.6) && rayHit(mx, 1.6, mz, px * s, 0.04, pz * s, dist) >= dist - 0.1;
+        const s = ok(1) ? 1 : ok(-1) ? -1 : 1;
+        d.pos = new THREE.Vector3(mx + px * dist * s + (d.a.x - mx) * 0.45, 2.0, mz + pz * dist * s + (d.a.z - mz) * 0.45);
+        d.look = new THREE.Vector3(mx, 1.45, mz);
+        cam.position.copy(d.pos);
+      }
+      cam.lookAt(d.look); this.setFov(50, dt * 4); return;
+    }
+    let tx, ty, tz, dist, fov;
+    if (this.car) {
+      const c = this.car, s = Math.abs(c.speed);
+      if (G.t - this.lastLook > 1.2) { this.camYaw = dampAngle(this.camYaw, c.heading + Math.PI, 3.2, dt); this.camPitch = damp(this.camPitch, 0.2, 2, dt); }
+      dist = 7.2 + Math.min(s, 40) * 0.07; tx = c.pos.x; ty = c.y + 1.5; tz = c.pos.z; fov = 60 + Math.min(s, 42) * 0.38;
+    } else { dist = 4.4; tx = this.pos.x; ty = this.pos.y + 1.55; tz = this.pos.z; fov = 58; }
+    const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
+    const dx = Math.sin(this.camYaw) * cp, dy = sp, dz = Math.cos(this.camYaw) * cp;
+    const t = rayHit(tx, ty, tz, dx, dy, dz, dist + 0.4);
+    const want = Math.max(1.0, Math.min(dist, t - 0.35));
+    this.camD = want < this.camD ? want : damp(this.camD, want, 3, dt);
+    let px = tx + dx * this.camD, py = ty + dy * this.camD, pz = tz + dz * this.camD;
+    py = Math.max(py, groundY(px, pz) + 0.4);
+    if (this.shake > 0) { px += (Math.random() - 0.5) * this.shake * 0.4; py += (Math.random() - 0.5) * this.shake * 0.4; this.shake = Math.max(0, this.shake - dt * 2.5); }
+    cam.position.set(px, py, pz); cam.lookAt(tx, ty + 0.2, tz);
+    this.setFov(fov, dt);
+  },
+};

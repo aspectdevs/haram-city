@@ -1,0 +1,195 @@
+import { G, THREE, hit, nextFrame, sleep } from './core.js';
+import { buildWorld, updateWorld, setPhase, Env } from './world.js';
+import { Actors } from './actors.js';
+import { Player } from './player.js';
+import { HUD } from './hud.js';
+import { Sound } from './audio.js';
+import { Story, loadSave } from './story.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const $ = (id) => document.getElementById(id);
+const lbar = document.querySelector('#lbar i');
+function progress(f, t) { lbar.style.width = f * 100 + '%'; if (t) $('ltext').textContent = t; }
+
+// Colour grade: the world loses colour and turns red as Yusuf's soul darkens
+const Grade = {
+  uniforms: { tDiffuse: { value: null }, uSat: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uVig: { value: 0.3 }, uGrain: { value: 0.02 }, uTime: { value: 0 }, uAb: { value: 0 }, uPulse: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSat, uVig, uGrain, uTime, uAb, uPulse; uniform vec3 uTint; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec2 d = vUv - 0.5; vec3 c;
+      if (uAb > 0.0) { c.r = texture2D(tDiffuse, vUv + d * uAb).r; c.g = texture2D(tDiffuse, vUv).g; c.b = texture2D(tDiffuse, vUv - d * uAb).b; }
+      else c = texture2D(tDiffuse, vUv).rgb;
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, uSat) * uTint;
+      c *= 1.0 - uVig * smoothstep(0.25, 0.85, length(d * vec2(1.25, 1.0)));
+      c += (h(vUv * 1000.0 + uTime) - 0.5) * uGrain * (0.3 + l);
+      c = mix(c, c * vec3(1.4, 0.35, 0.35) + vec3(0.05, 0.0, 0.0), uPulse * 0.5);
+      gl_FragColor = vec4(max(c, 0.0), 1.0);
+    }`,
+};
+
+let renderer, scene, camera, composer, bloom, grade, canvas, isTouch, titleA = 0, menuFrame = 0;
+const titleFocus = new THREE.Vector3(-250, 0, 220);
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+function applyQuality() {
+  const hi = G.quality === 'high';
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, hi ? 1.5 : 1));
+  renderer.shadowMap.enabled = hi; Env.sun.castShadow = hi; bloom.enabled = hi;
+  scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true)); });
+  $('mGfx').textContent = 'GRAPHICS: ' + (hi ? 'HIGH' : 'LOW');
+  if (userGfx) try { localStorage.setItem('haramcity.gfx', G.quality); } catch (e) {}
+  resize();
+}
+function openMenu() { if (G.mode !== 'play' || G.paused) return; G.paused = true; menuFrame = G.frame; $('menu').classList.remove('hide'); if (document.pointerLockElement) document.exitPointerLock(); }
+function closeMenu() { G.paused = false; $('menu').classList.add('hide'); $('mapView').classList.add('hide'); canvas.focus(); }
+function openMap() { G.paused = true; menuFrame = G.frame; $('menu').classList.add('hide'); HUD.drawBig(); $('mapView').classList.remove('hide'); if (document.pointerLockElement) document.exitPointerLock(); }
+function lockPointer() { if (isTouch) return; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+
+function setupInput() {
+  canvas.addEventListener('mousedown', () => { G.mouse.down = true; canvas.focus(); if (G.mode === 'play' && !G.paused && !G.lock && !document.pointerLockElement) lockPointer(); });
+  addEventListener('mouseup', () => (G.mouse.down = false));
+  addEventListener('mousemove', (e) => { if (isTouch) return; if (document.pointerLockElement === canvas || G.mouse.down) { G.mouse.dx += e.movementX || 0; G.mouse.dy += e.movementY || 0; } });
+  canvas.addEventListener('click', () => { G.pressed.Click = true; });
+  document.addEventListener('pointerlockchange', () => {
+    const locked = !!document.pointerLockElement;
+    if (!locked && G.wasLocked && G.mode === 'play' && !G.paused && !G.lock) openMenu();
+    G.wasLocked = locked;
+  });
+  $('mResume').onclick = closeMenu;
+  $('mMap').onclick = openMap;
+  $('mGfx').onclick = () => { userGfx = true; G.quality = G.quality === 'high' ? 'low' : 'high'; applyQuality(); };
+  $('mSnd').onclick = () => { Sound.init(); Sound.setMuted(!G.muted); $('mSnd').textContent = 'SOUND: ' + (G.muted ? 'OFF' : 'ON'); };
+  $('mRetry').onclick = () => { closeMenu(); Story.restart(); };
+  $('mTitle').onclick = () => location.reload();
+  $('mapView').onclick = closeMenu;
+  // touch controls
+  if (isTouch) {
+    const joy = $('joy'), knob = joy.firstElementChild; let jid = null;
+    const setJ = (e) => { const r = joy.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; } G.joy.x = dx / m; G.joy.y = -dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; };
+    joy.addEventListener('pointerdown', (e) => { jid = e.pointerId; joy.setPointerCapture(jid); G.joy.on = true; setJ(e); });
+    joy.addEventListener('pointermove', (e) => { if (e.pointerId === jid) setJ(e); });
+    const end = () => { jid = null; G.joy.on = false; G.joy.x = G.joy.y = 0; knob.style.transform = ''; };
+    joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
+    let lid = null, lx = 0, ly = 0;
+    canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') return; lid = e.pointerId; lx = e.clientX; ly = e.clientY; });
+    canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== lid) return; G.look.dx += (e.clientX - lx) * 1.6; G.look.dy += (e.clientY - ly) * 1.6; lx = e.clientX; ly = e.clientY; });
+    canvas.addEventListener('pointerup', (e) => { if (e.pointerId === lid) lid = null; });
+    $('tE').addEventListener('pointerdown', (e) => { e.preventDefault(); G.pressed.KeyE = true; });
+    const tb = $('tB');
+    tb.addEventListener('pointerdown', (e) => { e.preventDefault(); G.tbtn.run = G.tbtn.brake = true; });
+    tb.addEventListener('pointerup', () => (G.tbtn.run = G.tbtn.brake = false));
+    tb.addEventListener('pointercancel', () => (G.tbtn.run = G.tbtn.brake = false));
+    $('tM').addEventListener('click', openMenu);
+  }
+}
+
+async function startGame(fresh) {
+  Sound.init();
+  if (!fresh) { const s = loadSave(); if (s) Object.assign(G.state, s); }
+  $('title').classList.add('hide');
+  G.mode = 'play'; G.focus = Player.pos; HUD.show(true);
+  if (isTouch) { $('touch').classList.remove('hide'); document.body.classList.add('touch'); }
+  canvas.focus(); lockPointer();
+  Story.start(fresh);
+}
+
+let last = performance.now(), perfT = 0, perfN = 0, perfSum = 0, userGfx = false;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
+  // If the first seconds of play are slow, drop to low graphics once
+  if (G.mode === 'play' && !G.paused && !userGfx && G.quality === 'high' && perfT >= 0 && raw < 0.5 && !document.hidden) {
+    perfT += raw; perfSum += raw; perfN++;
+    if (perfT > 5) { if (perfSum / perfN > 1 / 28) { G.quality = 'low'; applyQuality(); HUD.toast('Switched to low graphics for smoother play. Change it in the pause menu.', 'calm'); } perfT = -1; }
+  }
+  step(dt);
+  composer.render();
+}
+function step(dt) {
+  G.dt = dt; G.frame++;
+  if (G.mode === 'play') {
+    const mapOpen = !$('mapView').classList.contains('hide');
+    if (hit('Escape', 'KeyP') && G.frame - menuFrame > 10) { if (G.paused) closeMenu(); else openMenu(); }
+    else if (hit('KeyM') && !G.lock) { if (mapOpen) closeMenu(); else if (!G.paused) openMap(); }
+  }
+  if (G.mode === 'title') {
+    G.t += dt; titleA += dt * 0.04;
+    camera.position.set(titleFocus.x + Math.cos(titleA) * 175, 58, titleFocus.z + Math.sin(titleA) * 175);
+    camera.lookAt(titleFocus.x, 12, titleFocus.z);
+    Actors.update(dt);
+  } else if (G.mode === 'play' && !G.paused) {
+    G.t += dt;
+    Player.update(dt); Actors.update(dt); Story.update(dt); Player.updateCamera(dt);
+  }
+  if (!G.paused) { G.uni.uTime.value = G.t; updateWorld(dt, G.focus, camera, renderer); }
+  HUD.update(G.paused ? 0 : dt);
+  Sound.update(dt);
+  const s = G.soulShown / 100, u = grade.uniforms;
+  u.uSat.value = 1.12 - 0.5 * s; u.uTint.value.set(1 + 0.14 * s, 1 - 0.05 * s, 1 - 0.1 * s);
+  u.uVig.value = 0.28 + 0.45 * s; u.uGrain.value = 0.015 + 0.05 * s; u.uAb.value = s > 0.8 ? (s - 0.8) * 0.02 : 0; u.uTime.value = G.t % 100;
+  G.pulse = Math.max(0, (G.pulse || 0) - dt * 1.4); u.uPulse.value = G.pulse;
+  const n = G.night || 0; bloom.strength = 0.22 + 0.7 * n; bloom.threshold = 1.7 - 0.8 * n;
+  G.pressed = {}; G.mouse.dx = G.mouse.dy = 0; G.look.dx = G.look.dy = 0;
+}
+
+async function boot() {
+  try {
+    progress(0.05, 'Starting the engine…');
+    canvas = $('c');
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    isTouch = matchMedia('(pointer: coarse)').matches;
+    G.quality = isTouch ? 'low' : 'high';
+    try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); if (ext && /swiftshader|basic render|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))) G.quality = 'low'; } catch (e) {}
+    try { const q = localStorage.getItem('haramcity.gfx'); if (q === 'high' || q === 'low') { G.quality = q; userGfx = true; } } catch (e) {}
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 7000);
+    G.scene = scene; G.camera = camera; G.renderer = renderer;
+    if (document.fonts) await Promise.race([document.fonts.load('40px Anton').then(() => document.fonts.ready), sleep(2500)]).catch(() => {});
+    progress(0.15, 'Laying out the streets…'); await nextFrame();
+    buildWorld(scene, progress); await nextFrame();
+    Actors.init(scene); Player.init(scene); HUD.init(); Story.init(scene);
+    G.focus = titleFocus; Actors.respawnAll(titleFocus);
+    progress(0.85, 'Waking up the city…'); await nextFrame();
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+    composer.addPass(new RenderPass(scene, camera));
+    bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.55, 1.4); composer.addPass(bloom);
+    grade = new ShaderPass(Grade); composer.addPass(grade);
+    composer.addPass(new OutputPass());
+    applyQuality(); addEventListener('resize', resize);
+    setupInput();
+    setPhase('sunset', true);
+    G.mode = 'title';
+    camera.position.set(titleFocus.x + 175, 58, titleFocus.z); camera.lookAt(titleFocus.x, 12, titleFocus.z);
+    updateWorld(0.016, G.focus, camera, renderer);
+    renderer.compile(scene, camera);
+    progress(1, 'Ready');
+    const save = loadSave();
+    if (save && (save.mission > 0 || save.roam)) {
+      $('bCont').classList.remove('hide');
+      $('contSub').textContent = save.roam ? 'Free roam' : `Mission ${save.mission + 1} of 9`;
+    }
+    $('bNew').onclick = () => startGame(true);
+    $('bCont').onclick = () => startGame(false);
+    $('loading').classList.add('hide'); $('title').classList.remove('hide');
+    requestAnimationFrame(loop);
+  } catch (e) {
+    console.error(e);
+    $('ltext').textContent = 'Haram City could not start: ' + (e && e.message ? e.message : e);
+  }
+}
+
+boot();

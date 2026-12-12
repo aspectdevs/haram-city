@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Haram City</title>
+<meta name="claude:search" content="Haram City is a 3D open-world story game played in the browser. You walk and drive a young man named Yusuf around a large sun-baked city as he slides from an honest, devout life into crime over six chapters of deliveries, street races, car theft and police chases, then choose his ending. It looks like a stylised low-poly open-world crime game with day-to-night lighting, neon signs and rain.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:ital,wght@0,500;0,600;0,700;0,800;1,500&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f6f1e7;--panel:rgba(14,10,14,.72);--line:rgba(255,255,255,.14);--red:#e0283c;--gold:#f2c14e;--teal:#2ec4b6;--sand:#e9cf9b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#120c10;color:var(--ink);font:600 16px/1.4 Barlow,system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
+button{font:inherit;color:inherit;cursor:pointer}
+.hide{display:none!important}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#140d12;z-index:50;text-align:center}
+#loading h1{font:400 64px/1 Anton,Impact,sans-serif;margin:0;letter-spacing:.02em}
+#loading h1 b{color:var(--red);font-weight:400}
+#loading p{margin:14px 0 0;color:#cdbfae;font-weight:500}
+#lbar{width:240px;height:4px;background:#2b2025;margin:18px auto 0;border-radius:4px;overflow:hidden}
+#lbar i{display:block;height:100%;width:0;background:var(--red);transition:width .3s}
+
+/* title */
+#title{position:fixed;inset:0;z-index:20;display:flex;align-items:center;padding:clamp(20px,6vw,90px);background:linear-gradient(90deg,rgba(18,8,12,.88) 0%,rgba(18,8,12,.55) 42%,rgba(18,8,12,0) 75%)}
+#title .in{max-width:520px}
+#logo{font:400 clamp(84px,14vw,168px)/.86 Anton,Impact,sans-serif;margin:0;letter-spacing:.01em;text-shadow:0 6px 30px rgba(0,0,0,.45)}
+#logo span{display:block;color:var(--red)}
+#logo em{display:block;font-style:normal;color:#fff}
+#tag{font:italic 500 clamp(17px,2vw,21px)/1.35 Barlow,sans-serif;color:#ead9c4;margin:18px 0 26px;max-width:420px}
+.btn{display:block;width:100%;max-width:320px;margin:0 0 12px;padding:14px 22px;border:0;border-radius:6px;background:#c41d31;color:#fff;font:800 19px/1 Barlow,sans-serif;letter-spacing:.04em;text-align:left;box-shadow:0 6px 16px rgba(0,0,0,.35);transition:transform .12s,background .12s}
+.btn:hover,.btn:focus-visible{transform:translateX(4px);background:#ff3a50;outline:none}
+.btn.alt{background:rgba(255,255,255,.1);box-shadow:none;border:1px solid var(--line)}
+.btn.alt:hover{background:rgba(255,255,255,.18)}
+.btn small{display:block;font:600 13px/1.3 Barlow;margin-top:4px;letter-spacing:0}
+#keys{margin-top:22px;font:500 14px/1.7 Barlow;color:#cdbfae;max-width:460px}
+#keys b{display:inline-block;min-width:24px;padding:0 6px;margin-right:3px;border:1px solid var(--line);border-radius:4px;text-align:center;color:#fff;font-weight:700;background:rgba(255,255,255,.06)}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#obj{position:absolute;left:16px;top:16px;max-width:min(420px,60vw);padding:10px 14px}
+#chap{font:700 13px/1.2 Barlow;color:var(--sand);letter-spacing:.03em}
+#objText{font:700 18px/1.25 Barlow;margin-top:3px}
+#stats{position:absolute;right:16px;top:16px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+#clock{font:400 30px/1 Anton,Impact,sans-serif;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+#money{font:400 28px/1 Anton,Impact,sans-serif;color:#8fe28a;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+#stars{display:flex;gap:4px;height:22px}
+#stars i{width:22px;height:22px;background:rgba(255,255,255,.18);clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+#stars i.on{background:#fff}
+#stars.flash i.on{animation:fl .5s steps(2) infinite}
+@keyframes fl{50%{background:var(--red)}}
+#soul{width:230px;padding:8px 12px 10px}
+#soul .lab{display:flex;justify-content:space-between;font:700 12px/1 Barlow;letter-spacing:.04em;color:#d9cbbb}
+#soul .lab b{color:#fff}
+#soulBar{position:relative;height:9px;margin-top:7px;border-radius:5px;background:linear-gradient(90deg,var(--teal),#e7c45a 45%,var(--red) 80%,#5a0612)}
+#soulMark{position:absolute;top:-4px;width:4px;height:17px;margin-left:-2px;background:#fff;border-radius:2px;box-shadow:0 1px 4px rgba(0,0,0,.6);left:0;transition:left .2s}
+#soul.pulse{animation:pu .6s}
+@keyframes pu{30%{transform:scale(1.07);border-color:var(--red)}}
+#miniWrap{position:absolute;left:16px;bottom:16px;width:200px;height:200px;border-radius:50%;overflow:hidden;border:3px solid rgba(255,255,255,.85);box-shadow:0 6px 24px rgba(0,0,0,.5);background:#000}
+#mini{width:100%;height:100%;display:block}
+#speedo{position:absolute;right:20px;bottom:18px;text-align:right;transition:opacity .25s}
+body.talk #miniWrap,body.talk #speedo{opacity:0}
+#miniWrap{transition:opacity .25s}
+#spd{font:400 64px/1 Anton,Impact,sans-serif;text-shadow:0 3px 14px rgba(0,0,0,.6)}
+#speedo small{display:block;font:700 13px Barlow;letter-spacing:.08em;color:#e6d6c2}
+#prompt{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);padding:9px 16px;font:700 17px Barlow;white-space:nowrap}
+#prompt kbd{display:inline-block;background:#fff;color:#111;border-radius:4px;padding:1px 8px;margin-right:8px;font:800 15px Barlow}
+#timer{position:absolute;left:50%;top:16px;transform:translateX(-50%);font:400 44px/1 Anton,Impact,sans-serif;text-shadow:0 2px 12px rgba(0,0,0,.7)}
+#timer small{display:block;text-align:center;font:700 12px Barlow;letter-spacing:.08em;color:var(--sand)}
+#timer.low{color:#ff5d6c}
+#toasts{position:absolute;left:50%;top:78px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;width:min(560px,92vw)}
+.toast{padding:9px 16px;font:600 16px/1.3 Barlow;text-align:center;animation:tin .3s ease-out}
+.toast.calm{border-color:rgba(46,196,182,.6)}
+.toast.bad{border-color:rgba(224,40,60,.75)}
+.toast.good{border-color:rgba(143,226,138,.6)}
+@keyframes tin{from{opacity:0;transform:translateY(-8px)}}
+#dialog{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);width:min(760px,94vw);padding:16px 20px 14px;pointer-events:auto;cursor:pointer}
+#dName{font:400 22px/1 Anton,Impact,sans-serif;letter-spacing:.03em;margin-bottom:6px}
+#dText{font:600 19px/1.4 Barlow;min-height:54px}
+#dText.th{font-style:italic;color:#d9cbbb}
+#dText.na{font-style:italic;color:#efe3cf;text-align:center}
+#dHint{text-align:right;font:700 12px Barlow;color:#bba98f;letter-spacing:.06em}
+#choices{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92vw);padding:20px;pointer-events:auto;text-align:center}
+#choices h3{font:400 26px/1.1 Anton,Impact,sans-serif;margin:0 0 14px;letter-spacing:.02em}
+#choices button{display:block;width:100%;margin:10px 0 0;padding:14px 16px;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.08);font:700 18px Barlow;text-align:left}
+#choices button:hover,#choices button:focus-visible{background:var(--red);border-color:var(--red);outline:none}
+#choices button.halal:hover,#choices button.halal:focus-visible{background:#1f8f84;border-color:#1f8f84}
+#phone{position:absolute;right:16px;top:50%;transform:translateY(-50%);width:210px;padding:16px;text-align:center;border-radius:22px;animation:pin .35s ease-out}
+@keyframes pin{from{transform:translate(40px,-50%);opacity:0}}
+#phone .ring{width:54px;height:54px;margin:0 auto 10px;border-radius:50%;background:#2b8a4e;display:grid;place-items:center;font:400 26px Anton;animation:rg 1s infinite}
+#phone.decl .ring{background:var(--red);animation:none}
+@keyframes rg{50%{box-shadow:0 0 0 10px rgba(43,138,78,.25)}}
+#phName{font:400 22px Anton,Impact,sans-serif;letter-spacing:.03em}
+#phSub{font:600 13px Barlow;color:#cdbfae}
+#subs{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);width:min(680px,92vw);text-align:center;font:600 19px/1.35 Barlow;text-shadow:0 2px 6px #000,0 0 18px rgba(0,0,0,.8)}
+#subs b{color:var(--sand)}
+#banner{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);text-align:center;width:92vw}
+#banner h2{margin:0;font:400 clamp(44px,7vw,78px)/1 Anton,Impact,sans-serif;letter-spacing:.03em;color:var(--gold);text-shadow:0 4px 0 rgba(0,0,0,.5),0 0 40px rgba(0,0,0,.6);animation:bin .5s cubic-bezier(.2,1.4,.4,1)}
+#banner h2.bad{color:var(--red)}
+#banner p{margin:8px 0 0;font:700 20px Barlow;text-shadow:0 2px 8px #000}
+@keyframes bin{from{transform:scale(1.6);opacity:0}}
+#card{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:#0d080b;text-align:center;opacity:0;transition:opacity .7s;pointer-events:none}
+#card.on{opacity:1}
+#card small{display:block;font:700 15px Barlow;letter-spacing:.3em;color:var(--red)}
+#card h2{margin:10px 0 0;font:400 clamp(56px,10vw,120px)/1 Anton,Impact,sans-serif;letter-spacing:.02em}
+#card p{margin:14px 0 0;font:italic 500 19px Barlow;color:#cdbfae}
+#fade{position:fixed;inset:0;z-index:25;background:#000;opacity:0;pointer-events:none;transition:opacity .5s;display:grid;place-items:center}
+#fade p{font:italic 500 26px Barlow;color:#efe3cf;opacity:0;transition:opacity .6s}
+#fade p.on{opacity:1}
+.modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(10,6,8,.72)}
+.modal .box{width:min(420px,92vw);padding:24px}
+.modal h2{margin:0 0 16px;font:400 40px/1 Anton,Impact,sans-serif;letter-spacing:.02em}
+#mapBox{width:min(92vw,86vh);padding:12px}
+#bigMap{width:100%;aspect-ratio:1;display:block;border-radius:6px}
+#mapBox p{margin:8px 4px 0;font:600 14px Barlow;color:#cdbfae;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+#ending{position:fixed;inset:0;z-index:35;display:grid;place-items:center;background:rgba(8,4,6,.82);text-align:center;padding:20px}
+#ending .in{max-width:640px}
+#ending small{font:700 14px Barlow;letter-spacing:.3em;color:var(--red)}
+#ending h2{margin:10px 0 14px;font:400 clamp(48px,8vw,96px)/1 Anton,Impact,sans-serif}
+#ending p{font:500 19px/1.5 Barlow;color:#e8dccb;margin:0 0 22px}
+#ending .row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+#ending .btn{width:auto;text-align:center}
+#touch{position:fixed;inset:0;z-index:6;pointer-events:none}
+#joy{position:absolute;left:24px;bottom:24px;width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.25);pointer-events:auto}
+#joy i{position:absolute;left:45px;top:45px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.55)}
+.tb{position:absolute;width:66px;height:66px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(20,12,16,.55);font:800 18px Barlow;pointer-events:auto;display:grid;place-items:center}
+#tE{right:24px;bottom:110px}#tB{right:104px;bottom:40px}#tM{right:24px;bottom:30px;width:56px;height:56px;font-size:14px}
+body.touch #miniWrap{left:auto;right:16px;top:auto;bottom:190px;width:130px;height:130px}
+body.touch #speedo{right:auto;left:50%;transform:translateX(-50%);bottom:12px;text-align:center}
+body.touch #prompt{bottom:180px}
+@media (pointer:coarse){#keys{display:none}}
+@media (max-width:700px){#soul{width:170px}#obj{max-width:58vw}#objText{font-size:15px}#clock{font-size:24px}#money{font-size:22px}#miniWrap{width:140px;height:140px}#dText{font-size:16px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="loading"><div><h1><b>HARAM</b> CITY</h1><p id="ltext">Loading the city…</p><div id="lbar"><i></i></div></div></div>
+<canvas id="c" tabindex="0"></canvas>
+
+<div id="hud" class="hide">
+  <div id="obj" class="panel"><div id="chap">Chapter One</div><div id="objText"></div></div>
+  <div id="stats">
+    <div id="clock">12:40</div>
+    <div id="money">$0</div>
+    <div id="stars"><i></i><i></i><i></i></div>
+    <div id="soul" class="panel"><div class="lab"><span>HALAL</span><b id="soulWord">Halal</b><span>HARAM</span></div><div id="soulBar"><div id="soulMark"></div></div></div>
+  </div>
+  <div id="timer" class="hide"><small id="timerLab">TIME</small><span id="timerVal">0:00</span></div>
+  <div id="toasts"></div>
+  <div id="miniWrap"><canvas id="mini" width="200" height="200"></canvas></div>
+  <div id="speedo" class="hide"><span id="spd">0</span><small>KM/H</small></div>
+  <div id="prompt" class="panel hide"><kbd>E</kbd><span id="promptText"></span></div>
+  <div id="subs"></div>
+  <div id="phone" class="panel hide"><div class="ring">☎</div><div id="phName">Mom</div><div id="phSub">Incoming call</div></div>
+  <div id="dialog" class="panel hide"><div id="dName">Name</div><div id="dText"></div><div id="dHint">E / SPACE / CLICK ▸</div></div>
+  <div id="choices" class="panel hide"><h3 id="chQ">What now?</h3><div id="chOpts"></div></div>
+  <div id="banner" class="hide"><h2 id="bTitle">MISSION COMPLETE</h2><p id="bSub"></p></div>
+</div>
+
+<div id="touch" class="hide"><div id="joy"><i></i></div><button class="tb" id="tE">E</button><button class="tb" id="tB">RUN</button><button class="tb" id="tM">MENU</button></div>
+
+<div id="title" class="hide"><div class="in">
+  <h1 id="logo"><span>HARAM</span><em>CITY</em></h1>
+  <p id="tag">Yusuf was the most honest man in the Old Quarter. Every fall starts with three words: <b>just this once</b>.</p>
+  <button class="btn" id="bNew">NEW STORY<small>Six chapters · two endings</small></button>
+  <button class="btn alt hide" id="bCont">CONTINUE<small id="contSub"></small></button>
+  <div id="keys"><b>W A S D</b> walk / drive &nbsp; <b>Mouse</b> look &nbsp; <b>E</b> talk, get in/out &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> handbrake &nbsp; <b>H</b> horn &nbsp; <b>C</b> call your car &nbsp; <b>M</b> map &nbsp; <b>Esc</b> pause</div>
+</div></div>
+
+<div id="card"><div><small id="cSmall">CHAPTER ONE</small><h2 id="cTitle">The Good Son</h2><p id="cSub"></p></div></div>
+<div id="fade"><p id="fadeText"></p></div>
+
+<div id="menu" class="modal hide"><div class="box panel">
+  <h2>Paused</h2>
+  <button class="btn" id="mResume">RESUME</button>
+  <button class="btn alt" id="mMap">CITY MAP</button>
+  <button class="btn alt" id="mGfx">GRAPHICS: HIGH</button>
+  <button class="btn alt" id="mSnd">SOUND: ON</button>
+  <button class="btn alt" id="mRetry">RESTART MISSION</button>
+  <button class="btn alt" id="mTitle">QUIT TO TITLE</button>
+</div></div>
+<div id="mapView" class="modal hide"><div id="mapBox" class="panel"><canvas id="bigMap" width="900" height="900"></canvas><p><span>Yellow: objective · Blue: your car · White: you</span><span>M or Esc to close</span></p></div></div>
+
+<div id="ending" class="hide"><div class="in"><small id="eSmall">ENDING</small><h2 id="eTitle">The End</h2><p id="eText"></p><div class="row"><button class="btn" id="eRoam">KEEP EXPLORING</button><button class="btn alt" id="eAgain">PLAY AGAIN</button></div></div></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
