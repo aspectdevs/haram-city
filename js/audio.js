@@ -5,6 +5,8 @@ import { Radio } from './radio.js';
 export const Sound = {
   ctx: null, master: null, ok: false,
   init() {
+    // test pages (?debug or ?silent) never make a sound
+    if (/[?&](debug|silent)\b/.test(location.search)) return;
     if (this.ctx) { this.ctx.resume && this.ctx.resume().catch(() => {}); return; }
     try {
       const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
