@@ -6,7 +6,7 @@ A 3D open-world story game that runs in the browser. No install, no build step.
 
 Yusuf Rahman is the most honest young man in the Old Quarter. He prays on time, runs deliveries for his mother's grocery and has never told a lie. Then an old friend rolls up in a red sports car and offers him five hundred dollars to drop off one package. Just this once.
 
-Over six chapters Yusuf slides from halal to haram: a shady delivery, a street race, lying to his mother, stealing a car, collecting debts for a loan shark. A soul meter tracks how far he has fallen, and the city's colours drain and turn red as it climbs. The last chapter ends in a choice, with two endings. The full script is in [STORY.md](STORY.md).
+Over six chapters Yusuf slides from halal to haram: a shady delivery, a street race, lying to his mother, stealing a car, collecting debts for a loan shark. A soul meter tracks how far he has fallen, and the city's colours drain and turn red as it climbs. The last chapter ends in a choice, with two endings.
 
 ## Features
 
