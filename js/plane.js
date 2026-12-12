@@ -156,7 +156,7 @@ export const Plane = {
     const P = G.player, lock = G.lock, ax = lock ? { x: 0, y: 0 } : axis();
     if (!lock && hit('KeyE') && this.onGround && this.speed < 4) { G.pressed.KeyE = false; this.exit(); return; }
     this.thr = clamp(this.thr + ax.y * dt * 0.6, 0, 1);
-    const climb = !lock && (key('Space') || G.tbtn.brake) ? 1 : 0, dive = !lock && (key('ShiftLeft') || key('ShiftRight')) ? 1 : 0;
+    const climb = !lock && (key('Space') || G.tbtn.brake) ? 1 : 0, dive = !lock && (key('ShiftLeft') || key('ShiftRight') || G.tbtn.dive) ? 1 : 0;
     this.integrate(dt, ax.x, climb - dive, this.thr);
     P.pos.set(this.pos.x, this.pos.y, this.pos.z); P.speed = this.speed;
     if (!lock && P.car == null && hit('KeyR')) G.radioNext && G.radioNext();

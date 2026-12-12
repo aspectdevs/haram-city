@@ -101,6 +101,13 @@ function setupInput() {
     $('tM').addEventListener('click', openMenu);
     $('tP').addEventListener('pointerdown', (e) => { e.preventDefault(); G.pressed.Punch = true; });
     $('tR').addEventListener('pointerdown', (e) => { e.preventDefault(); if (Player.car) G.radioNext(); });
+    // hold-style buttons: set while the finger is down
+    const hold = (id, down, up) => { const el = $(id); el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.classList.add('on'); down(); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => { el.classList.remove('on'); up(); }); };
+    hold('tJ', () => { G.pressed.Space = true; G.keys.Space = true; }, () => { G.keys.Space = false; });
+    hold('tQ', () => { if (Player.plane) G.tbtn.dive = true; else G.pressed.KeyQ = true; }, () => { G.tbtn.dive = false; });
+    hold('tL', () => { G.mouse.rdown = true; }, () => { G.mouse.rdown = false; });
+    $('tK').addEventListener('pointerdown', (e) => { e.preventDefault(); G.pressed.KeyV = true; });
+    $('tG').addEventListener('pointerdown', (e) => { e.preventDefault(); G.pressed.KeyG = true; });
   }
 }
 
@@ -114,7 +121,17 @@ G.radioNext = () => {
   $('rSub').textContent = S.songs && S.songs.length ? `${S.sub} · Now playing: ${S.songs[Math.floor(Math.random() * S.songs.length)]}` : (S.sub || 'Press R to turn it back on');
   radioShow = 4; dhikrT = 3.5;
 };
+let touchMode = '';
+function updateTouchLabels() {
+  if (!isTouch) return;
+  const m = Player.plane ? 'plane' : Player.car ? 'car' : 'foot';
+  if (m === touchMode) return; touchMode = m;
+  $('tJ').textContent = m === 'plane' ? 'UP' : m === 'car' ? 'BRAKE' : 'JUMP';
+  $('tQ').textContent = m === 'plane' ? 'DOWN' : 'ROLL';
+  for (const id of ['tK', 'tL', 'tG', 'tP']) $(id).style.display = m === 'foot' ? '' : 'none';
+}
 function updateRadioHud(dt) {
+  updateTouchLabels();
   const inCar = !!(Player.car && G.mode === 'play');
   if (inCar && !wasInCar && Radio.st > 0) { $('rName').textContent = STATIONS[Radio.st].name; $('rSub').textContent = STATIONS[Radio.st].sub; radioShow = 2.5; }
   wasInCar = inCar;
@@ -132,7 +149,7 @@ async function startGame(fresh) {
   if (!fresh) { const s = loadSave(); if (s) Object.assign(G.state, s); }
   $('title').classList.add('hide');
   G.mode = 'play'; G.focus = Player.pos; HUD.show(true);
-  if (isTouch) { $('touch').classList.remove('hide'); document.body.classList.add('touch'); }
+  if (isTouch) { $('touch').classList.remove('hide'); document.body.classList.add('touch'); $('cutSkip').textContent = 'Tap to skip'; }
   canvas.focus(); lockPointer();
   Story.start(fresh);
 }

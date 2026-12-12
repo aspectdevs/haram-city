@@ -162,7 +162,14 @@ body.talk #miniWrap,body.talk #speedo{opacity:0}
 #joy i{position:absolute;left:45px;top:45px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.55)}
 .tb{position:absolute;width:66px;height:66px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(20,12,16,.55);font:800 18px Barlow;pointer-events:auto;display:grid;place-items:center}
 #tE{right:24px;bottom:110px}#tP{right:104px;bottom:120px}#tR{right:184px;bottom:40px;width:56px;height:56px;font-size:14px}#tB{right:104px;bottom:40px}#tM{right:24px;bottom:30px;width:56px;height:56px;font-size:14px}
-body.touch #miniWrap{left:auto;right:16px;top:auto;bottom:190px;width:130px;height:130px}
+#tJ{right:184px;bottom:120px;font-size:15px}#tK{right:104px;bottom:200px;font-size:15px}#tQ{right:184px;bottom:200px;font-size:15px}#tL{right:24px;bottom:190px;font-size:14px}#tG{right:24px;bottom:270px;width:56px;height:56px;font-size:14px}
+.tb.on{background:rgba(242,193,78,.45);border-color:#f2c14e}
+@media (max-width:520px){.tb{width:58px;height:58px;font-size:15px}#tM,#tR,#tG{width:50px;height:50px;font-size:12px}
+#tE{right:14px;bottom:96px}#tM{right:18px;bottom:28px}#tL{right:14px;bottom:166px}#tG{right:18px;bottom:236px}
+#tB{right:84px;bottom:36px}#tP{right:84px;bottom:106px}#tK{right:84px;bottom:176px}
+#tR{right:158px;bottom:40px}#tJ{right:154px;bottom:106px}#tQ{right:154px;bottom:176px}
+#joy{width:116px;height:116px;left:12px;bottom:20px}#joy i{left:31px;top:31px}}
+body.touch #miniWrap{left:16px;right:auto;top:auto;bottom:180px;width:120px;height:120px}
 body.touch #speedo{right:auto;left:50%;transform:translateX(-50%);bottom:12px;text-align:center}
 body.touch #prompt{bottom:180px}
 @media (pointer:coarse){#keys{display:none}}
@@ -198,7 +205,7 @@ body.touch #prompt{bottom:180px}
   <div id="banner" class="hide"><h2 id="bTitle">MISSION COMPLETE</h2><p id="bSub"></p></div>
 </div>
 
-<div id="touch" class="hide"><div id="joy"><i></i></div><button class="tb" id="tE">E</button><button class="tb" id="tB">RUN</button><button class="tb" id="tM">MENU</button><button class="tb" id="tP">HIT</button><button class="tb" id="tR">FM</button></div>
+<div id="touch" class="hide"><div id="joy"><i></i></div><button class="tb" id="tE">E</button><button class="tb" id="tB">RUN</button><button class="tb" id="tM">MENU</button><button class="tb" id="tP">HIT</button><button class="tb" id="tR">FM</button><button class="tb" id="tJ">JUMP</button><button class="tb" id="tK">KICK</button><button class="tb" id="tQ">ROLL</button><button class="tb" id="tL">BLOCK</button><button class="tb" id="tG">GIVE</button></div>
 
 <div id="title" class="hide"><div class="in">
   <h1 id="logo"><span>HARAM</span><em>CITY</em></h1>
