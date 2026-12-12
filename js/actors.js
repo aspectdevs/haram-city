@@ -4,6 +4,13 @@ import { N, CELL, HALF, LANE, roadPos, bc, groundY, onBlock, blockOf, district, 
 
 let scene;
 const humanMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+// soft contact shadow under every person (keeps them grounded when shadow maps are off)
+const footTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const footMat = new THREE.MeshBasicMaterial({ map: footTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+const footGeo = new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2);
+footGeo.userData.shared = true;
+// when the person is knocked over or lying down, the ground shadow would stand upright: collapse it
+function footCheck() { const r = this.parent; if (r && (Math.abs(r.rotation.x) > 0.3 || Math.abs(r.rotation.z) > 0.3)) this.matrixWorld.makeScale(0, 0, 0); }
 
 // ---------- Humans ----------
 function part(geo, color, x = 0, y = 0, z = 0, o = {}) {
@@ -15,68 +22,129 @@ function part(geo, color, x = 0, y = 0, z = 0, o = {}) {
   return tint(g, color);
 }
 const HG = {
-  leg: new THREE.CapsuleGeometry(0.085, 0.62, 3, 8),
-  arm: new THREE.CapsuleGeometry(0.062, 0.44, 3, 8),
-  hand: new THREE.SphereGeometry(0.055, 8, 6),
-  shoe: new THREE.BoxGeometry(0.13, 0.08, 0.26),
+  leg: new THREE.CapsuleGeometry(0.088, 0.6, 3, 8),
+  arm: new THREE.CapsuleGeometry(0.064, 0.42, 3, 8),
+  hand: new THREE.SphereGeometry(0.058, 8, 6),
+  shoe: new THREE.CapsuleGeometry(0.068, 0.16, 3, 8).rotateX(Math.PI / 2),
+  sole: new THREE.BoxGeometry(0.15, 0.04, 0.3),
   torso: new THREE.CapsuleGeometry(0.19, 0.36, 4, 12),
-  head: new THREE.SphereGeometry(0.125, 16, 12),
-  hair: new THREE.SphereGeometry(0.133, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
-  eye: new THREE.SphereGeometry(0.018, 6, 4),
+  shoulders: new THREE.CapsuleGeometry(0.1, 0.34, 3, 10).rotateZ(Math.PI / 2),
+  hips: new THREE.CapsuleGeometry(0.14, 0.14, 3, 10).rotateZ(Math.PI / 2),
+  belt: new THREE.CylinderGeometry(0.178, 0.178, 0.05, 16),
+  buckle: new THREE.BoxGeometry(0.06, 0.04, 0.02),
+  head: new THREE.SphereGeometry(0.13, 18, 14),
+  jaw: new THREE.SphereGeometry(0.105, 14, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55),
+  hair: new THREE.SphereGeometry(0.138, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
+  quiff: new THREE.SphereGeometry(0.1, 12, 8),
+  curl: new THREE.SphereGeometry(0.05, 8, 6),
+  sclera: new THREE.SphereGeometry(0.02, 10, 8),
+  pupil: new THREE.SphereGeometry(0.0115, 8, 6),
+  brow: new THREE.BoxGeometry(0.05, 0.011, 0.012),
+  nose: new THREE.ConeGeometry(0.02, 0.05, 6).rotateX(Math.PI / 2),
+  ear: new THREE.SphereGeometry(0.03, 8, 6),
+  mouth: new THREE.BoxGeometry(0.046, 0.009, 0.01),
   skirt: new THREE.CylinderGeometry(0.2, 0.3, 0.86, 14),
-  kufi: new THREE.CylinderGeometry(0.105, 0.112, 0.075, 16),
-  beard: new THREE.SphereGeometry(0.118, 12, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.42),
-  neck: new THREE.CylinderGeometry(0.055, 0.06, 0.12, 8),
-  hijab: new THREE.SphereGeometry(0.158, 16, 12, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9),
+  kufi: new THREE.CylinderGeometry(0.108, 0.116, 0.075, 16),
+  beard: new THREE.SphereGeometry(0.137, 16, 8, -Math.PI * 0.08, Math.PI * 1.16, Math.PI * 0.56, Math.PI * 0.34),
+  stache: new THREE.CapsuleGeometry(0.012, 0.05, 2, 6).rotateZ(Math.PI / 2),
+  neck: new THREE.CylinderGeometry(0.056, 0.062, 0.12, 8),
+  hijab: new THREE.SphereGeometry(0.162, 16, 12, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9),
   shawl: new THREE.CylinderGeometry(0.15, 0.27, 0.24, 14),
-  glasses: new THREE.BoxGeometry(0.21, 0.045, 0.03),
+  lens: new THREE.BoxGeometry(0.075, 0.045, 0.012),
+  bridge: new THREE.BoxGeometry(0.05, 0.012, 0.012),
   chain: new THREE.TorusGeometry(0.115, 0.013, 6, 20),
   tie: new THREE.BoxGeometry(0.05, 0.34, 0.02),
   shirt: new THREE.BoxGeometry(0.13, 0.32, 0.02),
+  panel: new THREE.BoxGeometry(0.15, 0.44, 0.03),
+  lapel: new THREE.BoxGeometry(0.05, 0.3, 0.025),
   brim: new THREE.BoxGeometry(0.17, 0.016, 0.13),
   apron: new THREE.BoxGeometry(0.3, 0.62, 0.02),
   chef: new THREE.CylinderGeometry(0.12, 0.105, 0.16, 12),
   collar: new THREE.TorusGeometry(0.15, 0.04, 6, 16),
-  slick: new THREE.SphereGeometry(0.136, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.45),
+  hood: new THREE.TorusGeometry(0.12, 0.055, 8, 16, Math.PI),
+  pack: new THREE.BoxGeometry(0.3, 0.38, 0.14),
+  stripe: new THREE.BoxGeometry(0.012, 0.62, 0.03),
+  cuff: new THREE.CylinderGeometry(0.07, 0.07, 0.05, 10),
+  slick: new THREE.SphereGeometry(0.14, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.45),
+  knee: new THREE.BoxGeometry(0.12, 0.1, 0.05),
 };
+// shade a hex colour lighter (k > 0) or darker (k < 0)
+function shade(hex, k) { const c = new THREE.Color(hex); if (k >= 0) c.lerp(new THREE.Color('#ffffff'), k); else c.multiplyScalar(1 + k); return '#' + c.getHexString(); }
 export function makeHuman(o) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const skin = o.skin || '#c68a5e', top = o.top || '#dddddd', bot = o.bottom || '#333333', shoe = o.shoes || '#1d1d1d', hair = o.hair || '#1a120c';
+  const outer = o.jacket || top, sleeve = o.sleeve || outer;
   const bp = [];
-  bp.push(part(HG.torso, top, 0, 1.27, 0, { sz: 0.68 }));
+  // torso, rounded shoulders and hips
+  bp.push(part(HG.torso, outer, 0, 1.27, 0, { sz: 0.68 }));
+  bp.push(part(HG.shoulders, outer, 0, 1.44, -0.005, { sz: 0.72 }));
+  if (!o.long) { bp.push(part(HG.hips, bot, 0, 0.98, 0, { sz: 0.75 })); bp.push(part(HG.belt, o.belt || '#141414', 0, 1.04, 0, { sz: 0.74 })); bp.push(part(HG.buckle, '#c9ccd1', 0, 1.04, 0.133)); }
+  if (o.jacket) {
+    // open jacket: the top shows through down the front, with lapels either side
+    bp.push(part(HG.panel, top, 0, 1.25, 0.118));
+    bp.push(part(HG.lapel, shade(o.jacket, -0.25), -0.075, 1.31, 0.122, { rz: -0.12 }), part(HG.lapel, shade(o.jacket, -0.25), 0.075, 1.31, 0.122, { rz: 0.12 }));
+  }
   if (o.long) bp.push(part(HG.skirt, o.long, 0, 0.55, 0));
+  if (o.hood) bp.push(part(HG.hood, o.hood, 0, 1.53, -0.09, { rx: -0.35 }));
+  if (o.pack) bp.push(part(HG.pack, o.pack, 0, 1.25, -0.17));
+  // head and face
   bp.push(part(HG.neck, skin, 0, 1.56, 0));
-  bp.push(part(HG.head, skin, 0, 1.68, 0));
-  bp.push(part(HG.eye, o.eye || '#111111', -0.045, 1.70, 0.115), part(HG.eye, o.eye || '#111111', 0.045, 1.70, 0.115));
-  if (o.hijab) { bp.push(part(HG.hijab, o.hijab, 0, 1.69, -0.01, { sy: 1.08 })); bp.push(part(HG.shawl, o.hijab, 0, 1.51, 0)); }
-  else if (o.slick) bp.push(part(HG.slick, hair, 0, 1.695, -0.012, { rx: -0.25 }));
-  else if (!o.bald) bp.push(part(HG.hair, hair, 0, 1.69, -0.012, { rx: -0.2 }));
-  if (o.beard) bp.push(part(HG.beard, o.beardColor || hair, 0, 1.665, 0.018));
-  if (o.kufi) bp.push(part(HG.kufi, o.kufi, 0, 1.79, -0.01));
-  if (o.cap) { bp.push(part(HG.hair, o.cap, 0, 1.705, 0)); bp.push(part(HG.brim, o.cap, 0, 1.75, 0.12)); }
-  if (o.chef) bp.push(part(HG.chef, '#f4f4f4', 0, 1.86, 0));
-  if (o.glasses) bp.push(part(HG.glasses, '#0c0c0c', 0, 1.705, 0.118));
+  bp.push(part(HG.head, skin, 0, 1.69, 0));
+  bp.push(part(HG.jaw, skin, 0, 1.665, 0.012, { sx: 0.95 }));
+  bp.push(part(HG.ear, skin, -0.128, 1.685, -0.005, { sx: 0.5 }), part(HG.ear, skin, 0.128, 1.685, -0.005, { sx: 0.5 }));
+  bp.push(part(HG.nose, shade(skin, -0.12), 0, 1.675, 0.13));
+  const sc = o.sclera || '#f4f1ea', eye = o.eye || '#1a1410';
+  for (const sx of [-1, 1]) {
+    bp.push(part(HG.sclera, sc, sx * 0.046, 1.706, 0.113, { sz: 0.45, sy: 0.85 }));
+    bp.push(part(HG.pupil, eye, sx * 0.046, 1.705, 0.1215, { sz: 0.5 }));
+    bp.push(part(HG.brow, o.browColor || hair, sx * 0.047, 1.736, 0.121, { rz: sx * (o.angry ? 0.25 : -0.08) }));
+  }
+  if (!o.beard) bp.push(part(HG.mouth, shade(skin, -0.35), 0, 1.632, 0.118));
+  if (o.hijab) { bp.push(part(HG.hijab, o.hijab, 0, 1.70, -0.01, { sy: 1.08 })); bp.push(part(HG.shawl, o.hijab, 0, 1.51, 0)); }
+  else if (o.slick) bp.push(part(HG.slick, hair, 0, 1.705, -0.012, { rx: -0.25 }));
+  else if (!o.bald) {
+    bp.push(part(HG.hair, hair, 0, 1.70, -0.012, { rx: -0.2 }));
+    const style = o.hairStyle || 'quiff';
+    if (style === 'quiff' && !o.kufi && !o.cap && !o.chef) bp.push(part(HG.quiff, hair, 0, 1.80, 0.035, { sy: 0.45, sz: 1.05 }));
+    if (style === 'curly' && !o.kufi && !o.cap) for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; bp.push(part(HG.curl, hair, Math.cos(a) * 0.08, 1.81 + (i % 2) * 0.015, Math.sin(a) * 0.07)); }
+    if (style === 'long') bp.push(part(HG.hair, hair, 0, 1.62, -0.04, { sy: 1.6, sz: 0.9 }));
+  }
+  if (o.beard) { const bc = o.beardColor || hair; bp.push(part(HG.beard, bc, 0, 1.69, 0.008)); bp.push(part(HG.stache, bc, 0, 1.655, 0.134)); bp.push(part(HG.mouth, shade(skin, -0.5), 0, 1.628, 0.139)); }
+  if (o.kufi) bp.push(part(HG.kufi, o.kufi, 0, 1.80, -0.01));
+  if (o.cap) { bp.push(part(HG.hair, o.cap, 0, 1.715, 0)); bp.push(part(HG.brim, o.cap, 0, 1.76, 0.125)); }
+  if (o.chef) bp.push(part(HG.chef, '#f4f4f4', 0, 1.87, 0));
+  if (o.glasses) { const gc = o.glasses === true ? '#0c0c0c' : o.glasses; bp.push(part(HG.lens, gc, -0.047, 1.708, 0.127), part(HG.lens, gc, 0.047, 1.708, 0.127), part(HG.bridge, '#0c0c0c', 0, 1.715, 0.128)); }
   if (o.chain) bp.push(part(HG.chain, '#e8b84a', 0, 1.47, 0.06, { rx: 1.2 }));
   if (o.shirt) bp.push(part(HG.shirt, o.shirt, 0, 1.33, 0.128));
   if (o.tie) bp.push(part(HG.tie, o.tie, 0, 1.31, 0.138));
   if (o.collar) bp.push(part(HG.collar, o.collar, 0, 1.52, 0, { rx: Math.PI / 2, sz: 0.7 }));
   if (o.apron) bp.push(part(HG.apron, '#f1efe8', 0, 1.1, 0.14));
+  if (o.logo) bp.push(part(HG.buckle, o.logo, 0, 1.36, 0.13, { sx: 1.6, sy: 2 }));
   const bm = new THREE.Mesh(mergeGeometries(bp), humanMat); bm.castShadow = true; body.add(bm);
-  const legGeo = mergeGeometries([part(HG.leg, bot, 0, -0.41, 0), part(HG.shoe, shoe, 0, -0.86, 0.04)]);
-  const armGeo = mergeGeometries([part(HG.arm, o.sleeve || top, 0, -0.27, 0), part(HG.hand, skin, 0, -0.55, 0)]);
+  const foot = new THREE.Mesh(footGeo, footMat); foot.position.y = 0.03; foot.renderOrder = -1; foot.onBeforeRender = footCheck; root.add(foot);
+  // legs (left and right differ when the trousers have a side stripe) and two-tone sneakers
+  const legGeo = (side) => {
+    const lp = [part(HG.leg, bot, 0, -0.41, 0), part(HG.shoe, shoe, 0, -0.84, 0.045), part(HG.sole, o.sole || shade(shoe, 0.75), 0, -0.9, 0.045)];
+    if (o.stripe) lp.push(part(HG.stripe, o.stripe, side * 0.088, -0.38, 0));
+    if (o.knee) lp.push(part(HG.knee, o.knee, 0, -0.44, 0.07));
+    return mergeGeometries(lp);
+  };
+  const armGeo = mergeGeometries([part(HG.arm, sleeve, 0, -0.27, 0), part(HG.cuff, o.cuff || shade(sleeve, -0.2), 0, -0.47, 0), part(HG.hand, skin, 0, -0.55, 0)]);
   const limb = (geo, x, y) => { const g = new THREE.Group(); g.position.set(x, y, 0); const m = new THREE.Mesh(geo, humanMat); m.castShadow = true; g.add(m); body.add(g); return g; };
-  const legL = limb(legGeo, -0.1, 0.95), legR = limb(legGeo, 0.1, 0.95);
-  const armL = limb(armGeo, -0.255, 1.47), armR = limb(armGeo, 0.255, 1.47);
-  armL.rotation.z = 0.08; armR.rotation.z = -0.08;
+  const legL = limb(o.stripe ? legGeo(-1) : legGeo(0), -0.1, 0.95), legR = limb(o.stripe ? legGeo(1) : legGeo(0), 0.1, 0.95);
+  const armL = limb(armGeo, -0.27, 1.47), armR = limb(armGeo, 0.27, 1.47);
+  armL.rotation.z = 0.1; armR.rotation.z = -0.1;
   return {
     root, body, legL, legR, armL, armR, phase: Math.random() * 6,
     anim(speed, dt) {
       const s = Math.min(speed / 1.4, 1), run = clamp((speed - 2.6) / 3, 0, 1);
       if (s < 0.05) {
+        // idle: breathing and a slight weight shift
         const b = Math.sin(G.t * 1.7 + this.phase) * 0.03;
         this.legL.rotation.x = damp(this.legL.rotation.x, 0, 10, dt); this.legR.rotation.x = damp(this.legR.rotation.x, 0, 10, dt);
         this.armL.rotation.x = damp(this.armL.rotation.x, b, 8, dt); this.armR.rotation.x = damp(this.armR.rotation.x, -b, 8, dt);
-        this.body.position.y = damp(this.body.position.y, 0, 10, dt); this.body.rotation.x = damp(this.body.rotation.x, 0, 8, dt);
+        this.body.position.y = damp(this.body.position.y, Math.sin(G.t * 2.2 + this.phase) * 0.006, 10, dt); this.body.rotation.x = damp(this.body.rotation.x, 0, 8, dt);
+        this.body.rotation.z = damp(this.body.rotation.z, Math.sin(G.t * 0.6 + this.phase) * 0.015, 4, dt);
         return;
       }
       this.phase += dt * (2.6 + speed * 1.15);
@@ -84,32 +152,37 @@ export function makeHuman(o) {
       this.legL.rotation.x = p * sw; this.legR.rotation.x = -p * sw;
       this.armL.rotation.x = -p * sw * (0.8 + run * 0.4); this.armR.rotation.x = p * sw * (0.8 + run * 0.4);
       this.body.position.y = Math.abs(Math.cos(this.phase)) * 0.045 * s;
-      this.body.rotation.x = run * 0.14;
+      this.body.rotation.x = run * 0.14; this.body.rotation.z = p * 0.03 * s;
     },
   };
 }
 export const LOOKS = {
+  // Yusuf's four stages: the good son, the drift, the dealer, the boss
   yusuf0: { skin: '#b9825a', top: '#f3f0e8', long: '#f3f0e8', kufi: '#ffffff', beard: true, hair: '#1b130e', shoes: '#6b4a2a' },
-  yusuf1: { skin: '#b9825a', top: '#4c535c', bottom: '#2c3b55', shoes: '#efefef', beard: true, hair: '#1b130e' },
-  yusuf2: { skin: '#b9825a', top: '#18181a', shirt: '#f2f2f2', bottom: '#222831', shoes: '#111', beard: true, hair: '#1b130e', chain: true, glasses: true, collar: '#18181a' },
-  yusuf3: { skin: '#b9825a', top: '#141519', shirt: '#f2f2f2', tie: '#a3121f', bottom: '#141519', shoes: '#0a0a0a', beard: true, hair: '#1b130e', slick: true, chain: true, glasses: true },
+  yusuf1: { skin: '#b9825a', top: '#f2f2ee', jacket: '#3c5a7a', bottom: '#2c3b55', shoes: '#efefef', sole: '#ffffff', beard: true, hair: '#1b130e', belt: '#5a3a22' },
+  yusuf2: { skin: '#b9825a', top: '#f2f2f2', jacket: '#18181a', bottom: '#222831', shoes: '#111', sole: '#e8e8e8', beard: true, hair: '#1b130e', chain: true, glasses: true, collar: '#18181a' },
+  yusuf3: { skin: '#b9825a', top: '#141519', shirt: '#f2f2f2', tie: '#a3121f', jacket: '#141519', bottom: '#141519', shoes: '#0a0a0a', sole: '#0a0a0a', beard: true, hair: '#1b130e', slick: true, chain: true, glasses: true },
   mom: { skin: '#c28d64', top: '#3e4a61', long: '#3e4a61', hijab: '#7b2d43', shoes: '#2a2a2a' },
   imam: { skin: '#a8754e', top: '#ece4d2', long: '#ece4d2', kufi: '#ffffff', beard: true, beardColor: '#d8d4cc', hair: '#9a9590' },
-  rami: { skin: '#c48c62', top: '#c0262f', bottom: '#1d1d1d', shoes: '#f4f4f4', chain: true, hair: '#140d09', cap: '#111111' },
-  rayyan: { skin: '#d5a27c', top: '#efeee9', shirt: '#151515', bottom: '#efeee9', shoes: '#efeee9', glasses: true, chain: true, slick: true, beard: true, hair: '#1a120c' },
-  muhammad: { skin: '#b07a52', top: '#1f8a70', bottom: '#2b2b2b', shoes: '#f2f2f2', beard: true, hair: '#140d09', cap: '#f2f2f2' },
-  jinx: { skin: '#9b6a45', top: '#202022', bottom: '#202022', shoes: '#3a3a3a', cap: '#2a2a2a' },
-  viper: { skin: '#c99a72', top: '#1f6b45', bottom: '#151515', shoes: '#111', glasses: true, hair: '#0f0f0f' },
+  rami: { skin: '#c48c62', top: '#c0262f', hood: '#a01f27', bottom: '#1d1d1d', stripe: '#f4f4f4', shoes: '#f4f4f4', sole: '#c0262f', chain: true, hair: '#140d09', cap: '#111111' },
+  rayyan: { skin: '#d5a27c', top: '#151515', jacket: '#efeee9', bottom: '#efeee9', shoes: '#efeee9', sole: '#c9a24a', glasses: true, chain: true, slick: true, beard: true, hair: '#1a120c', angry: true, belt: '#c9a24a' },
+  muhammad: { skin: '#b07a52', top: '#1f8a70', hood: '#1a7560', bottom: '#2b2b2b', shoes: '#f2f2f2', sole: '#1f8a70', beard: true, hair: '#140d09', cap: '#f2f2f2', logo: '#f2f2f2' },
+  jinx: { skin: '#9b6a45', top: '#202022', hood: '#2a2a2c', bottom: '#202022', stripe: '#c0262f', shoes: '#3a3a3a', cap: '#2a2a2a', angry: true },
+  viper: { skin: '#c99a72', top: '#151515', jacket: '#1f6b45', bottom: '#151515', shoes: '#111', glasses: true, hair: '#0f0f0f', angry: true },
   karim: { skin: '#b07a52', top: '#8a6a4e', bottom: '#4a3a2e', apron: true, chef: true, beard: true, beardColor: '#b8b2aa', hair: '#7a746e' },
   fatima: { skin: '#c99872', top: '#556b2f', long: '#556b2f', hijab: '#c47f2c' },
-  omar: { skin: '#a06a42', top: '#2f5d8c', bottom: '#3a3a3a', beard: true, kufi: '#e8e4dc' },
-  tariq: { skin: '#c79a74', top: '#7a7f86', bottom: '#2e2e2e', hair: '#241a12' },
-  leila: { skin: '#d1a07a', top: '#2b2b2b', long: '#2b2b2b', hijab: '#c2185b' },
+  omar: { skin: '#a06a42', top: '#e9e4d8', jacket: '#2f5d8c', bottom: '#3a3a3a', beard: true, kufi: '#e8e4dc' },
+  tariq: { skin: '#c79a74', top: '#7a7f86', jacket: '#4a4f56', bottom: '#2e2e2e', stripe: '#e67e22', knee: '#e67e22', shoes: '#3a2a1a', hair: '#241a12', hairStyle: 'curly', pack: '#2a2d32' },
+  leila: { skin: '#d1a07a', top: '#2b2b2b', jacket: '#141414', long: '#2b2b2b', hijab: '#c2185b', glasses: '#2a1a24' },
   saba: { skin: '#c99a72', top: '#f4f4f4', long: '#f4f4f4', hijab: '#2a6f97' },
   ron: { skin: '#6e4a30', top: '#1b1c22', shirt: '#1b1c22', bottom: '#1b1c22', shoes: '#0a0a0a', collar: '#ffffff', glasses: true, beard: true, beardColor: '#cfcac2', hair: '#bdb8b0' },
-  cop: { skin: '#a8754e', top: '#1c2a44', shirt: '#2c3e5e', bottom: '#1c2a44', shoes: '#0a0a0a', cap: '#1c2a44', hair: '#1a120c' },
-  zaid: { skin: '#a06a42', top: '#e8e8e8', bottom: '#2c3b55', shoes: '#eee', hair: '#140d09' },
-  goon: { skin: '#a77650', top: '#111214', shirt: '#2a2a2a', bottom: '#111214', glasses: true, bald: true },
+  cop: { skin: '#a8754e', top: '#2c3e5e', jacket: '#1c2a44', bottom: '#1c2a44', shoes: '#0a0a0a', cap: '#1c2a44', hair: '#1a120c', belt: '#0a0a0a' },
+  zaid: { skin: '#a06a42', top: '#2a4f7a', jacket: '#f2f2f2', bottom: '#2a4f7a', shoes: '#eee', sole: '#2a4f7a', hair: '#140d09', logo: '#d62839' },
+  goon: { skin: '#a77650', top: '#2a2a2a', jacket: '#111214', bottom: '#111214', glasses: true, bald: true, angry: true },
+  // extra crew skins
+  runner: { skin: '#c68642', top: '#c0262f', hood: '#a01f27', bottom: '#1d1d1d', stripe: '#ffffff', shoes: '#ffffff', sole: '#c0262f', hair: '#120c08', cap: '#c0262f', logo: '#ffffff' },
+  shadow: { skin: '#8d5524', top: '#111114', hood: '#17171b', bottom: '#111114', shoes: '#141418', sole: '#8a3cff', hair: '#0a0a0a', glasses: '#24124a', beard: true, logo: '#8a3cff' },
+  desert: { skin: '#b9825a', top: '#d8cfb8', jacket: '#8a7350', bottom: '#5a5440', shoes: '#6b4a2a', sole: '#3a2a1a', beard: true, kufi: '#f2efe6', pack: '#5a4a32', knee: '#4a4434', hair: '#1b130e' },
 };
 const SKINS = ['#8d5524', '#c68642', '#e0ac69', '#b9825a', '#a86b42', '#6b4226', '#d1a07a'];
 export function randomLook() {
@@ -230,21 +303,22 @@ export class Vehicle {
     this.color = color;
     const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
     const pm = new THREE.Mesh(g.paint, paintMat(color)); pm.castShadow = true; body.add(pm);
-    body.add(new THREE.Mesh(g.cab, glassMat));
-    body.add(new THREE.Mesh(g.trim, trimMat));
+    this.cab = new THREE.Mesh(g.cab, glassMat); body.add(this.cab);
+    const trim = new THREE.Mesh(g.trim, trimMat); body.add(trim); this.trim = trim;
     body.add(new THREE.Mesh(g.lights, carLightMat));
     if (type === 'police') { const r = new THREE.Mesh(sirenGeo, sirenR); r.position.set(-0.3, 1.6, -0.3); const b = new THREE.Mesh(sirenGeo, sirenB); b.position.set(0.3, 1.6, -0.3); body.add(r, b); }
     this.wheels = [];
     const P = this.P;
     for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
       const piv = new THREE.Group(); piv.position.set(sx * (P.W / 2 - 0.12), P.wr, sz * P.wb / 2);
-      const w = new THREE.Mesh(g.wheel, wheelMat); w.castShadow = true; piv.add(w); root.add(piv);
+      const w = new THREE.Mesh(g.wheel, wheelMat); piv.add(w); root.add(piv);
       this.wheels.push({ piv, w, front: sz > 0 });
     }
-    const blob = new THREE.Mesh(new THREE.PlaneGeometry(P.W * 1.35, P.L * 1.12).rotateX(-Math.PI / 2), blobMat); blob.position.y = 0.04; blob.renderOrder = -1; root.add(blob);
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(P.W * 1.35, P.L * 1.12).rotateX(-Math.PI / 2), blobMat); blob.position.y = 0.04; blob.renderOrder = -1; root.add(blob); this.blob = blob;
     const hy = P.body[3][1] - 0.18;
-    for (const sx of [-1, 1]) { const sp = new THREE.Sprite(glowMat); sp.scale.set(1.3, 1.3, 1); sp.position.set(sx * (P.W / 2 - 0.33), hy, P.L / 2 + 0.15); body.add(sp); }
-    const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(0, 0.05, P.L / 2 + 5.4); beam.rotation.y = Math.PI; root.add(beam);
+    this.glows = [];
+    for (const sx of [-1, 1]) { const sp = new THREE.Sprite(glowMat); sp.scale.set(1.3, 1.3, 1); sp.position.set(sx * (P.W / 2 - 0.33), hy, P.L / 2 + 0.15); body.add(sp); this.glows.push(sp); }
+    const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(0, 0.05, P.L / 2 + 5.4); beam.rotation.y = Math.PI; root.add(beam); this.beam = beam;
     this.mesh = root; this.body = body; scene.add(root);
     this.pos = new THREE.Vector3(); this.heading = 0; this.vx = 0; this.vz = 0; this.speed = 0; this.steer = 0; this.y = 0;
     this.kind = 'parked'; this.owned = false; this.stun = 0; this.r = P.W * 0.52; this.off = P.L * 0.28; this.mass = 1; this.impact = 0; this.alive = true; this.lat = 0; this.acc = 0;
@@ -624,6 +698,8 @@ export const Actors = {
     G.carLightMat = carLightMat;
     carLightMat.color.setScalar(1 + (G.night || 0) * 2.6);
     glowMat.opacity = clamp(((G.night || 0) - 0.3) * 1.4, 0, 0.9); beamMat.opacity = clamp(((G.night || 0) - 0.4) * 1.2, 0, 0.6);
+    // fully transparent glows are skipped instead of drawn
+    glowMat.visible = glowMat.opacity > 0.01; beamMat.visible = beamMat.opacity > 0.01;
     const on = Math.floor(G.t * 7) % 2;
     sirenR.color.setRGB(on ? 5 : 0.3, 0.05, 0.08); sirenB.color.setRGB(0.05, 0.1, on ? 0.3 : 5);
     // traffic
@@ -662,6 +738,12 @@ export const Actors = {
     for (const v of this.police) if (v.alive) updatePolice(v, dt, P);
     carCollisions();
     for (const v of G.vehicles) v.sync(dt);
+    // level of detail: far cars drop their wheels and ground shadow
+    const cp = G.camera.position;
+    for (const v of G.vehicles) {
+      const near = hyp(v.pos.x, v.pos.z, cp.x, cp.z) < 125;
+      if (v._near !== near) { v._near = near; for (const w of v.wheels) w.piv.visible = near; for (const o of [v.blob, v.trim, v.beam, ...(v.glows || [])]) if (o) o.visible = near; }
+    }
     const pc = G.player.car;
     if (pc && Math.abs(pc.speed) > 4 && G.fight) {
       const bodies = [...this.peds.filter((p) => p.h.root.visible), ...G.fight.thugs, ...G.fight.runners];

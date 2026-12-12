@@ -14,8 +14,8 @@ import { Outbreak, GUNS, TOWER, lookFor, KIND } from './outbreak.js';
 // The host runs the story and the infected; everyone else follows the host's messages.
 let scene;
 const off = (p, dx, dz) => ({ x: p.x + dx, z: p.z + dz, h: p.h || 0 });
-export const CREW_LOOKS = ['yusuf1', 'muhammad', 'zaid', 'tariq', 'leila'];
-export const LOOK_NAMES = { yusuf1: 'Street', muhammad: 'Baker', zaid: 'Medic', tariq: 'Mechanic', leila: 'Driver' };
+export const CREW_LOOKS = ['yusuf1', 'muhammad', 'zaid', 'tariq', 'leila', 'runner', 'shadow', 'desert'];
+export const LOOK_NAMES = { yusuf1: 'Street', muhammad: 'Baker', zaid: 'Medic', tariq: 'Mechanic', leila: 'Driver', runner: 'Runner', shadow: 'Shadow', desert: 'Desert' };
 const lineMs = (t) => 1400 + t.length * 48;
 const talkMs = (lines) => (lines || []).reduce((a, [, t]) => a + lineMs(t), 0);
 const QUICK = ['Follow me!', 'Need help here!', 'On my way.', 'Nice one!'];
@@ -466,6 +466,13 @@ export const Crew = {
     G.crewDots = Object.values(remotes).filter((r) => r.tgt).map((r) => r.pos);
     for (const r of Object.values(remotes)) {
       const m = r.tgt; if (!m) continue;
+      // a teammate changed skin: rebuild their model
+      const pl = Net.players[r.id];
+      if (pl && pl.look && pl.look !== r.look && LOOKS[pl.look]) {
+        const old = r.h; scene.remove(old.root); old.root.traverse((o) => { if (o.isMesh && !o.geometry.userData.shared) o.geometry.dispose(); });
+        r.h = makeHuman(LOOKS[pl.look]); scene.add(r.h.root); r.look = pl.look; r.gun = null; r.gunKind = '';
+        if (this.myBomb && this.bomb && this.bomb.st === 'held' && this.bomb.by === r.id) this.setBomb(this.bomb);
+      }
       const first = r.pos.lengthSq() === 0;
       r.pos.set(first ? m.x : damp(r.pos.x, m.x, 12, dt), first ? m.y : damp(r.pos.y, m.y, 12, dt), first ? m.z : damp(r.pos.z, m.z, 12, dt));
       // car
@@ -610,5 +617,5 @@ export const Crew = {
   },
 };
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-export function lookColor(k) { const L = LOOKS[k] || {}; return L.top || '#888'; }
+export function lookColor(k) { const L = LOOKS[k] || {}; return L.jacket || L.hood || L.top || '#888'; }
 export { esc };

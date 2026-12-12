@@ -56,12 +56,19 @@ function resize() {
   composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
+// three graphics tiers; inside a tier the render resolution also scales itself (resScale)
+// so a busy moment drops a few pixels instead of frames
+const TIERS = { high: { pr: 1.5, shadow: 2048, bloom: true }, medium: { pr: 1, shadow: 1024, bloom: true }, low: { pr: 1, shadow: 0, bloom: false } };
+let resScale = 1;
+function setRes() { const T = TIERS[G.quality] || TIERS.high; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, T.pr) * resScale); resize(); }
 function applyQuality() {
-  const hi = G.quality === 'high';
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, hi ? 1.5 : 1));
-  renderer.shadowMap.enabled = hi; Env.sun.castShadow = hi; bloom.enabled = hi;
+  const T = TIERS[G.quality] || TIERS.high, sun = Env.sun;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, T.pr) * resScale);
+  const sh = T.shadow > 0;
+  if (sh && sun.shadow.mapSize.x !== T.shadow) { sun.shadow.mapSize.set(T.shadow, T.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  renderer.shadowMap.enabled = sh; sun.castShadow = sh; bloom.enabled = T.bloom;
   scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true)); });
-  $('mGfx').textContent = 'GRAPHICS: ' + (hi ? 'HIGH' : 'LOW');
+  $('mGfx').textContent = 'GRAPHICS: ' + G.quality.toUpperCase();
   if (userGfx) try { localStorage.setItem('haramcity.gfx', G.quality); } catch (e) {}
   resize();
 }
@@ -83,7 +90,7 @@ function setupInput() {
   });
   $('mResume').onclick = closeMenu;
   $('mMap').onclick = openMap;
-  $('mGfx').onclick = () => { userGfx = true; G.quality = G.quality === 'high' ? 'low' : 'high'; applyQuality(); };
+  $('mGfx').onclick = () => { userGfx = true; resScale = 1; G.quality = { high: 'medium', medium: 'low', low: 'high' }[G.quality] || 'high'; applyQuality(); };
   $('mSnd').onclick = () => { Sound.init(); Sound.setMuted(!G.muted); $('mSnd').textContent = 'SOUND: ' + (G.muted ? 'OFF' : 'ON'); };
   $('mRetry').onclick = () => { closeMenu(); Story.restart(); };
   $('mTitle').onclick = () => location.reload();
@@ -184,10 +191,19 @@ let last = performance.now(), perfT = 0, perfN = 0, perfSum = 0, userGfx = false
 function loop(now) {
   requestAnimationFrame(loop);
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
-  // If the first seconds of play are slow, drop to low graphics once
-  if (G.mode === 'play' && !G.paused && !userGfx && G.quality === 'high' && perfT >= 0 && raw < 0.5 && !document.hidden) {
+  // Keep it smooth: every 2 seconds of play, nudge the render resolution, and if even the
+  // lowest resolution is too slow, step down one graphics tier (only if the player hasn't chosen one)
+  if (G.mode === 'play' && !G.paused && raw < 0.5 && !document.hidden) {
     perfT += raw; perfSum += raw; perfN++;
-    if (perfT > 5) { if (perfSum / perfN > 1 / 28) { G.quality = 'low'; applyQuality(); HUD.toast('Switched to low graphics for smoother play. Change it in the pause menu.', 'calm'); } perfT = -1; }
+    if (perfT > 2) {
+      const avg = perfSum / perfN; perfT = perfSum = perfN = 0;
+      if (avg > 1 / 42 && resScale > 0.7) { resScale = Math.max(0.7, resScale - 0.1); setRes(); }
+      else if (avg < 1 / 55 && resScale < 1) { resScale = Math.min(1, resScale + 0.05); setRes(); }
+      else if (avg > 1 / 32 && resScale <= 0.7 && !userGfx && G.quality !== 'low') {
+        G.quality = G.quality === 'high' ? 'medium' : 'low'; resScale = 1; applyQuality();
+        HUD.toast(`Graphics set to ${G.quality} for smoother play. Change it in the pause menu.`, 'calm');
+      }
+    }
   }
   step(dt);
   composer.render();
@@ -236,7 +252,7 @@ async function boot() {
     isTouch = matchMedia('(pointer: coarse)').matches; G.touch = isTouch;
     G.quality = isTouch ? 'low' : 'high';
     try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); if (ext && /swiftshader|basic render|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))) G.quality = 'low'; } catch (e) {}
-    try { const q = localStorage.getItem('haramcity.gfx'); if (q === 'high' || q === 'low') { G.quality = q; userGfx = true; } } catch (e) {}
+    try { const q = localStorage.getItem('haramcity.gfx'); if (TIERS[q]) { G.quality = q; userGfx = true; } } catch (e) {}
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     scene = new THREE.Scene();
@@ -261,7 +277,9 @@ async function boot() {
     G.mode = 'title';
     camera.position.set(titleFocus.x + 175, 58, titleFocus.z); camera.lookAt(titleFocus.x, 12, titleFocus.z);
     updateWorld(0.016, G.focus, camera, renderer);
-    renderer.compile(scene, camera);
+    // compile every shader now (hidden pools included: markers, rain, tracers) so the
+    // first gunshot, rainstorm or marker later never stutters while a shader compiles
+    { const hidden = []; scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } }); renderer.compile(scene, camera); for (const o of hidden) o.visible = false; }
     progress(1, 'Ready');
     const save = loadSave();
     if (save && (save.mission > 0 || save.roam)) {

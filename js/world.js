@@ -242,6 +242,8 @@ function buildingMaterial(style) {
           #endif
           vec2 cc = vec2(hc, y - 0.3) / cs;
           vec2 ci = floor(cc); vec2 cf = fract(cc);
+          vec2 fw = fwidth(cc);
+          float aa = smoothstep(0.16, 0.5, max(fw.x, fw.y));
           float inW = step(wr.x, cf.x) * step(cf.x, wr.y) * step(wr.z, cf.y) * step(cf.y, wr.w);
           #if STYLE == 1 || STYLE == 2 || STYLE == 3
             if (ci.y < 1.0) inW = step(0.05, cf.x) * step(cf.x, 0.95) * step(0.04, cf.y) * step(cf.y, 0.78);
@@ -258,19 +260,28 @@ function buildingMaterial(style) {
           #endif
           #if STYLE == 0
             float shut = (step(0.24, cf.x) * step(cf.x, 0.355) + step(0.645, cf.x) * step(cf.x, 0.76)) * step(wr.z, cf.y) * step(cf.y, wr.w) * wall;
-            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.12, 0.38, 0.36), vec3(0.45, 0.22, 0.12), step(0.75, rr)), shut * step(0.35, rr));
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.12, 0.38, 0.36), vec3(0.45, 0.22, 0.12), step(0.75, rr)), shut * step(0.35, rr) * (1.0 - aa));
           #endif
           #if STYLE == 4
-            diffuseColor.rgb *= 0.86 + 0.14 * sin(hc * 8.0);
+            diffuseColor.rgb *= 0.86 + 0.14 * sin(hc * 8.0) * (1.0 - aa);
             hLit *= step(0.7, rr);
           #endif
           #if STYLE == 1
-            float ledge = step(0.93, cf.y) * wall;
+            float ledge = step(0.93, cf.y) * wall * (1.0 - aa);
             diffuseColor.rgb *= 1.0 - ledge * 0.25;
           #endif
-          hWin = inW * wall;
+          // far away the window grid gets smaller than a pixel and turns into shimmering noise:
+          // fade it into its average so distant towers stay calm
+          float cover = (wr.y - wr.x) * (wr.w - wr.z);
+          hWin = mix(inW, cover, aa) * wall;
+          // floor lines and a little per-building colour variation
+          #if STYLE != 1 && STYLE != 4
+            diffuseColor.rgb *= 1.0 - (1.0 - aa) * 0.12 * step(0.94, cf.y) * wall;
+          #endif
+          diffuseColor.rgb *= 0.93 + 0.14 * bh(floor(vBld.xy * 0.5));
           // each lit window gets its own brightness, and a ceiling-light falloff toward the bottom
-          hVary = (0.3 + 0.7 * fract(rr * 17.13)) * mix(0.55, 1.0, smoothstep(wr.z, wr.w, cf.y));
+          hVary = mix((0.3 + 0.7 * fract(rr * 17.13)) * mix(0.55, 1.0, smoothstep(wr.z, wr.w, cf.y)), 0.55, aa);
+          hLit = mix(hLit, 0.45, aa);
           vec3 glassCol = mix(vec3(0.05, 0.07, 0.09), vec3(0.16, 0.2, 0.24), cf.y);
           diffuseColor.rgb = mix(diffuseColor.rgb, glassCol, hWin);
           diffuseColor.rgb *= mix(0.6, 1.0, smoothstep(0.0, 5.0, y));
@@ -287,6 +298,9 @@ function buildingMaterial(style) {
   return m;
 }
 
+// signs never get light text on a light board (or dark on dark)
+const lum = (h) => { const c = new THREE.Color(h); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
+function readable(o, alt) { if (Math.abs(lum(o.bg) - lum(o.fg)) < 0.35) o.fg = Math.abs(lum(o.bg) - lum(alt)) >= 0.35 ? alt : (lum(o.bg) > 0.5 ? '#1a1a1a' : '#ffffff'); return o; }
 // ---------- Helpers for one-off meshes ----------
 function box(w, h, d, color, x, y, z, o = {}) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), o.mat || mat(color, o.mo || {}));
@@ -345,7 +359,7 @@ function genOld(k, skip) {
     if (sides.length && R() < 0.55) {
       const side = pick(sides, R), f = faceSpot(b, side, 0, 0.06);
       const fw = Math.min(faceWidth(b, side) - 2, 8);
-      const m = new THREE.MeshStandardMaterial({ map: signTex(pick(OLD_SIGNS, R), { bg: pick(['#1f5f4a', '#7a2f2a', '#2a4a7a', '#5a3a1a', '#f0e2c0'], R), fg: pick(['#f6d77a', '#ffffff', '#1a1a1a'], R), border: 'rgba(255,255,255,.5)' }), roughness: 0.7 });
+      const m = new THREE.MeshStandardMaterial({ map: signTex(pick(OLD_SIGNS, R), readable({ bg: pick(['#1f5f4a', '#7a2f2a', '#2a4a7a', '#5a3a1a', '#f0e2c0'], R), fg: pick(['#f6d77a', '#ffffff', '#1a1a1a'], R), border: 'rgba(255,255,255,.5)' }, '#1a1a1a')), roughness: 0.7 });
       plane(fw, fw * 0.19, m, f.x, 3.9, f.z, f.ry);
     }
   });
@@ -596,8 +610,23 @@ function waterMat() {
 }
 
 // ---------- Instancing ----------
+// Big instanced sets are split into map tiles so the renderer can skip tiles that are
+// off screen or lost in the fog, instead of drawing the whole city every frame.
+const chunks = [];
+const TILE = 360;
 function inst(geo, material, items, f, o = {}) {
   if (!items.length) return null;
+  const tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
+  if (o.chunk !== false && items.length > 60 && items.length * tris > 40000 && items[0].x !== undefined) {
+    const groups = new Map();
+    for (const it of items) { const k = Math.floor(it.x / TILE) + ',' + Math.floor(it.z / TILE); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); }
+    let first = null;
+    for (const list of groups.values()) { const m = inst1(geo, material, list, f, o); first = first || m; }
+    return first;
+  }
+  return inst1(geo, material, items, f, o);
+}
+function inst1(geo, material, items, f, o) {
   const m = new THREE.InstancedMesh(geo, material, items.length);
   const d = new THREE.Object3D(), c = new THREE.Color();
   items.forEach((it, i) => {
@@ -607,16 +636,21 @@ function inst(geo, material, items, f, o = {}) {
   });
   m.castShadow = o.cast !== false; m.receiveShadow = o.recv !== false;
   m.computeBoundingSphere(); scene.add(m);
+  if (o.far !== false) chunks.push({ m, s: m.boundingSphere });
   return m;
 }
 function buildBuildings() {
   for (const style in B) {
-    const list = B[style]; if (!list.length) continue;
-    const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    const aB = new Float32Array(list.length * 4);
-    list.forEach((b, i) => aB.set([b.x, b.z, b.w, b.d], i * 4));
-    geo.setAttribute('aBld', new THREE.InstancedBufferAttribute(aB, 4));
-    inst(geo, buildingMaterial(SID[style]), list, (d, b) => { d.position.set(b.x, b.y0, b.z); d.scale.set(b.w, b.h, b.d); }, { color: true });
+    const all = B[style]; if (!all.length) continue;
+    const material = buildingMaterial(SID[style]), tiles = new Map();
+    for (const b of all) { const k = Math.floor(b.x / 360) + ',' + Math.floor(b.z / 360); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(b); }
+    for (const list of tiles.values()) {
+      const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+      const aB = new Float32Array(list.length * 4);
+      list.forEach((b, i) => aB.set([b.x, b.z, b.w, b.d], i * 4));
+      geo.setAttribute('aBld', new THREE.InstancedBufferAttribute(aB, 4));
+      inst(geo, material, list, (d, b) => { d.position.set(b.x, b.y0, b.z); d.scale.set(b.w, b.h, b.d); }, { color: true, chunk: false });
+    }
   }
   // pitched roofs
   const tri = new THREE.Shape(); tri.moveTo(-0.5, 0); tri.lineTo(0.5, 0); tri.lineTo(0, 1); tri.lineTo(-0.5, 0);
@@ -652,7 +686,7 @@ function buildProps() {
   inst(new THREE.CylinderGeometry(0.16, 0.26, 1, 6).translate(0, 0.5, 0), mat('#6b5236'), trees, (d, t) => { d.position.set(t.x, groundY(t.x, t.z), t.z); d.scale.set(t.s, 2.6 * t.s, t.s); });
   inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true }), trees, (d, t) => { d.position.set(t.x, groundY(t.x, t.z) + 3.4 * t.s, t.z); d.scale.set(2.4 * t.s, 2.1 * t.s, 2.4 * t.s); d.rotation.y = R() * 6; }, { color: true });
   // street lamps
-  const lg = mergeGeometries([new THREE.CylinderGeometry(0.08, 0.12, 7, 6).translate(0, 3.5, 0), new THREE.BoxGeometry(0.08, 0.08, 1.9).translate(0, 6.95, 0.9), new THREE.BoxGeometry(0.5, 0.16, 0.32).translate(0, 6.88, 1.75)]);
+  const lg = mergeGeometries([new THREE.CylinderGeometry(0.08, 0.12, 7, 6, 1, true).translate(0, 3.5, 0), new THREE.BoxGeometry(0.08, 0.08, 1.9).translate(0, 6.95, 0.9), new THREE.BoxGeometry(0.5, 0.16, 0.32).translate(0, 6.88, 1.75)]);
   const place = (d, p) => { d.position.set(p.x, 0.25, p.z); d.rotation.y = p.ry; };
   inst(lg, mat('#3a3d42', { roughness: 0.5, metalness: 0.6 }), lamps, place);
   lampGlowMat = new THREE.MeshBasicMaterial({ color: '#ffd59a' });
@@ -721,7 +755,7 @@ function buildBillboards() {
   const spots = billboardSpots.slice(0, ADS.length);
   spots.forEach((b, i) => {
     const [t, s] = ADS[i];
-    const m = new THREE.MeshStandardMaterial({ map: signTex(t, { sub: s, bg: pick(['#f2efe6', '#13202b', '#7a1020', '#1b4d3e'], R), fg: pick(['#d61f36', '#f6d77a', '#ffffff'], R), w: 1024, h: 420 }), roughness: 0.6, emissive: '#ffffff', emissiveIntensity: 0 });
+    const m = new THREE.MeshStandardMaterial({ map: signTex(t, readable({ sub: s, bg: pick(['#f2efe6', '#13202b', '#7a1020', '#1b4d3e'], R), fg: pick(['#d61f36', '#f6d77a', '#ffffff'], R), w: 1024, h: 420 }, '#d61f36')), roughness: 0.6, emissive: '#ffffff', emissiveIntensity: 0 });
     m.emissiveMap = m.map; billMats.push(m);
     const ry = R() < 0.5 ? 0 : Math.PI;
     const y = b.h + 2.2;
@@ -769,7 +803,23 @@ export function buildWorld(sc, progress) {
   buildProps();
   buildBillboards();
   initSky();
+  registerStatics();
   progress && progress(0.7, 'Painting the sky…');
+}
+// every fixed prop in the city gets a world-space bounding sphere, so props lost in the fog
+// or too small to see (a few pixels) can be skipped each frame
+const statics = [];
+const HIDE = 30;
+function registerStatics() {
+  const inChunks = new Set(chunks.map((c) => c.m));
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || inChunks.has(o) || o.frustumCulled === false) return;
+    const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+    const sp = g.boundingSphere.clone().applyMatrix4(o.matrixWorld);
+    if (sp.radius > 400) return; // sky, ground, sea and mountains are always drawn
+    statics.push({ o, x: sp.center.x, y: sp.center.y, z: sp.center.z, r: sp.radius, on: true });
+  });
 }
 
 // ---------- Sky, light, phases ----------
@@ -854,6 +904,14 @@ export function updateWorld(dt, focus, camera, renderer) {
   sun.color.copy(c.sun); sun.intensity = c.si;
   Env.hemi.color.copy(c.hs); Env.hemi.groundColor.copy(c.hg); Env.hemi.intensity = c.hi;
   scene.fog.color.copy(c.fog); scene.fog.near = c.fn; scene.fog.far = c.ff;
+  // skip tiles that are completely inside the fog
+  const cp = camera.position, farC = c.ff + 40;
+  for (const ch of chunks) { const sp = ch.s.center; ch.m.visible = Math.hypot(sp.x - cp.x, sp.z - cp.z) - ch.s.radius < farC; }
+  const pxK = 0.0022 * (camera.fov / 60);
+  for (const st of statics) {
+    const d = Math.hypot(st.x - cp.x, st.y - cp.y, st.z - cp.z), on = d - st.r < farC && st.r > d * pxK;
+    if (on !== st.on) { st.on = on; if (on) st.o.layers.enable(0); else st.o.layers.disable(0); st.o.layers.enable(HIDE); }
+  }
   skyMat.uniforms.uTop.value.copy(c.top); skyMat.uniforms.uHor.value.copy(c.hor); skyMat.uniforms.uBot.value.copy(c.bot); skyMat.uniforms.uCloud.value.copy(c.cloud);
   skyMat.uniforms.uSunCol.value.copy(c.sun); dirFrom(c.el, c.az, skyMat.uniforms.uSunDir.value); skyMat.uniforms.uStars.value = c.stars;
   sky.position.copy(camera.position);
@@ -861,11 +919,11 @@ export function updateWorld(dt, focus, camera, renderer) {
   renderer.toneMappingExposure = c.exp;
   const night = c.night; G.uni.uNight.value = night; G.night = night;
   lampGlowMat.color.setRGB(1, 0.84, 0.6).multiplyScalar(0.4 + night * 3.2);
-  poolMat.opacity = night * 0.55;
+  poolMat.opacity = night * 0.55; poolMat.visible = night > 0.02;
   for (const m of neonMats) m.color.setScalar(0.9 + night * 2.6);
   for (const g of glowMats) g.m.color.setRGB(g.base[0], g.base[1], g.base[2]).multiplyScalar(lerp(g.day, g.night, night));
   for (const m of billMats) m.emissiveIntensity = night * 0.7;
-  for (const s of searchLights) { s.g.rotation.z = Math.sin(G.t * 0.5 + s.ph) * 0.45; s.g.rotation.x = Math.cos(G.t * 0.37 + s.ph * 2) * 0.3; s.m.opacity = night * 0.16; }
+  for (const s of searchLights) { s.g.rotation.z = Math.sin(G.t * 0.5 + s.ph) * 0.45; s.g.rotation.x = Math.cos(G.t * 0.37 + s.ph * 2) * 0.3; s.m.opacity = night * 0.16; s.m.visible = night > 0.02; }
   if (waterNormal) { waterNormal.offset.x = G.t * 0.004; waterNormal.offset.y = G.t * 0.0025; }
   G.asphalt.roughness = lerp(0.92, 0.32, c.rain);
   G.asphalt.color.setScalar(lerp(1, 0.7, c.rain));

@@ -2,6 +2,7 @@ import { G } from './core.js';
 import { Net, MAX_PLAYERS, newCode, cleanName, cleanText } from './net.js';
 import { Crew, CREW_LOOKS, LOOK_NAMES, lookColor, esc } from './crew.js';
 import { Sound } from './audio.js';
+import { Preview } from './preview.js';
 
 // ---------- The online dashboard: profile, lobby browser, join by code, leaderboard, and the lobby room ----------
 const $ = (id) => document.getElementById(id);
@@ -17,13 +18,18 @@ export const Online = {
     // profile
     $('oName').value = Net.name;
     $('oName').addEventListener('change', () => { Net.name = cleanName($('oName').value); $('oName').value = Net.name; store.set('haramcity.name', Net.name); if (Net.room) Net.setMe({}); });
-    const looks = $('oLooks');
-    for (const k of CREW_LOOKS) {
-      const b = document.createElement('button'); b.className = 'look'; b.dataset.k = k; b.title = LOOK_NAMES[k];
-      b.innerHTML = `<i style="background:${lookColor(k)}"></i><span>${LOOK_NAMES[k]}</span>`;
-      b.onclick = () => { Net.look = k; store.set('haramcity.look', k); this.renderLooks(); if (Net.room) Net.setMe({}); };
-      looks.appendChild(b);
+    // skin pickers: one on the dashboard, one in the lobby (with a turning 3D preview)
+    for (const id of ['oLooks', 'lLooks']) {
+      for (const k of CREW_LOOKS) {
+        const b = document.createElement('button'); b.className = 'look'; b.dataset.k = k; b.title = LOOK_NAMES[k];
+        b.innerHTML = `<i style="background:${lookColor(k)}"></i><span>${LOOK_NAMES[k]}</span>`;
+        b.onclick = () => this.setLook(k);
+        $(id).appendChild(b);
+      }
     }
+    const step = (d) => this.setLook(CREW_LOOKS[(CREW_LOOKS.indexOf(Net.look) + d + CREW_LOOKS.length) % CREW_LOOKS.length]);
+    $('lPrevLook').onclick = () => step(-1); $('lNextLook').onclick = () => step(1);
+    addEventListener('resize', () => { if (!$('oLobby').classList.contains('hide')) Preview.fit(); });
     this.renderLooks();
     // dashboard actions
     $('oCreate').onclick = () => this.create();
@@ -47,7 +53,7 @@ export const Online = {
     Net.on('start', (m) => {
       if (m.to && m.to !== Net.id) return;
       if (Crew.active || this.started) return;
-      this.started = true;
+      this.started = true; Preview.stop();
       const slot = m.to ? m.slot : Math.max(0, Net.list().findIndex((p) => p.id === Net.id));
       this.startCrew(slot);
     });
@@ -66,11 +72,28 @@ export const Online = {
     if (prefillCode && store.get('haramcity.name')) this.joinCode(prefillCode);
   },
   close() { if (Net.room) return; $('online').classList.add('hide'); this.back(); },
-  showDash() { $('oDash').classList.remove('hide'); $('oLobby').classList.add('hide'); },
+  showDash() { $('oDash').classList.remove('hide'); $('oLobby').classList.add('hide'); Preview.stop(); this.preparePreview(); },
+  preparePreview() { try { Preview.ensure($('lPrev3d')); this.usePortraits(); Preview.set(Net.look); } catch (e) { console.warn('preview unavailable', e); } },
   err(msg) { const e = $('oErr'); e.textContent = msg; e.classList.remove('hide'); clearTimeout(this.errT); this.errT = setTimeout(() => e.classList.add('hide'), 6000); },
-  renderLooks() { for (const b of $('oLooks').children) b.classList.toggle('on', b.dataset.k === Net.look); },
+  setLook(k) {
+    if (!CREW_LOOKS.includes(k)) return;
+    Net.look = k; store.set('haramcity.look', k); this.renderLooks();
+    if (Net.room) Net.setMe({});
+    Sound.tone(820, 0.05, 'triangle', 0.05);
+  },
+  // swap the colour dots for rendered portraits once the preview renderer exists
+  usePortraits() {
+    if (this.havePortraits) return; this.havePortraits = true;
+    for (const id of ['oLooks', 'lLooks']) for (const b of $(id).children) { const url = Preview.portrait(b.dataset.k); if (url) b.querySelector('i').outerHTML = `<img alt="" src="${url}">`; }
+  },
+  renderLooks() {
+    for (const id of ['oLooks', 'lLooks']) for (const b of $(id).children) b.classList.toggle('on', b.dataset.k === Net.look);
+    $('lLookName').textContent = LOOK_NAMES[Net.look] || '';
+    Preview.set(Net.look);
+  },
   renderLobbies(list) {
     const el = $('oLobbies');
+    list = (list || []).filter((l) => l.count > 0 && l.count <= MAX_PLAYERS && (!Net.code || l.code !== Net.code || Net.room)); // a host that just left can linger for a moment
     if (!list.length) { el.innerHTML = '<p class="empty">No open lobbies right now. Create one and share the code.</p>'; return; }
     el.innerHTML = '';
     for (const l of list) {
@@ -85,7 +108,7 @@ export const Online = {
     const el = $('oBoard');
     try {
       const rows = await Net.topRuns();
-      if (!rows.length) { el.innerHTML = '<p class="empty">No crew has finished The Velvet Ledger yet. Be the first.</p>'; return; }
+      if (!rows.length) { el.innerHTML = '<p class="empty">No crew has cured the city yet. Be the first.</p>'; return; }
       el.innerHTML = '<ol>' + rows.map((r) => `<li><b>${fmt(r.seconds)}</b><span>${r.crew.map(esc).join(', ')}</span><em>${r.players}P</em></li>`).join('') + '</ol>';
     } catch (e) { el.innerHTML = '<p class="empty">Leaderboard is offline right now.</p>'; }
   },
@@ -107,6 +130,7 @@ export const Online = {
   enterLobby() {
     $('oDash').classList.add('hide'); $('oLobby').classList.remove('hide');
     $('lCode').textContent = Net.code; $('lChat').innerHTML = '';
+    this.preparePreview(); this.renderLooks(); requestAnimationFrame(() => Preview.start());
     this.lobbyLine('', `You're in lobby ${Net.code}. Share the code or the invite link with up to 4 friends.`);
     history.replaceState(null, '', location.pathname + '?join=' + Net.code + (/[?&]debug\b/.test(location.search) ? '&debug' : ''));
     this.renderLobby(); Sound.tone(700, 0.08, 'triangle', 0.06); Sound.tone(1050, 0.1, 'triangle', 0.06, 0.08);
@@ -124,7 +148,8 @@ export const Online = {
       const p = list[i], d = document.createElement('div');
       if (!p) { d.className = 'slot empty'; d.innerHTML = '<span>Open slot</span>'; slots.appendChild(d); continue; }
       d.className = 'slot' + (p.ready || p.id === hid ? ' ready' : '');
-      d.innerHTML = `<i style="background:${lookColor(p.look)}"></i><div><b>${esc(p.name)}${p.id === Net.id ? ' (you)' : ''}</b><span>${p.id === hid ? 'Host' : p.ready ? 'Ready' : 'Not ready'} · ${LOOK_NAMES[p.look] || ''}</span></div>`;
+      const pf = Preview.portrait(p.look);
+      d.innerHTML = `${pf ? `<img class="pf" alt="" src="${pf}">` : `<i style="background:${lookColor(p.look)}"></i>`}<div><b>${esc(p.name)}${p.id === Net.id ? ' (you)' : ''}</b><span>${p.id === hid ? 'Host' : p.ready ? 'Ready' : 'Not ready'} · ${LOOK_NAMES[p.look] || ''}</span></div>`;
       if (p.id !== Net.id) {
         const mute = document.createElement('button'); mute.className = 'mini'; mute.textContent = p.muted ? 'Unmute' : 'Mute';
         mute.onclick = () => { Net.players[p.id].muted = !Net.players[p.id].muted; this.renderLobby(); };
@@ -165,8 +190,11 @@ export const Online = {
   },
   start() {
     if (!Net.isHost() || this.started) return;
+    Preview.stop();
     this.started = true;
     Net.send('start', {});
+    // realtime broadcasts can occasionally drop: repeat it (joiners ignore duplicates)
+    for (const ms of [800, 2000, 4500]) setTimeout(() => Net.send('start', {}), ms);
     this.startCrew(0);
     setTimeout(() => this.updateAdvert(), 500);
   },

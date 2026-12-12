@@ -162,6 +162,7 @@ export const Player = {
   },
   updateCamera(dt) {
     const cam = G.camera;
+    if (this.hiddenCab) { this.hiddenCab.cab.visible = true; this.hiddenCab = null; }
     const hideBody = !G.cutCam && !G.dialogCam && this.view() === 'First person' && !this.car && !this.rideCar;
     if (this.human) this.human.root.visible = !this.car && !this.plane && !this.rideCar && !hideBody;
     if (G.cutCam) {
@@ -198,15 +199,26 @@ export const Player = {
       const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
       let lx = -Math.sin(this.camYaw) * cp, ly = -sp, lz = -Math.cos(this.camYaw) * cp, px, py, pz;
       if (car) {
-        if (G.t - this.lastLook > 1.2) { this.camYaw = dampAngle(this.camYaw, car.heading + Math.PI, 3.2, dt); this.camPitch = damp(this.camPitch, 0.05, 2, dt); }
-        const fx = car.fx, fz = car.fz, rx = fz, rz = -fx, seat = this.rideCar ? this.rideSeat || [0.38, -0.1] : [-0.38, -0.1];
-        if (view === 'Hood') { px = car.pos.x + fx * 1.7; py = car.y + 1.25; pz = car.pos.z + fz * 1.7; }
-        else { px = car.pos.x + rx * seat[0] + fx * seat[1]; py = car.y + 1.22; pz = car.pos.z + rz * seat[0] + fz * seat[1]; }
+        // the view is locked to the car; mouse look is an offset that drifts back to centre
+        const base = car.heading + Math.PI;
+        let off = Math.atan2(Math.sin(this.camYaw - base), Math.cos(this.camYaw - base));
+        if (this._fpCar !== car) { this._fpCar = car; off = 0; this.camPitch = 0.05; }
+        if (G.t - this.lastLook > 1.2) { off = damp(off, 0, 3, dt); this.camPitch = damp(this.camPitch, 0.05, 2, dt); }
+        this.camYaw = base + off;
+        lx = -Math.sin(this.camYaw) * cp; lz = -Math.cos(this.camYaw) * cp;
+        // eye positions come from each car's own shape, so vans, sports cars and sedans all fit
+        const P = car.P, c0 = P.cab[0], c1 = P.cab[1], c2 = P.cab[2], roofY = Math.max(c1[1], c2[1]), eyeZ = (c1[0] + c2[0]) / 2 + 0.1;
+        const fx = car.fx, fz = car.fz, rx = fz, rz = -fx, seat = this.rideCar ? this.rideSeat || [0.38, eyeZ] : [-0.36, eyeZ];
+        if (view === 'Hood') { const hz = c0[0] + 0.35; px = car.pos.x + fx * hz; py = car.y + c0[1] + 0.32; pz = car.pos.z + fz * hz; }
+        else { const sz = this.rideCar ? Math.min(seat[1], eyeZ) : eyeZ; px = car.pos.x + rx * seat[0] + fx * sz; py = car.y + roofY - 0.26; pz = car.pos.z + rz * seat[0] + fz * sz; }
+        // from inside, the glass block would show as a dark wall: hide it for this car
+        if (car.cab) { car.cab.visible = false; this.hiddenCab = car; }
         fov = 72 + Math.min(Math.abs(car.speed), 40) * 0.3;
-      } else { px = this.pos.x; py = this.pos.y + 1.66 + this.jy; pz = this.pos.z; fov = 74; }
+      } else { this._fpCar = null; px = this.pos.x; py = this.pos.y + 1.66 + this.jy; pz = this.pos.z; fov = 74; }
       if (this.shake > 0) { px += (Math.random() - 0.5) * this.shake * 0.2; py += (Math.random() - 0.5) * this.shake * 0.2; this.shake = Math.max(0, this.shake - dt * 2.5); }
       cam.position.set(px, py, pz); cam.lookAt(px + lx, py + ly, pz + lz); this.setFov(fov, dt); this.camT = null; return;
     }
+    this._fpCar = null;
     if (car) {
       const c = car, s = Math.abs(c.speed);
       if (G.t - this.lastLook > 1.2) { this.camYaw = dampAngle(this.camYaw, c.heading + Math.PI, 3.2, dt); this.camPitch = damp(this.camPitch, 0.2, 2, dt); }

@@ -16,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 export const TOWER = { x: -40, z: -200 };
 
 // ---- looks ----
-const sick = (base, o = {}) => ({ ...base, skin: o.skin || pick(['#8a9a78', '#7d8f6e', '#97a083', '#86917a']), eye: '#c04dff', glasses: false, ...o });
+const sick = (base, o = {}) => ({ ...base, skin: o.skin || pick(['#8a9a78', '#7d8f6e', '#97a083', '#86917a']), eye: '#c04dff', sclera: '#d6cf9e', angry: true, glasses: false, pack: null, ...o });
 const ZLOOKS = [
   sick(LOOKS.tariq), sick(LOOKS.omar, { kufi: '#8c877c' }), sick(LOOKS.fatima), sick(LOOKS.goon, { top: '#3b3f45' }),
   sick(LOOKS.zaid, { top: '#9a9a94' }), sick(LOOKS.leila), sick(LOOKS.karim, { skin: '#8f9c7c' }),
