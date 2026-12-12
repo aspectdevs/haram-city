@@ -660,8 +660,8 @@ function buildProps() {
   poolMat = new THREE.MeshBasicMaterial({ color: '#ffc27a', map: radialTex(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   poolMesh = inst(new THREE.PlaneGeometry(10, 10).rotateX(-Math.PI / 2), poolMat, lamps, (d, p) => d.position.set(p.x + Math.sin(p.ry) * 2.6, 0.04, p.z + Math.cos(p.ry) * 2.6), { cast: false, recv: false });
   // road markings
-  inst(new THREE.PlaneGeometry(3, 0.22).rotateX(-Math.PI / 2), mat('#e8d27a', { roughness: 0.6 }), dashes, (d, p) => { d.position.set(p.x, 0.02, p.z); d.rotation.y = p.r; }, { cast: false });
-  inst(new THREE.PlaneGeometry(3.2, 0.75).rotateX(-Math.PI / 2), mat('#e9e6df', { roughness: 0.6 }), stripes, (d, p) => { d.position.set(p.x, 0.021, p.z); d.rotation.y = p.r; }, { cast: false });
+  inst(new THREE.PlaneGeometry(3, 0.22).rotateX(-Math.PI / 2), mat('#e8d27a', { roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), dashes, (d, p) => { d.position.set(p.x, 0.02, p.z); d.rotation.y = p.r; }, { cast: false });
+  inst(new THREE.PlaneGeometry(3.2, 0.75).rotateX(-Math.PI / 2), mat('#e9e6df', { roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), stripes, (d, p) => { d.position.set(p.x, 0.021, p.z); d.rotation.y = p.r; }, { cast: false });
 }
 function genMarkings() {
   for (let j = 0; j <= N; j++) for (let i = 0; i < N; i++) for (let x = roadPos(i) + 12; x < roadPos(i + 1) - 12; x += 6) dashes.push({ x: x + 1.5, z: roadPos(j), r: 0 });
@@ -834,6 +834,7 @@ export function setPhase(name, instant) {
 const _c = new THREE.Color(), _v = new THREE.Vector3();
 function dirFrom(el, az, out) { const e = (el * Math.PI) / 180, a = (az * Math.PI) / 180; return out.set(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)); }
 
+const _sd = new THREE.Vector3(), _sr = new THREE.Vector3(), _su = new THREE.Vector3();
 export function updateWorld(dt, focus, camera, renderer) {
   const c = Env.cur, t = Env.tgt, k = 1 - Math.exp(-dt * 0.9);
   for (const key of CK) c[key].lerp(_c.set(t[key]), k);
@@ -841,8 +842,13 @@ export function updateWorld(dt, focus, camera, renderer) {
   for (const key of AK) c[key] = c[key] + angDiff((c[key] * Math.PI) / 180, (t[key] * Math.PI) / 180) * (180 / Math.PI) * k;
   const sun = Env.sun;
   dirFrom(c.lel, c.laz, _v);
-  const fx = Math.round(focus.x / 4) * 4, fz = Math.round(focus.z / 4) * 4;
-  sun.position.set(fx + _v.x * 300, _v.y * 300, fz + _v.z * 300); sun.target.position.set(fx, 0, fz); sun.target.updateMatrixWorld();
+  // keep the shadow map steady: move it in whole shadow-texel steps along the light's own axes
+  const sdir = _sd.copy(_v).normalize(), right = _sr.set(0, 1, 0).cross(sdir).normalize(), up = _su.copy(sdir).cross(right);
+  const texel = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
+  const a = Math.round((focus.x * right.x + focus.z * right.z) / texel) * texel, b = Math.round((focus.x * up.x + focus.z * up.z) / texel) * texel;
+  const d0 = focus.x * sdir.x + focus.z * sdir.z;
+  const fx = right.x * a + up.x * b + sdir.x * d0, fy = right.y * a + up.y * b + sdir.y * d0, fz = right.z * a + up.z * b + sdir.z * d0;
+  sun.position.set(fx + sdir.x * 300, fy + sdir.y * 300, fz + sdir.z * 300); sun.target.position.set(fx, fy, fz); sun.target.updateMatrixWorld();
   sun.color.copy(c.sun); sun.intensity = c.si;
   Env.hemi.color.copy(c.hs); Env.hemi.groundColor.copy(c.hg); Env.hemi.intensity = c.hi;
   scene.fog.color.copy(c.fog); scene.fog.near = c.fn; scene.fog.far = c.ff;

@@ -21,6 +21,13 @@ button{font:inherit;color:inherit;cursor:pointer}
 #loading p{margin:14px 0 0;color:#cdbfae;font-weight:500}
 #lbar{width:240px;height:4px;background:#2b2025;margin:18px auto 0;border-radius:4px;overflow:hidden}
 #lbar i{display:block;height:100%;width:0;background:var(--red);transition:width .3s}
+#loading{transition:opacity .9s ease}#loading.out{opacity:0;pointer-events:none}
+#title.intro .in>*{animation:tIn .9s cubic-bezier(.2,.7,.2,1) backwards}
+#title.intro .in>:nth-child(2){animation-delay:.15s}#title.intro .in>:nth-child(3){animation-delay:.3s}#title.intro .in>:nth-child(4){animation-delay:.42s}#title.intro .in>:nth-child(5){animation-delay:.54s}#title.intro .in>:nth-child(6){animation-delay:.66s}
+#title.intro{animation:tBg 1.4s ease both}
+@keyframes tIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes tBg{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){#title.intro,#title.intro .in>*{animation:none}}
 
 /* title */
 #title{position:fixed;inset:0;z-index:20;display:flex;align-items:center;padding:clamp(20px,6vw,90px);background:linear-gradient(90deg,rgba(18,8,12,.88) 0%,rgba(18,8,12,.55) 42%,rgba(18,8,12,0) 75%)}

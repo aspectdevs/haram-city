@@ -42,7 +42,11 @@ const Grade = {
     }`,
 };
 
-let renderer, scene, camera, composer, bloom, grade, canvas, isTouch, titleA = 0, menuFrame = 0;
+let renderer, scene, camera, composer, bloom, grade, canvas, isTouch, titleA = 0, menuFrame = 0, introT = 0;
+// when play starts, the camera glides from the title view down to the player instead of cutting
+const blend = { t: 0, dur: 1.4, pos: new THREE.Vector3(), q: new THREE.Quaternion() };
+function startBlend() { blend.t = blend.dur; blend.pos.copy(camera.position); blend.q.copy(camera.quaternion); }
+const ease = (x) => x * x * (3 - 2 * x);
 const titleFocus = new THREE.Vector3(-10, 0, 220);
 
 function resize() {
@@ -150,7 +154,7 @@ function updateRadioHud(dt) {
 function startCrew(slot) {
   Sound.init();
   $('online').classList.add('hide'); $('title').classList.add('hide');
-  G.mode = 'play'; G.crewMode = true; G.focus = Player.pos; HUD.show(true);
+  startBlend(); G.mode = 'play'; G.crewMode = true; G.focus = Player.pos; HUD.show(true);
   if (isTouch) { $('touch').classList.remove('hide'); document.body.classList.add('touch'); $('tC').classList.remove('hide'); }
   $('mRetry').textContent = 'LEAVE CREW'; $('mRetry').onclick = () => { location.href = location.pathname + '?online'; };
   canvas.focus(); lockPointer();
@@ -161,7 +165,7 @@ async function startGame(fresh) {
   Sound.init();
   if (!fresh) { const s = loadSave(); if (s) Object.assign(G.state, s); }
   $('title').classList.add('hide');
-  G.mode = 'play'; G.focus = Player.pos; HUD.show(true);
+  startBlend(); G.mode = 'play'; G.focus = Player.pos; HUD.show(true);
   if (isTouch) { $('touch').classList.remove('hide'); document.body.classList.add('touch'); $('cutSkip').textContent = 'Tap to skip'; }
   canvas.focus(); lockPointer();
   Story.start(fresh);
@@ -187,15 +191,22 @@ function step(dt) {
     else if (hit('KeyM') && !G.lock) { if (mapOpen) closeMenu(); else if (!G.paused) openMap(); }
   }
   if (G.mode === 'title') {
-    G.t += dt; titleA += dt * 0.04;
-    camera.position.set(titleFocus.x + Math.cos(titleA) * 175, 58, titleFocus.z + Math.sin(titleA) * 175);
-    camera.lookAt(titleFocus.x, 12, titleFocus.z);
+    G.t += dt; titleA += dt * 0.04; introT = Math.min(1, introT + dt / 4.5);
+    const k = 1 - ease(introT), rad = 175 + 230 * k, hgt = 58 + 190 * k;
+    camera.position.set(titleFocus.x + Math.cos(titleA - k * 0.6) * rad, hgt, titleFocus.z + Math.sin(titleA - k * 0.6) * rad);
+    camera.lookAt(titleFocus.x, 12 - 10 * k, titleFocus.z);
     Actors.update(dt); FX.update(dt);
   } else if (G.mode === 'play' && (!G.paused || G.crewMode)) {
     // online, the world keeps running while the pause menu is open
     G.t += dt;
     Player.update(dt); Plane.update(dt); Fight.update(dt); Actors.update(dt); Story.update(dt); Crew.update(dt); FX.update(dt); Player.updateCamera(dt);
+    if (blend.t > 0) {
+      blend.t = Math.max(0, blend.t - dt); const k = ease(blend.t / blend.dur);
+      camera.position.lerp(blend.pos, k); camera.quaternion.slerp(blend.q, k);
+    }
   }
+  const near = G.mode === 'title' ? 1.5 : 0.2;
+  if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
   if (!G.paused) { G.uni.uTime.value = G.t; updateWorld(dt, G.focus, camera, renderer); }
   HUD.update(G.paused ? 0 : dt);
   Sound.update(dt);
@@ -251,7 +262,10 @@ async function boot() {
     $('bNew').onclick = () => startGame(true);
     $('bCont').onclick = () => startGame(false);
     $('bOnline').onclick = () => { Sound.init(); Online.open(); };
-    $('loading').classList.add('hide'); $('title').classList.remove('hide');
+    for (let i = 0; i < 3; i++) { step(1 / 60); composer.render(); await nextFrame(); }
+    introT = 0;
+    $('loading').classList.add('out'); setTimeout(() => $('loading').classList.add('hide'), 900);
+    $('title').classList.remove('hide'); $('title').classList.add('intro');
     const qs = new URLSearchParams(location.search), jc = qs.get('join');
     if (jc || qs.has('online')) Online.open(jc ? jc.toUpperCase().slice(0, 5) : '');
     requestAnimationFrame(loop);
