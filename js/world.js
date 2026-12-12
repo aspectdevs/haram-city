@@ -88,7 +88,7 @@ const PAL = {
 const NEON_WORDS = ['LUCKY 7', 'JACKPOT', 'CASH NOW', 'NIGHT OWL', 'DICE', 'GOLDEN SPIN', 'BETS', 'PAWN', 'LOANS 24/7', 'HIGH ROLLER', 'KARAOKE', 'ARCADE', 'SLOTS', 'ROYAL'];
 const NEON_COLS = ['#ff2d75', '#2de2ff', '#ffd23f', '#b14dff', '#ff6a2d', '#3dff8a'];
 const OLD_SIGNS = ['SHAWARMA', 'BOOKS', 'TAILOR', 'SPICES', 'BARBER', 'FALAFEL', 'DATES & NUTS', 'PHONE REPAIR', 'PERFUME', 'TEA HOUSE'];
-const ADS = [['EASY CREDIT', '0% today, regret tomorrow*'], ['RIBA BANK', 'We love interest'], ['VELVET CASINO', 'Feeling lucky?'], ['SILK TOWERS', 'Coming soon to the Old Quarter'], ['BUY NOW', 'Pay later. Forever.'], ['QUICK LOANS', 'Cash in 10 minutes'], ['HALAL BITES', 'Best shawarma in the city'], ['MASJID AN-NOOR', 'All are welcome']];
+const ADS = [['EASY CREDIT', '0% today, regret tomorrow*'], ['RIBA BANK', 'We love interest'], ['VELVET CASINO', 'Feeling lucky?'], ['RAYYAN TOWERS', 'Coming soon to the Old Quarter'], ['BUY NOW', 'Pay later. Forever.'], ['QUICK LOANS', 'Cash in 10 minutes'], ['HALAL BITES', 'Best shawarma in the city'], ['MASJID AN-NOOR', 'All are welcome']];
 
 // ---------- Collected geometry data ----------
 const B = { sand: [], glass: [], concrete: [], dark: [], warehouse: [], house: [] };
@@ -737,7 +737,7 @@ const CUSTOM = {
   [K(1, 7)]: { whole: true, build: buildMosque },
   [K(9, 7)]: { whole: true, build: buildCasino },
   [K(11, 2)]: { whole: true, build: buildGarage },
-  [K(2, 8)]: { skip: (i, j) => i === 1 && j === 0, build: (k) => buildShop(k, 'UMM YUSUF GROCERY', { wall: '#eddcb6', aw1: '#c8302e', aw2: '#f4efe4', bg: '#1f5f4a', fg: '#f6d77a', crates: [[-3.5, '#f08a24'], [-1.8, '#6aa83a'], [1.8, '#d93a2b'], [3.5, '#f2d03b']] }) },
+  [K(2, 8)]: { skip: (i, j) => i === 1 && j === 0, build: (k) => buildShop(k, 'PARACHA GROCERY', { wall: '#eddcb6', aw1: '#c8302e', aw2: '#f4efe4', bg: '#1f5f4a', fg: '#f6d77a', crates: [[-3.5, '#f08a24'], [-1.8, '#6aa83a'], [1.8, '#d93a2b'], [3.5, '#f2d03b']] }) },
   [K(3, 10)]: { skip: (i, j) => i === 1 && j === 0, build: (k) => buildShop(k, "KARIM'S BAKERY", { wall: '#e6cfa3', aw1: '#6b3f22', aw2: '#efe2c4', bg: '#5a3418', fg: '#fbe6b8', crates: [[-3, '#d9a35a'], [3, '#c98a3e']] }) },
 };
 
