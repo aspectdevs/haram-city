@@ -145,6 +145,8 @@ export function rayHit(ox, oy, oz, dx, dy, dz, maxT) {
 // ---------- Input ----------
 const PREVENT = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'];
 addEventListener('keydown', (e) => {
+  // typing in a text box (chat, name) is not game input
+  const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
   if (PREVENT.includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   G.keys[e.code] = true; G.pressed[e.code] = true;

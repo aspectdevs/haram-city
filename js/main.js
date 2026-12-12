@@ -9,6 +9,8 @@ import { Fight } from './fight.js';
 import { Radio, STATIONS, DHIKR } from './radio.js';
 import { FX } from './fx.js';
 import { Plane } from './plane.js';
+import { Crew } from './crew.js';
+import { Online } from './online.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -71,7 +73,7 @@ function setupInput() {
   canvas.addEventListener('click', () => { G.pressed.Click = true; });
   document.addEventListener('pointerlockchange', () => {
     const locked = !!document.pointerLockElement;
-    if (!locked && G.wasLocked && G.mode === 'play' && !G.paused && !G.lock) openMenu();
+    if (!locked && G.wasLocked && G.mode === 'play' && !G.paused && !G.lock && !G.typing) openMenu();
     G.wasLocked = locked;
   });
   $('mResume').onclick = closeMenu;
@@ -144,6 +146,17 @@ function updateRadioHud(dt) {
   $('radio').classList.toggle('hide', !(inCar && radioShow > 0) || G.lock);
 }
 
+// Crew Online: same city, no story missions; the crew mission runs instead
+function startCrew(slot) {
+  Sound.init();
+  $('online').classList.add('hide'); $('title').classList.add('hide');
+  G.mode = 'play'; G.crewMode = true; G.focus = Player.pos; HUD.show(true);
+  if (isTouch) { $('touch').classList.remove('hide'); document.body.classList.add('touch'); $('tC').classList.remove('hide'); }
+  $('mRetry').textContent = 'LEAVE CREW'; $('mRetry').onclick = () => { location.href = location.pathname + '?online'; };
+  canvas.focus(); lockPointer();
+  Crew.begin(slot);
+}
+
 async function startGame(fresh) {
   Sound.init();
   if (!fresh) { const s = loadSave(); if (s) Object.assign(G.state, s); }
@@ -178,9 +191,10 @@ function step(dt) {
     camera.position.set(titleFocus.x + Math.cos(titleA) * 175, 58, titleFocus.z + Math.sin(titleA) * 175);
     camera.lookAt(titleFocus.x, 12, titleFocus.z);
     Actors.update(dt); FX.update(dt);
-  } else if (G.mode === 'play' && !G.paused) {
+  } else if (G.mode === 'play' && (!G.paused || G.crewMode)) {
+    // online, the world keeps running while the pause menu is open
     G.t += dt;
-    Player.update(dt); Plane.update(dt); Fight.update(dt); Actors.update(dt); Story.update(dt); FX.update(dt); Player.updateCamera(dt);
+    Player.update(dt); Plane.update(dt); Fight.update(dt); Actors.update(dt); Story.update(dt); Crew.update(dt); FX.update(dt); Player.updateCamera(dt);
   }
   if (!G.paused) { G.uni.uTime.value = G.t; updateWorld(dt, G.focus, camera, renderer); }
   HUD.update(G.paused ? 0 : dt);
@@ -211,7 +225,9 @@ async function boot() {
     if (document.fonts) await Promise.race([document.fonts.load('40px Anton').then(() => document.fonts.ready), sleep(2500)]).catch(() => {});
     progress(0.15, 'Laying out the streets…'); await nextFrame();
     buildWorld(scene, progress); await nextFrame();
-    Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene); FX.init(scene); Plane.init(scene);
+    Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene); FX.init(scene); Plane.init(scene); Crew.init(scene);
+    G.lockPointer = lockPointer;
+    Online.init({ startCrew, back: () => $('title').classList.remove('hide') });
     G.focus = titleFocus; Actors.respawnAll(titleFocus);
     progress(0.85, 'Waking up the city…'); await nextFrame();
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
@@ -234,7 +250,10 @@ async function boot() {
     }
     $('bNew').onclick = () => startGame(true);
     $('bCont').onclick = () => startGame(false);
+    $('bOnline').onclick = () => { Sound.init(); Online.open(); };
     $('loading').classList.add('hide'); $('title').classList.remove('hide');
+    const qs = new URLSearchParams(location.search), jc = qs.get('join');
+    if (jc || qs.has('online')) Online.open(jc ? jc.toUpperCase().slice(0, 5) : '');
     requestAnimationFrame(loop);
   } catch (e) {
     console.error(e);
@@ -242,5 +261,5 @@ async function boot() {
   }
 }
 
-if (/[?&]debug\b/.test(location.search)) window.HC = { G, Player, Story, HUD, Actors, Env, setPhase, Plane, Fight, FX, step: (dt, n = 1) => { for (let i = 0; i < n; i++) step(dt); } };
+if (/[?&]debug\b/.test(location.search)) window.HC = { G, Player, Story, HUD, Actors, Env, setPhase, Plane, Fight, FX, Crew, Online, step: (dt, n = 1) => { for (let i = 0; i < n; i++) step(dt); } };
 boot();

@@ -175,6 +175,87 @@ body.touch #prompt{bottom:180px}
 @media (pointer:coarse){#keys{display:none}}
 @media (max-width:700px){#soul{width:170px}#obj{max-width:58vw}#objText{font-size:15px}#clock{font-size:24px}#money{font-size:22px}#miniWrap{width:140px;height:140px}#dText{font-size:16px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* crew online dashboard */
+.btn.gold{background:#d9a522;color:#1b1206}.btn.gold:hover,.btn.gold:focus-visible{background:#f2c14e}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.mini{padding:7px 11px;border:1px solid var(--line);border-radius:6px;background:rgba(255,255,255,.08);font:700 13px/1 Barlow}
+.mini:hover{background:rgba(255,255,255,.18)}
+#online{position:fixed;inset:0;z-index:22;overflow:auto;background:linear-gradient(90deg,rgba(18,8,12,.94),rgba(18,8,12,.82));-webkit-user-select:text;user-select:text;touch-action:auto}
+#online .oin{max-width:1060px;margin:0 auto;padding:clamp(18px,4vw,44px)}
+#online header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 20px;margin-bottom:18px}
+#online header h2{font:400 clamp(44px,7vw,72px)/.9 Anton,Impact,sans-serif;margin:0;letter-spacing:.01em}
+#online header h2 span{color:var(--gold)}
+#online header p{flex:1 1 300px;margin:0;color:#d8c8b4;font-weight:500;max-width:520px}
+#oErr{background:#5a1520;border:1px solid #c41d31;border-radius:6px;padding:10px 14px;margin:0 0 14px}
+#oDash,#oLobby{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ocard{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:18px}
+.ocard.wide{min-height:150px}
+.ocard h3{margin:0 0 12px;font:800 15px/1 Barlow;letter-spacing:.12em;text-transform:uppercase;color:var(--sand);display:flex;align-items:center;gap:10px}
+.ocard h3 code{font:400 26px/1 Anton,sans-serif;letter-spacing:.14em;color:#fff}
+.ocard h3 em{margin-left:auto;font-style:normal;color:#cdbfae;letter-spacing:.04em}
+.ocard label{display:block;font:700 13px Barlow;color:#cdbfae;margin:12px 0 6px}
+.ocard input{width:100%;padding:11px 12px;border-radius:6px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:#fff;font:700 17px Barlow;outline:none}
+.ocard input:focus{border-color:var(--gold)}
+#oCode{font:400 24px/1 Anton,sans-serif;letter-spacing:.2em;text-transform:uppercase}
+.ocard .row{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;margin-top:10px}
+.ocard .row input{flex:1 1 140px}
+.ocard .row .btn{width:auto;margin:0}
+.ocard .btn{max-width:none}
+#oLooks{display:flex;flex-wrap:wrap;gap:8px}
+.look{display:flex;align-items:center;gap:8px;padding:7px 11px 7px 7px;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.05);font:700 14px Barlow}
+.look i{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.6)}
+.look.on{border-color:var(--gold);background:rgba(242,193,78,.16)}
+.empty{color:#bba996;font-weight:500;margin:4px 0}
+#oLobbies{display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto}
+.lob{display:grid;grid-template-columns:1fr auto auto;grid-template-rows:auto auto;gap:2px 14px;text-align:left;padding:10px 14px;border-radius:6px;border:1px solid var(--line);background:rgba(0,0,0,.25)}
+.lob:hover:not(:disabled){border-color:var(--gold)}
+.lob b{font-size:16px}.lob span{grid-row:2;color:#bba996;font-weight:500;font-size:14px}
+.lob em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;font-weight:800}
+.lob code{grid-row:1/3;grid-column:3;align-self:center;font:400 20px Anton,sans-serif;letter-spacing:.12em;color:var(--gold)}
+#oBoard ol{margin:0;padding:0;list-style:none;counter-reset:r}
+#oBoard li{display:grid;grid-template-columns:28px 64px 1fr auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);counter-increment:r}
+#oBoard li::before{content:counter(r);color:#bba996;font-weight:800}
+#oBoard li b{font:400 20px Anton,sans-serif;color:var(--gold)}
+#oBoard li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#oBoard li em{font-style:normal;color:#bba996;font-weight:700}
+#lSlots{display:flex;flex-direction:column;gap:8px}
+.slot{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:6px;border:1px solid var(--line);background:rgba(0,0,0,.25)}
+.slot>i{width:30px;height:30px;border-radius:50%;flex:none;border:2px solid rgba(255,255,255,.6)}
+.slot>div{flex:1}.slot b{display:block}.slot span{color:#bba996;font-weight:500;font-size:14px}
+.slot.ready{border-color:rgba(46,196,182,.6)}.slot.ready span{color:var(--teal)}
+.slot.empty{border-style:dashed;justify-content:center;color:#8f7f70}
+#lHint{color:#d8c8b4;font-weight:500;margin:12px 0 4px}
+#lReady,#lStart{margin:12px 0 0}
+#lChat{height:300px;overflow:auto;background:rgba(0,0,0,.3);border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.cm{font-weight:500;line-height:1.35;overflow-wrap:anywhere}.cm b{color:var(--sand)}.cm.me b{color:var(--gold)}.cm.sys{color:#9fd8ee;font-style:italic}.cm.quick{color:#ffe08a}
+@media (max-width:760px){#oDash,#oLobby{grid-template-columns:1fr}#lChat{height:200px}}
+
+/* crew in-game */
+.ntag{position:absolute;transform:translate(-50%,-100%);padding:2px 8px;border-radius:4px;background:rgba(10,30,40,.75);border:1px solid rgba(63,216,255,.7);color:#dff7ff;font:800 13px/1.3 Barlow;white-space:nowrap;pointer-events:none}
+#crewPanel{position:absolute;left:16px;bottom:232px;z-index:5;display:flex;flex-direction:column;gap:4px;pointer-events:none}
+.cr{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 6px;border-radius:5px;background:rgba(14,10,14,.62);font-size:14px}
+.cr i{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.7)}
+.cr span{color:#cdbfae;font-weight:500}
+#chatBox{position:absolute;left:232px;bottom:16px;z-index:6;width:min(380px,calc(100vw - 260px));pointer-events:none}
+#chatLog{display:flex;flex-direction:column;gap:3px}
+#chatLog .cm{align-self:flex-start;padding:4px 9px;border-radius:5px;background:rgba(14,10,14,.62);font-size:15px;transition:opacity 1s}
+#chatLog .cm.old{opacity:0}
+#chatBox.open #chatLog .cm.old{opacity:1}
+#chatRow{margin-top:6px;pointer-events:auto}
+#chatIn{width:100%;padding:10px 12px;border-radius:6px;border:1px solid var(--gold);background:rgba(10,6,8,.88);color:#fff;font:600 16px Barlow;outline:none}
+#quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#quick button{padding:6px 10px;border-radius:5px;border:1px solid var(--line);background:rgba(14,10,14,.8);font:700 13px Barlow}
+#quick button:hover{border-color:var(--gold)}
+#crewEnd{position:fixed;inset:0;z-index:36;display:grid;place-items:center;background:rgba(8,4,6,.84);text-align:center;padding:20px}
+#crewEnd small{font:800 14px Barlow;letter-spacing:.2em;color:var(--gold)}
+#crewEnd h2{font:400 clamp(44px,8vw,84px)/1 Anton,sans-serif;margin:8px 0}
+#crewEnd .big{font:400 46px Anton,sans-serif;color:var(--gold);margin:6px 0}
+#crewEnd .btn{width:auto;margin:18px auto 0;text-align:center}
+#tC{right:18px;top:200px}
+body.touch #crewPanel{display:none}
+body.touch #chatBox{left:12px;right:auto;bottom:auto;top:96px;width:min(300px,62vw)}
+body.touch #chatLog .cm{font-size:13px}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -205,14 +286,53 @@ body.touch #prompt{bottom:180px}
   <div id="banner" class="hide"><h2 id="bTitle">MISSION COMPLETE</h2><p id="bSub"></p></div>
 </div>
 
-<div id="touch" class="hide"><div id="joy"><i></i></div><button class="tb" id="tE">E</button><button class="tb" id="tB">RUN</button><button class="tb" id="tM">MENU</button><button class="tb" id="tP">HIT</button><button class="tb" id="tR">FM</button><button class="tb" id="tJ">JUMP</button><button class="tb" id="tK">KICK</button><button class="tb" id="tQ">ROLL</button><button class="tb" id="tL">BLOCK</button><button class="tb" id="tG">GIVE</button></div>
+<div id="touch" class="hide"><div id="joy"><i></i></div><button class="tb" id="tE">E</button><button class="tb" id="tB">RUN</button><button class="tb" id="tM">MENU</button><button class="tb hide" id="tC">CHAT</button><button class="tb" id="tP">HIT</button><button class="tb" id="tR">FM</button><button class="tb" id="tJ">JUMP</button><button class="tb" id="tK">KICK</button><button class="tb" id="tQ">ROLL</button><button class="tb" id="tL">BLOCK</button><button class="tb" id="tG">GIVE</button></div>
 
 <div id="title" class="hide"><div class="in">
   <h1 id="logo"><span>HARAM</span><em>CITY</em></h1>
   <p id="tag">Yusuf was the most honest man in the Old Quarter. Every fall starts with three words: <b>just this once</b>.</p>
-  <button class="btn" id="bNew">NEW STORY<small>Seven chapters · two endings</small></button>
-  <button class="btn alt hide" id="bCont">CONTINUE<small id="contSub"></small></button>
+  <button class="btn" id="bNew">STORY MODE<small>New story · seven chapters · two endings</small></button>
+  <button class="btn alt hide" id="bCont">CONTINUE STORY<small id="contSub"></small></button>
+  <button class="btn gold" id="bOnline">CREW ONLINE<small>Up to 5 friends · The Velvet Ledger</small></button>
   <div id="keys"><b>W A S D</b> walk / drive &nbsp; <b>Mouse</b> look &nbsp; <b>E</b> talk, get in/out &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> jump / handbrake &nbsp; <b>H</b> horn &nbsp; <b>C</b> call your car &nbsp; <b>F</b> / <b>Click</b> punch combo &nbsp; <b>V</b> kick &nbsp; <b>Q</b> dodge roll &nbsp; <b>B</b> / <b>Right-click</b> block &nbsp; <b>G</b> give sadaqah &nbsp; <b>R</b> radio &nbsp; <b>M</b> map &nbsp; <b>Esc</b> pause</div>
+</div></div>
+
+<div id="online" class="hide"><div class="oin">
+  <header><h2>CREW <span>ONLINE</span></h2><p>A five-mission co-op story set after the main campaign. Rayyan is gone, but his ledger is not.</p><button class="mini" id="oBack">Back</button></header>
+  <p id="oErr" class="hide" role="alert"></p>
+  <div id="oDash">
+    <section class="ocard" id="oProfile"><h3>You</h3>
+      <label for="oName">Name</label><input id="oName" maxlength="16" autocomplete="off" spellcheck="false">
+      <label>Outfit</label><div id="oLooks"></div>
+    </section>
+    <section class="ocard"><h3>Play</h3>
+      <button class="btn" id="oCreate">CREATE LOBBY<small>Get a code to share</small></button>
+      <label for="oCode">Join with a code</label>
+      <div class="row"><input id="oCode" maxlength="5" placeholder="ABCDE" autocomplete="off" spellcheck="false"><button class="btn alt" id="oJoin">JOIN</button></div>
+    </section>
+    <section class="ocard wide"><h3>Open lobbies</h3><div id="oLobbies"></div></section>
+    <section class="ocard wide"><h3>Fastest crews</h3><div id="oBoard"><p class="empty">Loading…</p></div></section>
+  </div>
+  <div id="oLobby" class="hide">
+    <section class="ocard"><h3>Lobby <code id="lCode"></code> <em id="lCount"></em></h3>
+      <div id="lSlots"></div>
+      <p id="lHint"></p>
+      <div class="row"><button class="mini" id="lCopy">Copy invite link</button><button class="mini" id="lVis">Public lobby</button><button class="mini" id="lLeave">Leave</button></div>
+      <button class="btn" id="lReady">READY UP</button>
+      <button class="btn" id="lStart">START MISSION</button>
+    </section>
+    <section class="ocard"><h3>Lobby chat</h3><div id="lChat"></div>
+      <div class="row"><input id="lChatIn" maxlength="140" placeholder="Say salaam to your crew…" autocomplete="off"><button class="btn alt" id="lSend">SEND</button></div>
+    </section>
+  </div>
+</div></div>
+
+<div id="crewPanel" class="hide"></div>
+<div id="chatBox" class="hide"><div id="chatLog"></div><div id="chatRow" class="hide"><input id="chatIn" maxlength="140" placeholder="Talk to your crew · Enter to send · Esc to close" autocomplete="off"><div id="quick"></div></div></div>
+<div id="crewEnd" class="hide"><div>
+  <small>CREW MISSION COMPLETE</small><h2>The Velvet Ledger</h2>
+  <p class="big" id="ceTime"></p><p id="ceCrew"></p><p id="ceSave"></p>
+  <button class="btn" onclick="location.href=location.pathname+'?online'">BACK TO CREW ONLINE</button>
 </div></div>
 
 <div id="bubbles"></div>

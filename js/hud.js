@@ -216,6 +216,7 @@ export const HUD = {
     for (const v of G.vehicles) if (v.kind === 'police') b.push({ x: v.pos.x, z: v.pos.z, c: fl ? '#ff3344' : '#3355ff', r: 4.5, edge: true });
     for (const w of G.wallets || []) if (!w.found && hyp(w.x, w.z, G.player.pos.x, G.player.pos.z) < 70) b.push({ x: w.x, z: w.z, c: '#f2c14e', r: 3 });
     for (const r of G.racers || []) b.push({ x: r.pos.x, z: r.pos.z, c: '#ff8a3d', r: 4 });
+    for (const r of G.crewDots || []) b.push({ x: r.x, z: r.z, c: '#3fd8ff', r: 4.5, edge: true });
     return b;
   },
   drawMini() {

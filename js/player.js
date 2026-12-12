@@ -15,7 +15,7 @@ export const Player = {
   setOutfit(n) {
     if (n === this.outfit) return;
     if (this.human) this.root.remove(this.human.root);
-    this.human = makeHuman(LOOKS['yusuf' + n]);
+    this.human = makeHuman(LOOKS[typeof n === 'string' ? n : 'yusuf' + n] || LOOKS.yusuf1);
     this.root.add(this.human.root); this.outfit = n;
     this.human.root.visible = !this.car;
   },

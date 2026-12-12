@@ -65,7 +65,7 @@ function buildAirfield() {
   const sock = m(new THREE.ConeGeometry(0.8, 4, 10, 1, true), mat('#ff7a1a', { side: THREE.DoubleSide }), 302, 7.6, 800); sock.rotation.z = Math.PI / 2;
 }
 
-function buildJet() {
+export function buildJet() {
   const g = new THREE.Group();
   const white = mat('#f2f1ec', { roughness: 0.35, metalness: 0.2 }), gold = mat('#c9a13a', { roughness: 0.3, metalness: 0.8 }), dark = mat('#14171b', { roughness: 0.2, metalness: 0.4 }), grey = mat('#9da3a8', { roughness: 0.4, metalness: 0.6 });
   const add = (geo, mm, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, mm); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; g.add(o); return o; };
