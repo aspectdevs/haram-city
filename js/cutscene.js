@@ -15,7 +15,7 @@ export function cutscene(shots, o = {}) {
       i++; t = 0;
       if (i >= shots.length) return false;
       const s = shots[i];
-      cur = { from: v3(s.from), to: v3(s.to || s.from), look: v3(s.look), lookTo: v3(s.lookTo || s.look), dur: s.dur || 4, fov: s.fov || 50 };
+      cur = { from: v3(s.from), to: v3(s.to || s.from), look: v3(s.look), lookTo: v3(s.lookTo || s.look), dur: s.dur || 4, fov: s.fov || 50, upd: s.onUpdate };
       HUD.cutText(s.text || '');
       if (s.onStart) s.onStart();
       return true;
@@ -31,6 +31,7 @@ export function cutscene(shots, o = {}) {
         if (k >= 1 && !next()) return true;
         k = Math.min(1, t / cur.dur);
         const e = ease(k);
+        if (cur.upd) cur.upd(k, dt);
         cam.pos.lerpVectors(cur.from, cur.to, e); cam.look.lerpVectors(cur.look, cur.lookTo, e); cam.fov = cur.fov;
         cam.cut = t < 0.05; G.cutCam = cam;
         return false;

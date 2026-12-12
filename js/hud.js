@@ -201,9 +201,9 @@ export const HUD = {
     x.fillStyle = 'rgba(40,30,30,.28)';
     for (const b of mapData.buildings) x.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d);
     x.fillStyle = '#3f86b0'; for (const l of mapData.lakes) { x.beginPath(); x.arc(l.x, l.z, l.r, 0, 7); x.fill(); }
-    x.fillStyle = '#3c3d40'; x.fillRect(-620, 754, 1000, 36); x.fillRect(-47, HALF, 14, 34); x.fillRect(350, 735, 120, 70);
-    x.fillStyle = '#e8e4d8'; for (let X = -600; X < 370; X += 40) x.fillRect(X, 771, 18, 2);
-    x.fillStyle = 'rgba(40,30,30,.4)'; x.fillRect(400, 748, 70, 48); x.fillRect(-180, 806, 120, 30);
+    x.fillStyle = '#3c3d40'; x.fillRect(-620, HALF + 34, 1000, 36); x.fillRect(-47, HALF, 14, 34); x.fillRect(350, HALF + 15, 120, 70);
+    x.fillStyle = '#e8e4d8'; for (let X = -600; X < 370; X += 40) x.fillRect(X, HALF + 51, 18, 2);
+    x.fillStyle = 'rgba(40,30,30,.4)'; x.fillRect(400, HALF + 28, 70, 48); x.fillRect(-180, HALF + 86, 120, 30);
     return c;
   },
   blips() {

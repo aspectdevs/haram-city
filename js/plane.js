@@ -6,9 +6,10 @@ import { cutscene } from './cutscene.js';
 
 // ---------- The old airfield south of the city, and the secret in Hangar 3 ----------
 // The jet can fly anywhere, but it never hits a building: it pulls itself up and away.
-const RWY_Z = 772, RWY_X0 = -620, RWY_X1 = 380, RWY_W = 36;
-const HANGAR = { x0: 400, x1: 470, z0: 748, z1: 796, h: 16 };
-const JET_SPOT = { x: 438, z: 772, h: -Math.PI / 2 };
+const AZ = HALF - 720; // the airfield sits just south of the city's edge
+const RWY_Z = 772 + AZ, RWY_X0 = -620, RWY_X1 = 380, RWY_W = 36;
+const HANGAR = { x0: 400, x1: 470, z0: 748 + AZ, z1: 796 + AZ, h: 16 };
+const JET_SPOT = { x: 438, z: 772 + AZ, h: -Math.PI / 2 };
 let scene;
 
 function m(geo, material, x, y, z, parent) { const o = new THREE.Mesh(geo, material); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; (parent || scene).add(o); return o; }
@@ -32,7 +33,7 @@ function buildAirfield() {
   for (const ex of [RWY_X0 + 10, RWY_X1 - 10]) for (let i = -3; i <= 3; i++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(14, 2.2), white); s.rotation.x = -Math.PI / 2; s.position.set(ex, 0.03, RWY_Z + i * 4.4); scene.add(s); }
   // apron + access road from the city's south edge
   const apron = new THREE.Mesh(new THREE.PlaneGeometry(120, 70), mat('#58595c', { roughness: 0.95 }));
-  apron.rotation.x = -Math.PI / 2; apron.position.set(410, 0.015, 770); apron.receiveShadow = true; scene.add(apron);
+  apron.rotation.x = -Math.PI / 2; apron.position.set(410, 0.015, 770 + AZ); apron.receiveShadow = true; scene.add(apron);
   const road = new THREE.Mesh(new THREE.PlaneGeometry(14, 50), mat('#4a4a4c', { roughness: 0.95 }));
   road.rotation.x = -Math.PI / 2; road.position.set(-40, 0.012, HALF + 28); road.receiveShadow = true; scene.add(road);
   // runway edge lights
@@ -52,17 +53,17 @@ function buildAirfield() {
   const sign = canvasTex(512, 96, (x, w, h) => { x.fillStyle = '#22262a'; x.fillRect(0, 0, w, h); x.fillStyle = '#f2c14e'; x.font = '700 58px Barlow, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('HANGAR 3', w / 2, h / 2 + 3); });
   const sg = new THREE.Mesh(new THREE.PlaneGeometry(18, 3.4), new THREE.MeshBasicMaterial({ map: sign })); sg.position.set(H.x0 - 0.2, H.h - 2, (H.z0 + H.z1) / 2); sg.rotation.y = -Math.PI / 2; scene.add(sg);
   // terminal, control tower and a closed sign
-  solid(-180, -60, 806, 836, 12, '#cfc6b4');
+  solid(-180, -60, 806 + AZ, 836 + AZ, 12, '#cfc6b4');
   const glass = mat('#5f8fa8', { roughness: 0.15, metalness: 0.6 });
-  m(new THREE.BoxGeometry(118, 5, 0.4), glass, -120, 7, 805.7);
-  solid(-40, -30, 810, 820, 34, '#d9d2c2');
-  m(new THREE.CylinderGeometry(7.5, 6, 6, 8), glass, -35, 37, 815);
-  m(new THREE.CylinderGeometry(8, 8, 0.8, 8), mat('#d9d2c2'), -35, 40.4, 815);
+  m(new THREE.BoxGeometry(118, 5, 0.4), glass, -120, 7, 805.7 + AZ);
+  solid(-40, -30, 810 + AZ, 820 + AZ, 34, '#d9d2c2');
+  m(new THREE.CylinderGeometry(7.5, 6, 6, 8), glass, -35, 37, 815 + AZ);
+  m(new THREE.CylinderGeometry(8, 8, 0.8, 8), mat('#d9d2c2'), -35, 40.4, 815 + AZ);
   const ts = canvasTex(1024, 128, (x, w, h) => { x.fillStyle = '#efe9dc'; x.fillRect(0, 0, w, h); x.fillStyle = '#1d4e63'; x.font = '700 64px Barlow, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('HARAM CITY INTERNATIONAL', w / 2, h / 2 - 4); x.fillStyle = '#c3162b'; x.font = '700 30px Barlow'; x.fillText('CLOSED UNTIL FURTHER NOTICE', w / 2, h - 18); });
-  const tsm = new THREE.Mesh(new THREE.PlaneGeometry(60, 7.5), new THREE.MeshBasicMaterial({ map: ts })); tsm.position.set(-120, 13.5, 805.2); tsm.rotation.y = Math.PI; scene.add(tsm);
+  const tsm = new THREE.Mesh(new THREE.PlaneGeometry(60, 7.5), new THREE.MeshBasicMaterial({ map: ts })); tsm.position.set(-120, 13.5, 805.2 + AZ); tsm.rotation.y = Math.PI; scene.add(tsm);
   // windsock
-  m(new THREE.CylinderGeometry(0.12, 0.12, 8, 6), mat('#ddd'), 300, 4, 800);
-  const sock = m(new THREE.ConeGeometry(0.8, 4, 10, 1, true), mat('#ff7a1a', { side: THREE.DoubleSide }), 302, 7.6, 800); sock.rotation.z = Math.PI / 2;
+  m(new THREE.CylinderGeometry(0.12, 0.12, 8, 6), mat('#ddd'), 300, 4, 800 + AZ);
+  const sock = m(new THREE.ConeGeometry(0.8, 4, 10, 1, true), mat('#ff7a1a', { side: THREE.DoubleSide }), 302, 7.6, 800 + AZ); sock.rotation.z = Math.PI / 2;
 }
 
 export function buildJet() {
@@ -216,7 +217,7 @@ export const Plane = {
     if (this.onGround) this.pos.y = 0;
     this.pos.y = Math.min(this.pos.y, 650);
     // stay in the world
-    const LIM = 2300, r = Math.hypot(this.pos.x, this.pos.z);
+    const LIM = HALF + 1580, r = Math.hypot(this.pos.x, this.pos.z);
     if (r > LIM) { const want = Math.atan2(-this.pos.x, -this.pos.z); this.yaw += clamp(angDiff(this.yaw, want), -1, 1) * dt * 1.2; if (this.onGround) { this.pos.x *= LIM / r; this.pos.z *= LIM / r; } if (!this.edgeT || G.t - this.edgeT > 6) { this.edgeT = G.t; HUD.toast('Air traffic control: turn back towards Haram City.', 'calm'); } }
     if (this.onGround && G.fx && this.speed > 25 && Math.random() < 0.3) G.fx.emit('dust', this.pos.x - this.fx * 6, 0.4, this.pos.z - this.fz * 6, 1, 1);
     this.sync(dt);

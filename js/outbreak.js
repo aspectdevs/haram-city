@@ -1,6 +1,6 @@
 import { G, THREE, hyp, clamp, damp, dampAngle, angDiff, hit, key, rand, pick, rng, resolveCircle, pointBlocked, rayHit, mat, canvasTex } from './core.js';
 import { makeHuman, LOOKS } from './actors.js';
-import { bc, groundY, roadPos, N } from './world.js';
+import { bc, groundY, roadPos, N, HALF } from './world.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
 import { Sound } from './audio.js';
@@ -174,6 +174,7 @@ export const Outbreak = {
     this.updateTracers(dt);
     this.updateEnts(dt);
     if (Net.isHost() && !this.paused) this.simulate(dt);
+    this.poseGuide(dt);
     // hp bar
     const hp = Math.max(0, Fight.hp), bar = $('hpFill'); bar.style.width = hp + '%'; bar.classList.toggle('low', hp < 30);
     $('xhair').classList.toggle('hide', !G.armed || busy || (Player.car && !Player.rideCar));
@@ -215,7 +216,7 @@ export const Outbreak = {
     // aim assist toward the nearest infected in a small cone (bigger on touch screens)
     const cone = G.touch ? 0.12 : 0.045; let best = null, bd = cone;
     for (const e of this.ents.values()) {
-      if (e.st === 2 || !e.alive) continue;
+      if (e.st >= 2 || !e.alive) continue;
       const tx = e.pos.x - o.x, ty = e.pos.y + 1.2 - o.y, tz = e.pos.z - o.z, l = Math.hypot(tx, ty, tz);
       if (l > d.range) continue;
       const a = Math.acos(clamp((tx * dir.x + ty * dir.y + tz * dir.z) / l, -1, 1));
@@ -227,7 +228,7 @@ export const Outbreak = {
       const wall = Math.min(d.range, rayHit(o.x, o.y, o.z, v.x, v.y, v.z, d.range));
       let hitE = null, ht = wall;
       for (const e of this.ents.values()) {
-        if (e.st === 2 || !e.alive) continue;
+        if (e.st >= 2 || !e.alive) continue;
         // closest point of the ray to the person's vertical axis
         const ex = e.pos.x - o.x, ez = e.pos.z - o.z, hl = v.x * v.x + v.z * v.z || 1e-6;
         const t = (ex * v.x + ez * v.z) / hl * 1; if (t < 0 || t > ht) continue;
@@ -254,7 +255,7 @@ export const Outbreak = {
     const m = Fight.move; if (!m || !m.landed || m._z) return; m._z = true;
     const fx = Math.sin(Player.heading), fz = Math.cos(Player.heading), dmg = m.type === 'kick' || m.type === 'flykick' ? 1.6 : m.type === 'upper' ? 1.3 : 0.9;
     for (const e of this.ents.values()) {
-      if (e.st === 2 || !e.alive) continue;
+      if (e.st >= 2 || !e.alive) continue;
       const dx = e.pos.x - Player.pos.x, dz = e.pos.z - Player.pos.z, d = Math.hypot(dx, dz);
       if (d < 1.9 && (dx * fx + dz * fz) / (d || 1) > 0.2) { this.damage(e, dmg, fx, fz, 1.2); Sound.punch && Sound.punch(); }
     }
@@ -301,6 +302,13 @@ export const Outbreak = {
     }
     for (const e of [...this.ents.values()]) if (!seen.has(e.id)) this.dropEnt(e);
     this.setBoss(m.b);
+    // Muhammad, as the host sees him
+    if (m.g) {
+      const [x, z, h, sp, shotN, shotId] = m.g;
+      if (!this.guide) this.spawnGuide(x / 10, z / 10);
+      const g = this.guide; g.tpos = { x: x / 10, z: z / 10 }; g.th = h / 100; g.speed = sp / 10;
+      if (shotN !== g.shotN) { g.shotN = shotN; const e = this.ents.get(shotId); if (e) this.guideShot(e); }
+    } else if (this.guide && !this.guide.local) this.removeGuide();
   },
   setBoss(b) {
     const el = $('bossBar');
@@ -355,15 +363,16 @@ export const Outbreak = {
   spawnAround(cx, cz, rMin, rMax) {
     for (let k = 0; k < 10; k++) {
       const a = Math.random() * Math.PI * 2, d = rand(rMin, rMax), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-      if (!pointBlocked(x, z, 0.6) && Math.abs(x) < 900 && Math.abs(z) < 900) return this.spawnOne(Math.floor(Math.random() * 6), x, z);
+      if (!pointBlocked(x, z, 0.6) && Math.abs(x) < HALF + 100 && Math.abs(z) < HALF + 100) return this.spawnOne(Math.floor(Math.random() * 6), x, z);
     }
   },
   simulate(dt) {
     const targets = this.crewTargets(), n = Net.list().length || 1;
+    this.simGuide(dt, targets);
     // spawn director
     const D = this.dir;
     if (D && targets.length) {
-      const live = [...this.ents.values()].filter((e) => e.st !== 2 && e.kind < 7).length;
+      const live = [...this.ents.values()].filter((e) => e.st < 2 && e.kind < 7).length;
       const max = Math.min(42, Math.round(D.max * (0.75 + 0.3 * n)));
       this.spawnT -= dt;
       if (live < max && this.spawnT <= 0) {
@@ -379,7 +388,7 @@ export const Outbreak = {
     const list = [...this.ents.values()];
     for (const e of list) {
       if (e.st === 2) { if (e.downT > 10) this.dropEnt(e); continue; }
-      if (e.st === 3) continue;
+      if (e.st === 3) { e.curedT = (e.curedT || 0) + dt; if (e.curedT > 16) this.dropEnt(e); continue; }
       let best = null, bd = 1e9;
       for (const t of targets) { const d = hyp(t.pos.x, t.pos.z, e.pos.x, e.pos.z); if (d < bd) { bd = d; best = t; } }
       if (!best) { e.speed = 0; continue; }
@@ -424,7 +433,8 @@ export const Outbreak = {
       this.sendT = 0.1;
       const l = []; for (const e of this.ents.values()) l.push([e.id, Math.round(e.pos.x * 10), Math.round(e.pos.z * 10), Math.round(e.heading * 100), e.st, e.kind]);
       const boss = this.boss && this.ents.has(this.boss.id) ? [Math.max(0, Math.round(this.boss.hp)), Math.round(this.boss.maxHp)] : null;
-      Net.send('z', { l, b: boss }); this.setBoss(boss);
+      const g = this.guide, gp = g ? [Math.round(g.pos.x * 10), Math.round(g.pos.z * 10), Math.round(g.heading * 100), Math.round(g.speed * 10), g.shotN, g.shotId] : null;
+      Net.send('z', { l, b: boss, g: gp }); this.setBoss(boss);
     }
   },
   hurtEnt(e, d, kx, kz, by) {
@@ -441,12 +451,86 @@ export const Outbreak = {
     if (this.downed || G.cutCam || G.praying && false) return;
     Fight.hurt(d, from);
   },
+  // ================= Muhammad, the guide =================
+  // He fights next to the crew at the start, teaches them, then leaves to find his father.
+  spawnGuide(x, z, local) {
+    if (this.guide) return this.guide;
+    const h = makeHuman(LOOKS.muhammad); scene.add(h.root);
+    const gun = gunMesh('rifle'); gun.position.set(0, -0.56, 0.08); gun.rotation.x = -Math.PI / 2; h.armR.add(gun);
+    const g = this.guide = { h, gun, pos: new THREE.Vector3(x, groundY(x, z), z), heading: 0, th: 0, tpos: null, speed: 0, shotN: 0, shotId: 0, shotT: 1, aimT: 0, mode: 'follow', local: !!local, leaveT: 0 };
+    h.root.position.copy(g.pos);
+    return g;
+  },
+  removeGuide() { const g = this.guide; if (!g) return; scene.remove(g.h.root); this.guide = null; },
+  guideLeave(to) { const g = this.guide; if (g) { g.mode = 'leave'; g.leaveTo = to; g.leaveT = 0; } },
+  guideShot(e) {
+    const g = this.guide; if (!g) return;
+    const a = new THREE.Vector3(); g.gun.getWorldPosition(a);
+    this.tracer(a, new THREE.Vector3(e.pos.x, e.pos.y + 1.2, e.pos.z));
+    g.aimT = 0.9; g.heading = Math.atan2(e.pos.x - g.pos.x, e.pos.z - g.pos.z);
+    if (hyp(g.pos.x, g.pos.z, Player.pos.x, Player.pos.z) < 60) Sound.shot && Sound.shot('rifle');
+  },
+  // host only: follow the crew, keep up when they drive off, shoot the infected near them
+  simGuide(dt, targets) {
+    const g = this.guide; if (!g) return;
+    g.local = true;
+    let gx = null, gz = null, run = 4.6;
+    if (g.mode === 'leave') {
+      g.leaveT += dt; gx = g.leaveTo.x; gz = g.leaveTo.z; run = 4.2;
+      if (hyp(g.pos.x, g.pos.z, gx, gz) < 4 || g.leaveT > 40) { this.removeGuide(); return; }
+    } else if (targets.length) {
+      let best = targets[0], bd = 1e9;
+      for (const t of targets) { const d = hyp(t.pos.x, t.pos.z, g.pos.x, g.pos.z); if (d < bd) { bd = d; best = t; } }
+      if (bd > 75) {
+        // the crew drove off: he catches up (out of sight behind them)
+        for (let k = 0; k < 8; k++) { const a = Math.random() * 6.28, x = best.pos.x + Math.cos(a) * 9, z = best.pos.z + Math.sin(a) * 9; if (!pointBlocked(x, z, 0.5)) { g.pos.set(x, groundY(x, z), z); break; } }
+      } else if (bd > 4.5) { gx = best.pos.x; gz = best.pos.z; run = bd > 14 ? 6.8 : 4.4; }
+    }
+    if (gx !== null) {
+      const want = Math.atan2(gx - g.pos.x, gz - g.pos.z);
+      if (g.aimT <= 0) g.heading = dampAngle(g.heading, want, 8, dt);
+      g.speed = run; g.pos.x += Math.sin(want) * run * dt; g.pos.z += Math.cos(want) * run * dt;
+    } else g.speed = 0;
+    resolveCircle(g.pos, 0.35); g.pos.y = groundY(g.pos.x, g.pos.z);
+    // shoot the nearest infected within range (never the boss: that fight is the crew's)
+    g.shotT -= dt;
+    if (g.shotT <= 0 && g.mode !== 'leave') {
+      let best = null, bd = 26;
+      for (const e of this.ents.values()) { if (e.st >= 2 || e.kind === KIND.RAYYAN) continue; const d = hyp(e.pos.x, e.pos.z, g.pos.x, g.pos.z); if (d < bd) { bd = d; best = e; } }
+      g.shotT = 0.3;
+      if (best) {
+        const dx = best.pos.x - g.pos.x, dz = best.pos.z - g.pos.z, l = Math.hypot(dx, dz) || 1;
+        if (rayHit(g.pos.x, 1.4, g.pos.z, dx / l, 0, dz / l, l) >= l - 0.5) {
+          g.shotT = 1.15; g.shotN = (g.shotN + 1) % 1000; g.shotId = best.id;
+          this.guideShot(best); this.hurtEnt(best, 0.8, dx / l, dz / l, 'guide');
+        }
+      }
+    }
+  },
+  poseGuide(dt) {
+    const g = this.guide; if (!g) return;
+    if (!Net.isHost() && g.tpos) { g.pos.x = damp(g.pos.x, g.tpos.x, 9, dt); g.pos.z = damp(g.pos.z, g.tpos.z, 9, dt); g.pos.y = groundY(g.pos.x, g.pos.z); if (g.aimT <= 0) g.heading = dampAngle(g.heading, g.th, 10, dt); }
+    g.aimT -= dt;
+    const h = g.h; h.root.position.copy(g.pos); h.root.rotation.y = g.heading;
+    h.anim(g.speed, dt);
+    if (g.aimT > 0 || g.speed < 0.5) { h.armR.rotation.x = -1.45; h.armL.rotation.x = -1.2; }
+    G.guidePos = g.pos;
+  },
   // ---- boss ----
   spawnBoss(at, goons) {
     const n = Net.list().length || 1;
     this.bossHp = Math.round(26 * (0.7 + 0.45 * n));
     this.boss = this.spawnOne(KIND.RAYYAN, at.x, at.z);
     for (let i = 0; i < goons; i++) { const a = (i / goons) * Math.PI * 2; this.spawnOne(KIND.GOON, at.x + Math.cos(a) * 6, at.z + Math.sin(a) * 6); }
+  },
+  // ---- Muhammad's canister: every infected near the crew wakes up as themselves ----
+  cureNear(x, z, r) {
+    for (const e of this.ents.values()) {
+      if (e.kind === KIND.RAYYAN || hyp(e.pos.x, e.pos.z, x, z) > r) continue;
+      const look = e.kind === KIND.GOON ? LOOKS.goon : LOOKS[pick(CURED)];
+      const p = e.h.root.position.clone(), ry = e.h.root.rotation.y; scene.remove(e.h.root);
+      e.h = makeHuman(look); scene.add(e.h.root); e.h.root.position.copy(p); e.h.root.rotation.set(-Math.PI / 2, ry, 0); e.st = 3;
+    }
   },
   // ---- the cure: everyone in view becomes themselves again ----
   cure() {

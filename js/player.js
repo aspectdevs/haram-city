@@ -164,7 +164,7 @@ export const Player = {
     const cam = G.camera;
     if (this.hiddenCab) { this.hiddenCab.cab.visible = true; this.hiddenCab = null; }
     const hideBody = !G.cutCam && !G.dialogCam && this.view() === 'First person' && !this.car && !this.rideCar;
-    if (this.human) this.human.root.visible = !this.car && !this.plane && !this.rideCar && !hideBody;
+    if (this.human) this.human.root.visible = !this.car && !this.plane && (!this.rideCar || !!this.rideTrunk) && !hideBody;
     if (G.cutCam) {
       const c = G.cutCam; cam.position.copy(c.pos); cam.lookAt(c.look);
       if (Math.abs(cam.fov - c.fov) > 0.01) { cam.fov = this.fov = c.fov; cam.updateProjectionMatrix(); }
@@ -193,6 +193,21 @@ export const Player = {
       cam.lookAt(d.look); this.setFov(50, dt * 4); return;
     }
     let tx, ty, tz, dist, fov;
+    // riding in the trunk: an over-the-shoulder view facing out the back, that turns with the car
+    if (this.rideCar && this.rideTrunk) {
+      const c = this.rideCar;
+      if (this._trunkCar !== c) { this._trunkCar = c; this._trunkH = c.heading; this.camYaw = c.heading; this.camPitch = 0.2; }
+      this.camYaw += Math.atan2(Math.sin(c.heading - this._trunkH), Math.cos(c.heading - this._trunkH)); this._trunkH = c.heading;
+      // over the shoulder: a little above and in front of the rider, high enough to see them over the roof, looking out the back
+      const pitch = Math.min(Math.max(this.camPitch, -0.25), 0.75), cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const hx = -Math.sin(this.camYaw), hz = -Math.cos(this.camYaw), fx = hx * cp, fz = hz * cp, fy = -sp, rx = -hz, rz = hx;
+      const roof = Math.max(...c.P.cab.map((q) => q[1]), ...c.P.body.map((q) => q[1]));
+      let px = this.pos.x - hx * 1.4 + rx * 0.32, py = Math.max(c.y + roof + 0.4, (this.trunkY || c.y) + 1.28), pz = this.pos.z - hz * 1.4 + rz * 0.32;
+      if (this.shake > 0) { px += (Math.random() - 0.5) * this.shake * 0.3; py += (Math.random() - 0.5) * this.shake * 0.3; this.shake = Math.max(0, this.shake - dt * 2.5); }
+      cam.position.set(px, py, pz); cam.lookAt(px + fx * 10, py + fy * 10, pz + fz * 10);
+      this.camT = null; this._fpCar = null; this.setFov(64 + Math.min(Math.abs(c.speed), 40) * 0.25, dt); return;
+    }
+    this._trunkCar = null;
     const view = this.view(), car = this.car || this.rideCar;
     // first-person style views
     if (!G.dialogCam && (view === 'First person' || view === 'Driver seat' || view === 'Hood')) {

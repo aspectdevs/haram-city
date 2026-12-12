@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from './online-config.js';
 // ---------- Haram City Online: lobbies, presence and messages over Supabase Realtime ----------
 // Nothing here touches the database: lobbies are presence entries on a shared "directory" channel,
 // and each lobby is its own channel (presence for the player list, broadcast for everything else).
-export const MAX_PLAYERS = 5;
+export const MAX_PLAYERS = 6;
 const rid = () => Math.random().toString(36).slice(2, 10);
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
@@ -75,7 +75,7 @@ export const Net = {
       if (others.length) break;
     }
     if (!opts.create && others.length === 0) { await this.leave(); throw new Error(`No lobby with code ${code}. It may have closed.`); }
-    if (others.length >= MAX_PLAYERS) { await this.leave(); throw new Error('That lobby is full (5/5).'); }
+    if (others.length >= MAX_PLAYERS) { await this.leave(); throw new Error(`That lobby is full (${MAX_PLAYERS}/${MAX_PLAYERS}).`); }
     await ch.track({ name: this.name, look: this.look, ready: false, host: !!opts.create, joined: this.joinedAt });
     return code;
   },
@@ -87,7 +87,7 @@ export const Net = {
   syncPlayers() {
     const st = this.room.presenceState(), next = {};
     for (const [id, arr] of Object.entries(st)) { const p = arr[arr.length - 1]; next[id] = { ...p, id, muted: this.players[id] ? this.players[id].muted : false }; }
-    // the first five by join time are in; anyone after that was a race and has to leave
+    // the first six by join time are in; anyone after that was a race and has to leave
     const order = Object.values(next).sort((a, b) => a.joined - b.joined);
     if (next[this.id] && order.findIndex((p) => p.id === this.id) >= MAX_PLAYERS) { this.leave(); this.onStatus && this.onStatus('full'); return; }
     this.players = next;

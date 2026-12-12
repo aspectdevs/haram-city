@@ -2,9 +2,12 @@ import { G, THREE, mat, canvasTex, colliders, clamp, lerp, rng, pick, angDiff } 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------- City layout ----------
-export const N = 18, CELL = 80, ROAD = 16, HALF = (N * CELL) / 2, LANE = 4, SEA_X = HALF + 24, PARK = 6.6;
-// The story's original 12x12 city sits in the north-east of the grid; OX/OZ shift its block numbers
-export const OX = 6, OZ = 3;
+export const N = 24, CELL = 80, ROAD = 16, HALF = (N * CELL) / 2, LANE = 4, SEA_X = HALF + 24, PARK = 6.6;
+// The story's original 12x12 city sits inside the grid; OX/OZ shift its block numbers.
+// The grid has grown twice (12 -> 18 -> 24 blocks a side); each time the original city kept its
+// exact world position, so every story location and the water tower stay where they were.
+export const OX = 9, OZ = 6;
+const RX = 3, RZ = 3; // the 18-block ring sits RX/RZ blocks in from the new edge
 const R = rng(20261211);
 export const roadPos = (i) => -HALF + i * CELL;
 export const bc = (bx, bz) => ({ x: -HALF + bx * CELL + CELL / 2, z: -HALF + bz * CELL + CELL / 2 });
@@ -13,7 +16,19 @@ export const blockOf = (x, z) => ({ bx: Math.floor((x + HALF) / CELL), bz: Math.
 export function district(bx, bz) {
   const ox = bx - OX, oz = bz - OZ;
   if (ox >= 0 && ox < 12 && oz >= 0 && oz < 12) return coreDistrict(ox, oz);
-  // outer ring added around the original city
+  const rx = bx - RX, rz = bz - RZ;
+  if (rx >= 0 && rx < 18 && rz >= 0 && rz < 18) return ringDistrict(rx, rz);
+  // the newest outer districts: a container port in the east, suburbs and parks to the north
+  // and west, factories to the south
+  const hsh = ((bx * 73856093) ^ (bz * 19349663)) >>> 0, v = hsh % 10;
+  if (rx >= 18) return rz < 0 || rz >= 18 ? 'industrial' : (bz >= 8 && bz <= 12) || v < 7 ? 'docks' : 'industrial';
+  if (rz >= 18) return v < 6 ? 'industrial' : 'mid';
+  if (rz < 0) return v < 2 ? 'park' : v < 4 ? 'mid' : 'suburb';
+  return v < 2 ? 'park' : v < 5 ? 'mid' : 'suburb';
+}
+// the first ring around the original city (block numbers from the 18-block grid)
+function ringDistrict(bx, bz) {
+  const OX = 6, OZ = 3; // where the original city sat in that grid
   if (bz < OZ) return bx >= 14 ? 'docks' : bx <= 1 ? 'suburb' : bx < OX && bz === 0 ? 'park' : 'suburb';
   if (bx <= 1) return 'suburb';
   if (bx < OX) {
