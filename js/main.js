@@ -7,6 +7,8 @@ import { Sound } from './audio.js';
 import { Story, loadSave } from './story.js';
 import { Fight } from './fight.js';
 import { Radio, STATIONS, DHIKR } from './radio.js';
+import { FX } from './fx.js';
+import { Plane } from './plane.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -62,8 +64,9 @@ function openMap() { G.paused = true; menuFrame = G.frame; $('menu').classList.a
 function lockPointer() { if (isTouch) return; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 
 function setupInput() {
-  canvas.addEventListener('mousedown', () => { G.mouse.down = true; canvas.focus(); if (G.mode === 'play' && !G.paused && !G.lock && !document.pointerLockElement) lockPointer(); });
-  addEventListener('mouseup', () => (G.mouse.down = false));
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('mousedown', (e) => { if (e.button === 2) { G.mouse.rdown = true; return; } G.mouse.down = true; canvas.focus(); if (G.mode === 'play' && !G.paused && !G.lock && !document.pointerLockElement) lockPointer(); });
+  addEventListener('mouseup', (e) => { if (e.button === 2) G.mouse.rdown = false; else G.mouse.down = false; });
   addEventListener('mousemove', (e) => { if (isTouch) return; if (document.pointerLockElement === canvas || G.mouse.down) { G.mouse.dx += e.movementX || 0; G.mouse.dy += e.movementY || 0; } });
   canvas.addEventListener('click', () => { G.pressed.Click = true; });
   document.addEventListener('pointerlockchange', () => {
@@ -157,10 +160,10 @@ function step(dt) {
     G.t += dt; titleA += dt * 0.04;
     camera.position.set(titleFocus.x + Math.cos(titleA) * 175, 58, titleFocus.z + Math.sin(titleA) * 175);
     camera.lookAt(titleFocus.x, 12, titleFocus.z);
-    Actors.update(dt);
+    Actors.update(dt); FX.update(dt);
   } else if (G.mode === 'play' && !G.paused) {
     G.t += dt;
-    Player.update(dt); Fight.update(dt); Actors.update(dt); Story.update(dt); Player.updateCamera(dt);
+    Player.update(dt); Plane.update(dt); Fight.update(dt); Actors.update(dt); Story.update(dt); FX.update(dt); Player.updateCamera(dt);
   }
   if (!G.paused) { G.uni.uTime.value = G.t; updateWorld(dt, G.focus, camera, renderer); }
   HUD.update(G.paused ? 0 : dt);
@@ -191,7 +194,7 @@ async function boot() {
     if (document.fonts) await Promise.race([document.fonts.load('40px Anton').then(() => document.fonts.ready), sleep(2500)]).catch(() => {});
     progress(0.15, 'Laying out the streets…'); await nextFrame();
     buildWorld(scene, progress); await nextFrame();
-    Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene);
+    Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene); FX.init(scene); Plane.init(scene);
     G.focus = titleFocus; Actors.respawnAll(titleFocus);
     progress(0.85, 'Waking up the city…'); await nextFrame();
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
@@ -222,5 +225,5 @@ async function boot() {
   }
 }
 
-if (/[?&]debug\b/.test(location.search)) window.HC = { G, Player, Story, HUD, Actors, Env, setPhase, step: (dt, n = 1) => { for (let i = 0; i < n; i++) step(dt); } };
+if (/[?&]debug\b/.test(location.search)) window.HC = { G, Player, Story, HUD, Actors, Env, setPhase, Plane, Fight, FX, step: (dt, n = 1) => { for (let i = 0; i < n; i++) step(dt); } };
 boot();

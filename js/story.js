@@ -4,6 +4,7 @@ import { Vehicle, spawnNPC, Actors, toTraffic } from './actors.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
 import { Sound } from './audio.js';
+import { cutscene } from './cutscene.js';
 
 const S = G.state;
 const KEY = 'haramcity.save.v1';
@@ -179,12 +180,20 @@ async function aura(n, who) {
   if (n > 0) Sound.sting(); else Sound.fail();
   await sleep(1900); check();
 }
+// camera positions relative to a spot: forward (along h), right, up
+function rel(p, h, f, r, y) { const fx = Math.sin(h), fz = Math.cos(h); return [p.x + fx * f + fz * r, y, p.z + fz * f - fx * r]; }
+async function cine(shots) { check(); await cutscene(shots); check(); }
 function guards(p) { return [npc('goon', off(p, -2.2, -1.5)), npc('goon', off(p, 2.2, -1.5))]; }
 const MISSIONS = [
   {
     ch: 1, title: 'Groceries for the Neighbours', phase: 'noon', outfit: 0, car: 'hatch', start: () => LM.home, carSpot: () => LM.homeCar,
     card: ['CHAPTER ONE', 'The Good Son', 'The Old Quarter · 12:40'],
     async run() {
+      { const h = LM.home, hh = h.h || 0;
+        await cine([
+          { from: [h.x + 420, 210, h.z - 380], to: [h.x + 260, 150, h.z - 240], look: [0, 30, 0], lookTo: [h.x + 60, 10, h.z - 40], dur: 5, text: 'Haram City. Towers, casinos, the docks, the Strip.', fov: 55 },
+          { from: rel(h, hh, 70, 40, 45), to: rel(h, hh, 13, 5, 3.2), look: [h.x, 6, h.z], lookTo: [h.x, 1.6, h.z], dur: 5, text: 'And in the Old Quarter, the adhan still carries over the rooftops.' },
+        ]); }
       await narrate(['Yusuf Paracha was the most halal man in the Old Quarter.', "He prayed on time, worked his family's grocery, and had never once told a lie.", 'This is the story of how he lost all of it.']);
       const mom = npc('mom', LM.shop);
       const faris = npc('faris', off(LM.shop, 1.3, 0.4)); faris.noTurn = true;
@@ -308,6 +317,11 @@ const MISSIONS = [
       await call('Rami', [['Rami', 'Rayyan wants to see you. The Velvet Casino, on the Strip.'], ['Rami', 'The casino is a front, bro. Rayyan runs the Velvet family. Every pill in this city goes through him. Do NOT keep him waiting.']]);
       const ray = npc('rayyan', LM.casino); guards(LM.casino);
       await talk(ray, 'Meet Rayyan at the Velvet Casino');
+      { const rp = ray.pos, rh = ray.heading;
+        await cine([
+          { from: rel(rp, rh, 9, -4, 0.5), to: rel(rp, rh, 3.2, -0.8, 0.7), look: [rp.x, 1.9, rp.z], dur: 3.6, text: 'Rayyan. He owns the Velvet Casino, the Strip, and half the police.', fov: 42 },
+          { from: rel(rp, rh, 2.6, 0.8, 1.85), to: rel(rp, rh, 2.1, 0.4, 1.8), look: [rp.x, 1.72, rp.z], dur: 2.6, text: 'He has never had to raise his voice.', fov: 36 },
+        ]); }
       await say([['', "The bodyguards step aside. Rayyan doesn't look up. A gold coin rolls across his knuckles, back and forth."], ['Rayyan', 'They said a mosque boy beat Viper on the south side. Viper has never lost.'], ['Rayyan', 'So I came down to see you with my own eyes.'], ['', 'He catches the coin without looking at it.']], ray);
       await aura(1000, 'Rayyan');
       await say([['Yusuf', 'Rami said you had work.'], ['Rayyan', "I don't chase money, Yusuf. I stand still, and it comes to me. Tonight it comes in a gold Sultan GT."], ['Rayyan', "It's parked downtown. Its owner owes me. Bring it to Rami's garage."], ['Yusuf', 'You want me to steal a car.'], ['Rayyan', 'I want you to collect a debt. Words matter, Yusuf.'], ['Rayyan', "The casino is what the city sees. Velvet is what the city buys. Do this, and you're family."]], ray);
@@ -412,6 +426,11 @@ const MISSIONS = [
       await goTo(LM.shop, "Go to Mom's shop", { r: 3 });
       const mom = npc('mom', off(LM.shop, 2.4, 1.2));
       const muhammad = npc('muhammad', off(LM.shop, -2.4, 1.2));
+      { const sp = LM.shop, sh = sp.h || 0;
+        await cine([
+          { from: rel(sp, sh, 22, -10, 9), to: rel(sp, sh, 9, -3, 3), look: [sp.x, 1.5, sp.z], dur: 4, text: 'Rain on the Old Quarter. The lights in Paracha Grocery are still on.' },
+          { from: rel(sp, sh, 4, 3.5, 1.2), to: rel(sp, sh, 3, 2.2, 1.0), look: [mom.pos.x, 0.9, mom.pos.z], dur: 3, text: "Faris's cot is empty." },
+        ]); }
       await say([['', 'The shop door is hanging open. Mom is on her knees by the counter.'], ['Mom', 'YUSUF! They took him! Two men in black suits. They took Faris out of his cot!'], ['Mom', 'He was crying your name. Yuyu. Yuyu. And they just CARRIED him out.']], mom);
       Sound.ring();
       await call('Rayyan', [['Rayyan', 'Your brother is safe, Yusuf. He is with my family now. He likes the car.'], ['Rayyan', 'He stays safe for exactly as long as it takes you to bring me that deed. Sunrise.'], ['Yusuf', 'He is a BABY, Rayyan!'], ['Rayyan', 'And you are a businessman. So do business.']]);
@@ -599,19 +618,60 @@ export const Story = {
   running: false,
   init(sc) {
     scene = sc; marker = makeMarker(); marker2 = makeMarker();
-    G.canSteal = () => S.mission >= 6 || S.roam;
+    G.canSteal = () => true;
     const TIERS = ['', 'SUS', 'HARAM', 'VERY HARAM', 'ASTAGHFIRULLAH', 'RAYYAN MODE'];
-    let koHeat = 0, lastCrime = -99, copCd = 0;
-    const raise = (n) => { const old = G.wanted; G.wanted = clamp(n, 0, 5); if (G.wanted > old) { HUD.toast(`Haram level ${G.wanted}: ${TIERS[G.wanted]}`, 'bad'); Sound.beep(false); } };
-    const sin = (d) => { S.soul = clamp(S.soul + d, 0, 100); };
-    G.crime = (type) => {
-      if (G.t - lastCrime > 60 && !G.wanted) koHeat = 0;
-      lastCrime = G.t;
-      if (type === 'punch') { sin(0.5); if (!G.wanted && Math.random() < 0.35) raise(1); }
-      else if (type === 'ko') { sin(1.5); koHeat++; raise(Math.max(G.wanted, Math.min(3, 1 + Math.floor(koHeat / 2)))); }
-      else if (type === 'cop') { if (G.t < copCd) return; copCd = G.t + 3; sin(1); raise(G.wanted + 1); }
+    // Haram level (the stars) comes from "heat"; the meter (soul) moves with every sin and every good deed.
+    const HEAT = [0, 0.7, 2, 4, 7, 11];
+    const CRIMES = {
+      punch: { soul: 0.6, heat: 0.35, label: 'Assault' },
+      ko: { soul: 1.5, heat: 1, label: 'Knockout' },
+      runover: { soul: 3, heat: 1.6, label: 'Hit and run' },
+      steal: { soul: 2, heat: 1, label: 'Car theft' },
+      carjack: { soul: 3, heat: 2, label: 'Carjacking' },
+      copcar: { soul: 3, heat: 3.2, label: 'Stole a police car' },
+      cop: { soul: 1, heat: 1.2, label: 'Rammed the police' },
+      explode: { soul: 4, heat: 2.4, label: 'Blew up a car' },
+      copwreck: { soul: 5, heat: 4, label: 'Wrecked a police car' },
     };
-    G.onSteal = (v, occupied) => { addSoul(2); if (occupied) { raise(Math.max(2, G.wanted + 1)); HUD.toast('Carjacking! Somebody is filming on their phone.', 'bad'); } else { raise(Math.max(G.wanted, 1)); HUD.toast('Car stolen. The police are on their way.', 'bad'); } };
+    let heat = 0, copCd = 0, popT = {};
+    const levelOf = (h) => { let l = 0; for (let i = 1; i < HEAT.length; i++) if (h >= HEAT[i]) l = i; return l; };
+    const raise = (n) => { const old = G.wanted; G.wanted = clamp(Math.max(G.wanted, n), 0, 5); if (G.wanted > old) { HUD.toast(`Haram level ${G.wanted}: ${TIERS[G.wanted]}`, 'bad'); Sound.beep(false); HUD.wantBump(); } };
+    const soulChange = (d, label) => {
+      const before = S.soul; S.soul = clamp(S.soul + d, 0, 100); const real = S.soul - before;
+      if (Math.abs(real) < 0.05) return;
+      // group quick repeats of the same thing into one popup
+      const k = label; if (popT[k] && G.t - popT[k].t < 1.2) { popT[k].sum += real; popT[k].el && popT[k].el.remove(); } else popT[k] = { sum: real };
+      popT[k].t = G.t;
+      const v = popT[k].sum;
+      HUD.soulPop(`${v > 0 ? '+' : '−'}${Math.abs(v) < 1 ? Math.abs(v).toFixed(1) : Math.round(Math.abs(v))} HARAM · ${label}`, v > 0);
+      popT[k].el = document.getElementById('soulPops').lastChild;
+      if (real > 0) { HUD.soulPulse(); if (real >= 2.5) Sound.sting(); } else Sound.tone(880, 0.25, 'sine', 0.05);
+    };
+    G.crime = (type) => {
+      const c = CRIMES[type]; if (!c) return;
+      if (type === 'cop') { if (G.t < copCd) return; copCd = G.t + 3; }
+      soulChange(c.soul, c.label);
+      heat = Math.max(heat, HEAT[G.wanted]) + c.heat;
+      raise(levelOf(heat));
+    };
+    G.deed = (d, kind) => soulChange(d, { salaam: 'Salaam', sadaqah: 'Sadaqah', prayer: 'Prayer', wallet: 'Returned a wallet' }[kind] || kind);
+    G.heatSync = (dt) => { if (G.wanted < levelOf(heat)) heat = HEAT[G.wanted]; if (!G.wanted) heat = Math.max(0, heat - dt * 0.02); };
+    G.onSteal = (v, type) => {
+      G.crime(type === true ? 'carjack' : type === false ? 'steal' : type);
+      if (type === 'carjack' || type === true) HUD.toast('Carjacking! Somebody is filming on their phone.', 'bad');
+      else if (type === 'copcar') HUD.toast('You stole a POLICE car. Bold.', 'bad');
+    };
+    G.onExplodeCrime = (v) => G.crime(v.copWreck ? 'copwreck' : 'explode');
+    let prayedT = -999;
+    G.interactables.push({
+      getPos: () => LM.mosque, r: 3.5, carR: 1, label: 'Pray (salah)',
+      active: () => !G.lock && !Player.car && G.mode === 'play' && G.t - prayedT > 120 && !(cur && cur.noPray),
+      act: async () => {
+        prayedT = G.t; G.lock = true; Sound.chime(); await HUD.fade(1, 450);
+        HUD.fadeText('Yusuf washes, steps inside, and prays. For a few minutes the city goes quiet.'); await sleep(2600); HUD.fadeText('');
+        await HUD.fade(0, 550); G.lock = false; G.deed(-5, 'prayer'); HUD.toast('Prayer complete. You can pray again later.', 'calm');
+      },
+    });
     G.onKO = () => {
       if (cur && !cur.failed) { fail('You got knocked out cold.'); return; }
       const fine = Math.min(S.money, 100); S.money -= fine; Actors.clearPolice();
@@ -684,6 +744,7 @@ export const Story = {
       ? ['Karak chai is on me. Like always.', 'Rayyan? Last I heard he is STILL waiting for that taxi.', 'You found any wallets? Give them back. My mom will know. Moms always know.', 'Baba says you knead dough like you are angry at it. Keep doing that, the bread is better.', 'You are the main character, bro. I am the fan favourite. Different job.']
       : ['I still save you a spot at Fajr. Every day.', 'Nice car. Does it come with a mom who talks to you?', 'Baba says you can have bread for free. He is a better man than both of us.', 'The door is still open, bro. The Imam said it. I am saying it too.'];
     let i = 0;
+    lines.splice(1, 0, S.secretJet ? 'You took Rayyan\'s JET? Bro. BRO. Take me next time.' : 'People say Rayyan hid a private jet at the old airfield, south of the city. Hangar 3. Probably just a rumour.');
     G.interactables.push({ getPos: () => n.pos, r: 2.8, carR: 3, label: 'Talk to Muhammad', active: () => S.roam && !G.lock && !cur, act: () => HUD.say([['Muhammad', lines[i++ % lines.length]]]) });
   },
   restart() { if (cur) fail('__restart'); },
@@ -695,6 +756,7 @@ export const Story = {
     Player.teleport(LM.home.x, LM.home.z, LM.home.h);
   },
   update(dt) {
+    G.heatSync && G.heatSync(dt);
     for (const w of G.waiters.slice()) {
       if (!G.waiters.includes(w)) continue;
       let ok;

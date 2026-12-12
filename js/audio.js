@@ -73,15 +73,18 @@ export const Sound = {
   glass() { for (let i = 0; i < 5; i++) this.tone(2400 + Math.random() * 2600, 0.12, 'triangle', 0.04, i * 0.025); this.noiseBurst(0.3, 0.16, 6000); },
   door() { this.noiseBurst(0.06, 0.18, 1200); this.tone(320, 0.05, 'square', 0.05); },
   engineStart() { this.tone(60, 0.5, 'sawtooth', 0.08, 0, 120); this.noiseBurst(0.4, 0.08, 500); },
+  block() { this.tone(520, 0.06, 'square', 0.06); this.noiseBurst(0.05, 0.12, 2400); },
+  explode() { this.noiseBurst(1.4, 0.7, 500); this.tone(55, 1.2, 'sine', 0.5, 0, 28); this.noiseBurst(0.5, 0.35, 2600); },
   ring() { for (let i = 0; i < 2; i++) { this.tone(1200, 0.12, 'sine', 0.06, i * 0.3); this.tone(1500, 0.12, 'sine', 0.06, i * 0.3 + 0.13); } },
   update(dt) {
     if (!this.ok) return;
     const t = this.ctx.currentTime, P = G.player;
-    const car = P && P.car && G.mode === 'play' ? P.car : null;
+    const car = P && (P.car || P.plane) && G.mode === 'play' ? (P.car || P.plane) : null;
     if (car) {
       const s = Math.abs(car.speed), gear = Math.min(5, Math.floor(s / 10)), rpm = clamp((s - gear * 10) / 12 + 0.25 + (G.keys.KeyW ? 0.12 : 0), 0.2, 1.2);
       this.eo1.frequency.setTargetAtTime(38 + rpm * 120 + gear * 6, t, 0.05); this.eo2.frequency.setTargetAtTime((38 + rpm * 120) / 2, t, 0.05);
       this.engF.frequency.setTargetAtTime(300 + rpm * 1100, t, 0.08);
+      if (P.plane) { const th = P.plane.thr; this.eo1.frequency.setTargetAtTime(90 + th * 160, t, 0.3); this.eo2.frequency.setTargetAtTime(45 + th * 80, t, 0.3); this.engF.frequency.setTargetAtTime(700 + th * 2600, t, 0.3); this.engGain.gain.setTargetAtTime(0.04 + th * 0.06, t, 0.3); }
       this.engGain.gain.setTargetAtTime(0.05 + rpm * 0.035, t, 0.1);
     } else this.engGain.gain.setTargetAtTime(0, t, 0.15);
     const cop = G.wanted ? clamp(1 - (G.nearestCop || 999) / 160, 0, 1) : 0;

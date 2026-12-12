@@ -1,4 +1,4 @@
-import { G, damp, hit, hyp, sleep } from './core.js';
+import { G, THREE, damp, hit, hyp, sleep } from './core.js';
 import { N, HALF, SEA_X, bc, district, mapData, LM, Env, PHASES } from './world.js';
 import { Sound } from './audio.js';
 
@@ -28,6 +28,36 @@ export const HUD = {
     while (this.el.toasts.children.length > 3) this.el.toasts.firstChild.remove();
     setTimeout(() => d.remove(), 4300);
   },
+  // floating speech bubble over a person's head
+  bubble(text, b, dur = 2.6) {
+    if (!this.bubs) this.bubs = [];
+    const old = this.bubs.find((x) => x.b === b); if (old) { old.el.remove(); this.bubs.splice(this.bubs.indexOf(old), 1); }
+    const el = document.createElement('div'); el.className = 'bub'; el.textContent = text; document.getElementById('bubbles').appendChild(el);
+    this.bubs.push({ el, b, t: dur });
+    while (this.bubs.length > 4) this.bubs.shift().el.remove();
+  },
+  updateBubbles(dt) {
+    if (!this.bubs || !this.bubs.length) return;
+    const cam = G.camera, v = this._bv || (this._bv = new THREE.Vector3()), W = innerWidth, H = innerHeight;
+    for (const x of this.bubs.slice()) {
+      x.t -= dt;
+      if (x.t <= 0) { x.el.remove(); this.bubs.splice(this.bubs.indexOf(x), 1); continue; }
+      const p = x.b.pos; v.set(p.x, (x.b.h ? x.b.h.root.position.y : p.y) + 2.15, p.z).project(cam);
+      const vis = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+      x.el.style.display = vis ? '' : 'none';
+      if (vis) { x.el.style.left = ((v.x + 1) / 2 * W).toFixed(0) + 'px'; x.el.style.top = ((1 - v.y) / 2 * H).toFixed(0) + 'px'; }
+    }
+  },
+  // "+2 HARAM · Carjacking" floating up from the meter
+  soulPop(text, bad) {
+    const d = document.createElement('div'); d.className = 'sp ' + (bad ? 'bad' : 'good'); d.textContent = text;
+    const box = document.getElementById('soulPops'); box.appendChild(d);
+    while (box.children.length > 3) box.firstChild.remove();
+    setTimeout(() => d.remove(), 2000);
+  },
+  wantBump() { const w = document.getElementById('want'); w.classList.remove('bump'); void w.offsetWidth; w.classList.add('bump'); },
+  letterbox(on) { document.body.classList.toggle('cine', on); if (on) this.prompt(null); },
+  cutText(t) { const e = document.getElementById('cutText'); e.classList.toggle('on', !!t); if (t) e.textContent = t; },
   soulPulse() { const s = this.el.soul; s.classList.remove('pulse'); void s.offsetWidth; s.classList.add('pulse'); G.pulse = 1; },
   // ---- dialogue ----
   say(lines, opts = {}) {
@@ -137,16 +167,21 @@ export const HUD = {
     el.money.textContent = '$' + Math.round(this.moneyShown).toLocaleString('en-US');
     G.soulShown = damp(G.soulShown, S.soul, 2.2, dt);
     el.soulMark.style.left = G.soulShown.toFixed(1) + '%';
-    const w = SOUL_WORDS.find((x) => G.soulShown < x[0]); el.soulWord.textContent = w ? w[1] : 'Gone';
+    const w = SOUL_WORDS.find((x) => G.soulShown < x[0]), wt = (w ? w[1] : 'Gone') + ' · ' + Math.round(G.soulShown) + '%';
+    if (wt !== this._sw) { this._sw = wt; el.soulWord.textContent = wt; }
+    this.updateBubbles(dt);
+    const pl = G.plane, fly = pl && pl.active;
+    const pu = document.getElementById('pullUp'), pw = !!(fly && pl.warn > 0); if (pw !== this._pu) { this._pu = pw; pu.classList.toggle('hide', !pw); }
     el.clock.textContent = G.clockText || PHASES[Env.phase].clock;
     this.stars.forEach((s, i) => s.classList.toggle('on', i < G.wanted));
     const wl = ['', 'SUS', 'HARAM', 'VERY HARAM', 'ASTAGHFIRULLAH', 'RAYYAN MODE'][G.wanted] || '';
     if (wl !== this._wl) { this._wl = wl; document.getElementById('wantLab').textContent = wl; }
     const hp = Math.round(G.hp ?? 100); if (hp !== this._hp) { this._hp = hp; const hb = document.getElementById('hpBar'); hb.classList.toggle('hide', hp >= 100); hb.firstElementChild.style.width = hp + '%'; hb.firstElementChild.style.background = hp < 35 ? '#ff4a5a' : '#7fe07a'; }
     el.stars.classList.toggle('flash', G.wanted > 0 && G.nearestCop < 70);
-    const car = G.player.car;
+    const car = G.player.car || (fly ? pl : null);
     el.speedo.classList.toggle('hide', !car);
     if (car) el.spd.textContent = Math.round(Math.abs(car.speed) * 3.6);
+    const alt = document.getElementById('alt'); alt.classList.toggle('hide', !fly); if (fly) alt.textContent = 'ALT ' + Math.round(pl.pos.y * 3.28) + ' FT · THR ' + Math.round(pl.thr * 100) + '%';
     if (G.timer) {
       const rem = G.timer.end - G.t;
       if (rem <= 0) { G.timer = null; el.timer.classList.add('hide'); G.onTimerOut && G.onTimerOut(); }
@@ -166,6 +201,9 @@ export const HUD = {
     x.fillStyle = 'rgba(40,30,30,.28)';
     for (const b of mapData.buildings) x.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d);
     x.fillStyle = '#3f86b0'; for (const l of mapData.lakes) { x.beginPath(); x.arc(l.x, l.z, l.r, 0, 7); x.fill(); }
+    x.fillStyle = '#3c3d40'; x.fillRect(-620, 754, 1000, 36); x.fillRect(-47, HALF, 14, 34); x.fillRect(350, 735, 120, 70);
+    x.fillStyle = '#e8e4d8'; for (let X = -600; X < 370; X += 40) x.fillRect(X, 771, 18, 2);
+    x.fillStyle = 'rgba(40,30,30,.4)'; x.fillRect(400, 748, 70, 48); x.fillRect(-180, 806, 120, 30);
     return c;
   },
   blips() {

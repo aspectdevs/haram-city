@@ -247,6 +247,7 @@ export class Vehicle {
     this.mesh = root; this.body = body; scene.add(root);
     this.pos = new THREE.Vector3(); this.heading = 0; this.vx = 0; this.vz = 0; this.speed = 0; this.steer = 0; this.y = 0;
     this.kind = 'parked'; this.owned = false; this.stun = 0; this.r = P.W * 0.52; this.off = P.L * 0.28; this.mass = 1; this.impact = 0; this.alive = true; this.lat = 0; this.acc = 0;
+    this.hp = 100; this.yawV = 0; this.crumple = 0; this.wreck = false; this.fxT = 0; this.paint = pm;
     G.vehicles.push(this);
   }
   place(x, z, h) { this.pos.set(x, groundY(x, z), z); this.y = this.pos.y; this.heading = h; this.vx = this.vz = this.speed = 0; this.sync(0); return this; }
@@ -257,7 +258,9 @@ export class Vehicle {
     const along0 = this.vx * this.fx + this.vz * this.fz;
     const target = st * s.steer * (1 - Math.min(Math.abs(along0) / s.max, 1) * 0.62);
     this.steer = damp(this.steer, target, 9, dt);
-    this.heading += (along0 * Math.tan(this.steer) / s.wb) * dt * (hb ? 1.4 : 1);
+    if (this.wreck) { thr = 0; hb = true; }
+    this.heading += (along0 * Math.tan(this.steer) / s.wb) * dt * (hb ? 1.4 : 1) + this.yawV * dt;
+    this.yawV *= Math.exp(-2.6 * dt);
     const fx = this.fx, fz = this.fz, rx = -fz, rz = fx;
     let along = this.vx * fx + this.vz * fz, lat = this.vx * rx + this.vz * rz;
     const prev = along;
@@ -273,18 +276,52 @@ export class Vehicle {
     this.collideWorld();
   }
   collideWorld() {
-    let n = null;
+    let n = null, hs = 1;
     for (const sgn of [1, -1]) {
       const c = { x: this.pos.x + this.fx * this.off * sgn, z: this.pos.z + this.fz * this.off * sgn };
       const ox = c.x, oz = c.z, h = resolveCircle(c, this.r);
-      if (h) { this.pos.x += c.x - ox; this.pos.z += c.z - oz; n = h; }
+      if (h) { this.pos.x += c.x - ox; this.pos.z += c.z - oz; n = h; hs = sgn; }
     }
     if (n) {
       const vn = this.vx * n.nx + this.vz * n.nz;
-      if (vn < 0) { this.vx -= n.nx * vn * 1.25; this.vz -= n.nz * vn * 1.25; this.impact = Math.max(this.impact, -vn); this.speed = this.vx * this.fx + this.vz * this.fz; }
+      if (vn < 0) {
+        const jx = -n.nx * vn * 1.25, jz = -n.nz * vn * 1.25;
+        this.vx += jx; this.vz += jz; this.impact = Math.max(this.impact, -vn); this.speed = this.vx * this.fx + this.vz * this.fz;
+        const rx = this.fx * this.off * hs, rz = this.fz * this.off * hs;
+        this.yawV += clamp((rz * jx - rx * jz) * 0.09, -3, 3);
+        this.damage(-vn, this.pos.x + rx - n.nx * this.r, this.pos.z + rz - n.nz * this.r);
+      }
     }
   }
+  damage(imp, x, z) {
+    if (imp < 4.5 || this.wreck) return;
+    const fx = G.fx, y = this.y + 0.6;
+    if (fx) { fx.emit('spark', x, y, z, Math.min(28, Math.round(imp * 1.4)), 2 + imp * 0.15); if (imp > 13) fx.emit('glass', x, y + 0.4, z, 14, 3); if (imp > 9) fx.emit('dust', x, 0.3, z, 3, 1); }
+    this.jolt = Math.min(0.12, imp * 0.006) * (Math.random() < 0.5 ? -1 : 1);
+    if (this.kind === 'racer' || this.story && !this.owned) return;
+    this.hp -= (imp - 4.5) * 1.8; this.crumple = Math.min(1, this.crumple + imp * 0.012);
+    if (this.owned && this.hp < 8) this.hp = 8;
+    if (this.hp <= 0) this.explode();
+  }
+  explode() {
+    this.wreck = true; this.hp = 0;
+    const fx = G.fx, p = this.pos;
+    if (fx) { fx.emit('flash', p.x, this.y + 1, p.z, 2, 0.5); fx.emit('fire', p.x, this.y + 0.8, p.z, 40, 5); fx.emit('spark', p.x, this.y + 1, p.z, 40, 9); fx.emit('dark', p.x, this.y + 1.5, p.z, 12, 2); fx.emit('glass', p.x, this.y + 1.2, p.z, 24, 6); }
+    this.paint.material = paintMat('#1d1a17'); this.yawV += (Math.random() - 0.5) * 4; this.vx *= 0.3; this.vz *= 0.3;
+    const wasCop = this.kind === 'police'; this.byPlayer = this.kind === 'player' || G.t - (this.hitT ?? -99) < 6; this.ai = null; if (this.kind === 'traffic' || this.kind === 'police') this.kind = 'parked'; this.copWreck = wasCop;
+    this.burnT = 14;
+    G.onExplode && G.onExplode(this);
+  }
+  repair() { this.hp = 100; this.crumple = 0; this.wreck = false; this.burnT = 0; this.paint.material = paintMat(this.color); }
   sync(dt) {
+    if (dt && G.fx) {
+      this.fxT -= dt;
+      const hx = this.pos.x + this.fx * this.P.L * 0.36, hz = this.pos.z + this.fz * this.P.L * 0.36, hy = this.y + this.P.body[3][1];
+      if (this.wreck && this.burnT > 0) { this.burnT -= dt; if (this.fxT <= 0) { this.fxT = 0.07; G.fx.emit('fire', this.pos.x, this.y + 1.1, this.pos.z, 2, 0.8); G.fx.emit('dark', this.pos.x, this.y + 1.6, this.pos.z, 1, 0.6); } }
+      else if (!this.wreck && this.hp < 45 && this.fxT <= 0) { this.fxT = this.hp < 20 ? 0.08 : 0.2; G.fx.emit(this.hp < 20 ? 'dark' : 'smoke', hx, hy, hz, 1, 0.4); if (this.hp < 20) G.fx.emit('fire', hx, hy, hz, 1, 0.4); }
+    }
+    const cr = this.crumple; this.body.scale.set(1 - cr * 0.03, 1 - cr * 0.06, 1 - cr * 0.1);
+    if (this.jolt) { this.body.rotation.z += this.jolt; this.jolt *= 0.5; if (Math.abs(this.jolt) < 0.002) this.jolt = 0; }
     this.y = damp(this.y, groundY(this.pos.x, this.pos.z), 14, dt || 1);
     this.mesh.position.set(this.pos.x, this.y, this.pos.z);
     this.mesh.rotation.y = this.heading;
@@ -411,7 +448,7 @@ function corner(k, idx) { return { x: k.x + (idx === 1 || idx === 2 ? 30 : -30),
 class Ped {
   constructor() { this.h = makeHuman(randomLook()); scene.add(this.h.root); this.pos = new THREE.Vector3(); this.heading = 0; this.speed = 1.3; this.dodge = null; this.alive = true; }
   spawn(focus) {
-    this.mode = null; this.ko = 0; this.hp = 2; this.h.root.rotation.x = 0; this.h.body.rotation.y = 0;
+    this.mode = null; this.ko = 0; this.hp = 2; this.dodgeRoll = Math.random(); this.greeted = false; this.h.root.rotation.x = 0; this.h.body.rotation.y = 0;
     for (let t = 0; t < 12; t++) {
       const { bx, bz } = blockOf(focus.x + rand(-110, 110), focus.z + rand(-110, 110));
       if (bx < 0 || bz < 0 || bx >= N || bz >= N) continue;
@@ -456,7 +493,8 @@ class Ped {
         if (Math.abs(v.speed) < 4) continue;
         const ox = this.pos.x - v.pos.x, oz = this.pos.z - v.pos.z;
         const along = ox * v.fx + oz * v.fz, lat = ox * -v.fz + oz * v.fx;
-        if (along > 0 && along < 12 && Math.abs(lat) < 2.4) { const s = lat >= 0 ? 1 : -1; this.dodge = { x: -v.fz * s * 6.5, z: v.fx * s * 6.5, t: 0.45 }; break; }
+        if (v === G.player.car && this.dodgeRoll > 0.45) continue;
+        if (along > 0 && along < 9 && Math.abs(lat) < 2.0) { const s = lat >= 0 ? 1 : -1; this.dodge = { x: -v.fz * s * 5, z: v.fx * s * 5, t: 0.4 }; break; }
       }
     }
     this.pos.x += vx * dt; this.pos.z += vz * dt;
@@ -498,6 +536,9 @@ function carCollisions() {
         const j = (-1.25 * rv) / (1 / ma + 1 / mb);
         A.vx += (dx * j) / ma; A.vz += (dz * j) / ma; Bv.vx -= (dx * j) / mb; Bv.vz -= (dz * j) / mb;
         A.impact = Math.max(A.impact, -rv); Bv.impact = Math.max(Bv.impact, -rv);
+        { const rax = ax - A.pos.x, raz = az - A.pos.z, rbx = bx - Bv.pos.x, rbz = bz - Bv.pos.z, Jx = dx * j, Jz = dz * j;
+          A.yawV += clamp((raz * Jx - rax * Jz) / ma * 0.07, -3, 3); Bv.yawV -= clamp((rbz * Jx - rbx * Jz) / mb * 0.07, -3, 3);
+          const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (A.kind === 'player') Bv.hitT = G.t; if (Bv.kind === 'player') A.hitT = G.t; A.damage(-rv, mx, mz); Bv.damage(-rv, mx, mz); }
         for (const C of [A, Bv]) if (C.kind === 'traffic' && -rv > 3) { C.stun = 2; C.speed *= 0.3; }
         if (-rv > 6 && ((A.kind === 'police' && Bv.kind === 'player') || (Bv.kind === 'police' && A.kind === 'player'))) G.crime && G.crime('cop');
         A.speed = A.vx * A.fx + A.vz * A.fz; Bv.speed = Bv.vx * Bv.fx + Bv.vz * Bv.fz;
@@ -602,7 +643,7 @@ export const Actors = {
     for (let i = 0; i < this.parked.length; i++) {
       let v = this.parked[i];
       if (!v.alive) { const t = randomCarType(); v = this.parked[i] = new Vehicle(t === 'taxi' ? 'sedan' : t, pick(CAR_COLS)); spawnParked(v, F, false); continue; }
-      if (v.kind === 'parked' && G.player.car !== v && hyp(v.pos.x, v.pos.z, F.x, F.z) > 260) spawnParked(v, F, false);
+      if (v.kind === 'parked' && G.player.car !== v && hyp(v.pos.x, v.pos.z, F.x, F.z) > 260) { if (v.wreck && !v.owned) { v.remove(); continue; } spawnParked(v, F, false); }
     }
     // parked & temp cars slow to a stop; remove temp cars far away
     for (const v of G.vehicles.slice()) {
@@ -611,12 +652,25 @@ export const Actors = {
         if (hyp(v.pos.x, v.pos.z, F.x, F.z) > 260) v.remove(); else if (v.ai) updateTraffic(v, dt);
       }
     }
+    // wrecks nobody owns are towed away once out of sight
+    for (const v of G.vehicles.slice()) if (v.wreck && !v.owned && !v.story && G.player.car !== v && !this.parked.includes(v) && !this.traffic.includes(v) && hyp(v.pos.x, v.pos.z, F.x, F.z) > 220) v.remove();
     // police
     this.updateWanted(dt);
     const P = G.player.car ? G.player.car.pos : G.player.pos;
     for (const v of this.police) if (v.alive) updatePolice(v, dt, P);
     carCollisions();
     for (const v of G.vehicles) v.sync(dt);
+    const pc = G.player.car;
+    if (pc && Math.abs(pc.speed) > 4 && G.fight) {
+      const bodies = [...this.peds.filter((p) => p.h.root.visible), ...G.fight.thugs, ...G.fight.runners];
+      for (const b of bodies) {
+        if (b.mode === 'flung' || b.mode === 'down' || b.mode === 'thrown') continue;
+        for (const s of [1, -1, 0]) {
+          const cx = pc.pos.x + pc.fx * pc.off * s, cz = pc.pos.z + pc.fz * pc.off * s;
+          if (hyp(b.pos.x, b.pos.z, cx, cz) < pc.r + 0.85) { G.fight.fling(b, pc); break; }
+        }
+      }
+    }
     // peds
     for (const p of this.peds) {
       if (!p.h.root.visible || hyp(p.pos.x, p.pos.z, F.x, F.z) > 150) { if (!p.spawn(F)) continue; }
@@ -631,7 +685,7 @@ export const Actors = {
   },
   updateWanted(dt) {
     const want = G.wanted ? Math.min(7, G.wanted + 1 + (G.wanted >= 4 ? 1 : 0)) : 0;
-    this.police = this.police.filter((v) => v.alive);
+    this.police = this.police.filter((v) => v.alive && !v.wreck && v.kind === 'police');
     const P = G.player.car ? G.player.car.pos : G.player.pos;
     if (!G.wanted) {
       for (const v of this.police) if (hyp(v.pos.x, v.pos.z, P.x, P.z) > 60 || !G.policeKeep) v.remove();
