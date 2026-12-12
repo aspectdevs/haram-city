@@ -493,8 +493,9 @@ class Ped {
         if (Math.abs(v.speed) < 4) continue;
         const ox = this.pos.x - v.pos.x, oz = this.pos.z - v.pos.z;
         const along = ox * v.fx + oz * v.fz, lat = ox * -v.fz + oz * v.fx;
-        if (v === G.player.car && this.dodgeRoll > 0.45) continue;
-        if (along > 0 && along < 9 && Math.abs(lat) < 2.0) { const s = lat >= 0 ? 1 : -1; this.dodge = { x: -v.fz * s * 5, z: v.fx * s * 5, t: 0.4 }; break; }
+        const mine = v === G.player.car;
+        if (mine && this.dodgeRoll > 0.25) continue; // most people freeze in front of a speeding driver
+        if (along > 0 && along < (mine ? 6 : 9) && Math.abs(lat) < 2.0) { const s = lat >= 0 ? 1 : -1, k = mine ? 3.2 : 5; this.dodge = { x: -v.fz * s * k, z: v.fx * s * k, t: 0.35 }; break; }
       }
     }
     this.pos.x += vx * dt; this.pos.z += vz * dt;
@@ -667,7 +668,7 @@ export const Actors = {
         if (b.mode === 'flung' || b.mode === 'down' || b.mode === 'thrown') continue;
         for (const s of [1, -1, 0]) {
           const cx = pc.pos.x + pc.fx * pc.off * s, cz = pc.pos.z + pc.fz * pc.off * s;
-          if (hyp(b.pos.x, b.pos.z, cx, cz) < pc.r + 0.85) { G.fight.fling(b, pc); break; }
+          if (hyp(b.pos.x, b.pos.z, cx, cz) < pc.r + 1.15) { G.fight.fling(b, pc); break; }
         }
       }
     }
