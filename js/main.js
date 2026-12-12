@@ -182,7 +182,7 @@ async function boot() {
     const save = loadSave();
     if (save && (save.mission > 0 || save.roam)) {
       $('bCont').classList.remove('hide');
-      $('contSub').textContent = save.roam ? 'Free roam' : `Mission ${save.mission + 1} of 9`;
+      $('contSub').textContent = save.roam ? 'Free roam' : `Mission ${Math.min(save.mission + 1, Story.total)} of ${Story.total}`;
     }
     $('bNew').onclick = () => startGame(true);
     $('bCont').onclick = () => startGame(false);

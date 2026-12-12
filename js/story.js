@@ -8,7 +8,7 @@ import { Sound } from './audio.js';
 const S = G.state;
 const KEY = 'haramcity.save.v1';
 let cur = null, marker, marker2, scene;
-const NAMES = { mom: 'Mom', imam: 'Imam Hamza', rami: 'Rami', rayyan: 'Rayyan', muhammad: 'Muhammad', jinx: 'Jinx', viper: 'Viper', karim: 'Karim', fatima: 'Fatima', omar: 'Omar', tariq: 'Tariq', leila: 'Leila', goon: 'Bodyguard', cop: 'Officer Noor', zaid: 'Zaid' };
+const NAMES = { mom: 'Mom', imam: 'Imam Hamza', rami: 'Rami', rayyan: 'Rayyan', muhammad: 'Muhammad', jinx: 'Jinx', viper: 'Viper', karim: 'Karim', fatima: 'Fatima', omar: 'Omar', tariq: 'Tariq', leila: 'Leila', goon: 'Bodyguard', cop: 'Officer Noor', ron: 'Pastor Ron', zaid: 'Zaid' };
 const CAR = { van: ['van', '#e9e9e4'], hatch: ['hatch', '#d8c9a3'], comet: ['sports', '#c3162b'], phantom: ['phantom', '#15171b'] };
 
 // ---------- Mission helpers ----------
@@ -209,7 +209,9 @@ const MISSIONS = [
       Sound.chime(); HUD.toast("It's time for Dhuhr. The adhan carries over the rooftops.", 'calm');
       const imam = npc('imam', LM.mosque);
       npc('muhammad', off(LM.mosque, 0, 1.9));
+      const ron = npc('ron', off(LM.mosque, 0.2, -1.9));
       await talk(imam, 'Go to Masjid an-Noor for Dhuhr');
+      await say([['Pastor Ron', 'Well, if it isn\'t young Yusuf Paracha!'], ['Yusuf', 'Pastor Ron! Assalamu alaikum.'], ['Pastor Ron', 'And peace be with you, son. Ron Alex John, Grace Baptist, two streets down. Your father fixed our church roof for free. Never once let me pay him.'], ['Imam Hamza', 'Ron and I have the same argument every Friday. Whose people show up earlier.'], ['Pastor Ron', 'And every Friday this man cheats. He calls the adhan five times a day.'], ['Muhammad', 'Pastor, you have choir practice. That is basically cheating too.'], ['Pastor Ron', 'Go on, pray. I will keep your shoes company.']], ron);
       await say([['Imam Hamza', 'Assalamu alaikum, Yusuf. Early, as always. And Muhammad... also here. A miracle.'], ['Muhammad', 'I ran, Imam. Yusuf owes me karak.'], ['Imam Hamza', 'Mr. Paracha would be proud of you, Yusuf. Remember what I always tell the young ones.'], ['Imam Hamza', 'The haram never knocks loudly. It whispers. And it always says the same three words: just this once.'], ['Muhammad', "He told me that last week. Then I ate my brother's samosa. Just this once."], ['Muhammad', 'Never again. That samosa haunts me.']], imam);
       await prayer('Yusuf and Muhammad pray Dhuhr side by side.');
     },
@@ -381,7 +383,7 @@ const MISSIONS = [
       await call('Omar', [['Omar', "Yusuf. It's Zaid. My little brother."], ['Omar', 'Somebody sold him Velvet at a party. He is fifteen, Yusuf. Fifteen. He is in the hospital and he will not wake up.'], ['Yusuf', '...I am so sorry, Omar.'], ['Omar', 'Pray for him. You were always the one who prayed.']]);
       const imam = npc('imam', LM.imamStreet);
       await talk(imam, 'Someone is calling your name');
-      await say([['Imam Hamza', 'Yusuf? Is that you, son?'], ['Imam Hamza', 'I am coming from the hospital. Zaid opened his eyes an hour ago. Alhamdulillah.'], ['Imam Hamza', 'Muhammad sat with Omar all night. He came to the masjid after, crying. He would not say why.'], ['Yusuf*', 'Purple pills. A white van. Forty kilos. I carried that.'], ['Imam Hamza', 'Listen to me. The door is still open. It is never too late to come back.'], ['Yusuf', 'Some doors close, Imam.']], imam);
+      await say([['Imam Hamza', 'Yusuf? Is that you, son?'], ['Imam Hamza', 'I am coming from the hospital. Zaid opened his eyes an hour ago. Alhamdulillah.'], ['Imam Hamza', 'Pastor Ron sat with Omar\'s mother the whole night. He held her hand while I read Quran for the boy.'], ['Imam Hamza', 'Muhammad sat with Omar all night. He came to the masjid after, crying. He would not say why.'], ['Yusuf*', 'Purple pills. A white van. Forty kilos. I carried that.'], ['Imam Hamza', 'Listen to me. The door is still open. It is never too late to come back.'], ['Yusuf', 'Some doors close, Imam.']], imam);
       addSoul(4); imam.remove();
       const ray = npc('rayyan', LM.casino); guards(LM.casino);
       await talk(ray, 'Bring the money to Rayyan');
@@ -444,10 +446,11 @@ const MISSIONS = [
         await say([['Rayyan', 'The deed. Now.']], ray3);
         const bro = npc('muhammad', off(M, 0.9, 1.6));
         await say([['Muhammad', 'Nah.']], bro);
-        npc('karim', off(M, 1.8, 3.2)); npc('omar', off(M, 0.3, 4.2)); npc('fatima', off(M, 1.5, 5.4)); npc('mom', off(M, 0.4, 6.4));
-        await say([['', 'Muhammad steps out beside Yusuf. Then Uncle Karim. Then Brother Omar, Auntie Fatima, and finally Mom, still in her slippers.']], bro);
+        npc('karim', off(M, 1.8, 3.2)); npc('omar', off(M, 0.3, 4.2)); npc('fatima', off(M, 1.5, 5.4)); npc('mom', off(M, 0.4, 6.4)); const ron2 = npc('ron', off(M, -1.2, 3.6));
+        await say([['', 'Muhammad steps out beside Yusuf. Then Uncle Karim. Then Brother Omar, Auntie Fatima, and finally Mom, still in her slippers.'], ['', 'And from down the street, still in his Sunday suit, Pastor Ron.']], bro);
+        await say([['Pastor Ron', 'Thirty years I have preached in this neighbourhood, Rayyan. I have buried too many boys your Velvet killed.'], ['Pastor Ron', 'This young man came home. Church and masjid, we stand with him. You want him, you go through all of us.']], ron2);
         await aura(1000000, 'Muhammad');
-        await say([['Muhammad', 'You came to a masjid at Fajr to fight the whole Old Quarter? Bro, these uncles have been awake since four.'], ['Bodyguard', 'Boss... that is Uncle Karim. He gives me free bread.'], ['Bodyguard', 'We are going to go.'], ['Rayyan', 'Fine. FINE. Yusuf, give me the keys to the Phantom.'], ['Yusuf', 'You gave it to me, Rayyan. Remember? Words matter.'], ['', 'Rayyan opens his mouth. Nothing comes out. He takes out his phone and books a taxi.'], ['Muhammad', 'Bro is waiting for a taxi. At Fajr. In front of everyone.']], ray3);
+        await say([['Muhammad', 'You came to a masjid at Fajr to fight the whole Old Quarter? Bro, these uncles have been awake since four.'], ['Bodyguard', 'Boss... that is Uncle Karim. He gives me free bread.'], ['Bodyguard', 'And that is Pastor Ron. He gave my mom Christmas dinner when we had nothing.'], ['Bodyguard', 'We are going to go.'], ['Rayyan', 'Fine. FINE. Yusuf, give me the keys to the Phantom.'], ['Yusuf', 'You gave it to me, Rayyan. Remember? Words matter.'], ['', 'Rayyan opens his mouth. Nothing comes out. He takes out his phone and books a taxi.'], ['Muhammad', 'Bro is waiting for a taxi. At Fajr. In front of everyone.']], ray3);
         Sound.beep(true);
         storyCar('police', '#14161a', off(M, 5, -12));
         const cop = npc('cop', off(M, 2.6, -9));
@@ -462,8 +465,8 @@ const MISSIONS = [
 ];
 
 const ENDINGS = {
-  A: ['ENDING A', 'King of Haram City', "The Old Quarter was bulldozed by spring, and a casino rose where Paracha Grocery used to stand. Yusuf had the money, the cars and the whole Strip, and the Velvet family ran every corner of the Old Quarter in his name. Rayyan never lived down the night he slipped on his own front steps. Yusuf's mother moved away and never called. Every morning Muhammad still saves him a spot at Fajr. It stays empty. Yusuf got everything he wanted, and lost everything he had."],
-  B: ['ENDING B', 'The Way Back', "Yusuf sold the Phantom and paid back Uncle Karim, Tariq and Leila, every dollar. He worked off the rest at Karim's bakery beside Muhammad, before dawn, every day for a year. Rayyan's ledger brought down the whole Velvet family in a month, and the Strip still talks about the morning he booked a taxi and got a police car. Zaid came home in the spring, and Yusuf drives him to school. Some nights the Strip still calls Yusuf's name. He doesn't answer. Haram City almost had him. Almost."],
+  A: ['ENDING A', 'King of Haram City', "The Old Quarter was bulldozed by spring, and a casino rose where Paracha Grocery used to stand. Yusuf had the money, the cars and the whole Strip, and the Velvet family ran every corner of the Old Quarter in his name. Rayyan never lived down the night he slipped on his own front steps. Yusuf's mother moved away and never called. Every morning Muhammad still saves him a spot at Fajr, and every Sunday Pastor Ron asks the Imam if there is news. The spot stays empty. Yusuf got everything he wanted, and lost everything he had."],
+  B: ['ENDING B', 'The Way Back', "Yusuf sold the Phantom and paid back Uncle Karim, Tariq and Leila, every dollar. He worked off the rest at Karim's bakery beside Muhammad, before dawn, every day for a year. Rayyan's ledger brought down the whole Velvet family in a month, and the Strip still talks about the morning he booked a taxi and got a police car. Zaid came home in the spring, and Yusuf drives him to school. On Fridays Yusuf helps Pastor Ron and Imam Hamza run the neighbourhood food bank, and the two of them still argue about whose people show up earlier. Some nights the Strip still calls Yusuf's name. He doesn't answer. Haram City almost had him. Almost."],
 };
 
 async function ending(kind) {
@@ -544,6 +547,7 @@ function cleanup() {
 }
 const PHASE_CYCLE = ['noon', 'afternoon', 'sunset', 'dusk', 'night', 'midnight', 'dawn'];
 export const Story = {
+  total: MISSIONS.length,
   running: false,
   init(sc) {
     scene = sc; marker = makeMarker(); marker2 = makeMarker();
@@ -596,7 +600,16 @@ export const Story = {
     if (!G.ownedCar || !G.ownedCar.alive) giveCar(S.ending === 'B' ? 'hatch' : 'phantom', LM.homeCar);
     if (Env.phase === 'midnight') setPhase('night');
     this.roamT = 0;
-    this.roamMuhammad();
+    this.roamMuhammad(); this.roamRon();
+  },
+  roamRon() {
+    if (this.ron) return;
+    const n = this.ron = spawnNPC('ron', off(LM.mosque, 2.6, 2.2), 'Pastor Ron');
+    const lines = S.ending === 'B'
+      ? ['Food bank is Friday. Imam brings the rice, I bring the folding tables, Karim brings the bread.', 'Your father would be proud of you, son. I mean that.', 'The Imam beat me again this week. His people showed up at five in the morning. FIVE.', 'Rayyan writes to me from prison. Says the food is terrible. I told him to try forgiving people. Improves the taste.']
+      : ['Son, my door is open. So is his.', 'Your mother asks about you. Every Sunday.', 'Money is a loud friend, Yusuf. It is never there when you need it.'];
+    let i = 0;
+    G.interactables.push({ getPos: () => n.pos, r: 2.8, carR: 3, label: 'Talk to Pastor Ron', active: () => S.roam && !G.lock && !cur, act: () => HUD.say([['Pastor Ron', lines[i++ % lines.length]]]) });
   },
   // Muhammad hangs out outside the bakery after the story, with something to say every time
   roamMuhammad() {

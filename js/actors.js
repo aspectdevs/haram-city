@@ -105,6 +105,7 @@ export const LOOKS = {
   omar: { skin: '#a06a42', top: '#2f5d8c', bottom: '#3a3a3a', beard: true, kufi: '#e8e4dc' },
   tariq: { skin: '#c79a74', top: '#7a7f86', bottom: '#2e2e2e', hair: '#241a12' },
   leila: { skin: '#d1a07a', top: '#2b2b2b', long: '#2b2b2b', hijab: '#c2185b' },
+  ron: { skin: '#6e4a30', top: '#1b1c22', shirt: '#1b1c22', bottom: '#1b1c22', shoes: '#0a0a0a', collar: '#ffffff', glasses: true, beard: true, beardColor: '#cfcac2', hair: '#bdb8b0' },
   cop: { skin: '#a8754e', top: '#1c2a44', shirt: '#2c3e5e', bottom: '#1c2a44', shoes: '#0a0a0a', cap: '#1c2a44', hair: '#1a120c' },
   zaid: { skin: '#a06a42', top: '#e8e8e8', bottom: '#2c3b55', shoes: '#eee', hair: '#140d09' },
   goon: { skin: '#a77650', top: '#111214', shirt: '#2a2a2a', bottom: '#111214', glasses: true, bald: true },
