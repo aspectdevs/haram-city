@@ -8,6 +8,8 @@ const KINDS = {
   smoke: { col: [0.32, 0.31, 0.32], size: 1.1, life: [1.6, 2.6], grav: -1.6, drag: 0.9, add: 0, grow: 1.6 },
   dark: { col: [0.12, 0.11, 0.11], size: 1.4, life: [1.8, 3.0], grav: -2.4, drag: 0.8, add: 0, grow: 2.2 },
   fire: { col: [1, 0.42, 0.1], size: 1.6, life: [0.4, 0.8], grav: -4.5, drag: 1.2, add: 1, grow: 0.3 },
+  velvet: { col: [0.72, 0.3, 1], size: 0.32, life: [0.3, 0.7], grav: 3, drag: 2, add: 1, grow: 0.6 },
+  mist: { col: [0.86, 0.97, 0.9], size: 9, life: [4, 7], grav: -0.25, drag: 0.35, add: 0, grow: 2.2 },
   dust: { col: [0.78, 0.68, 0.52], size: 0.8, life: [0.6, 1.1], grav: -0.4, drag: 2.5, add: 0, grow: 1.4 },
   flash: { col: [1, 0.85, 0.5], size: 5, life: [0.12, 0.18], grav: 0, drag: 0, add: 1, grow: 8 },
 };

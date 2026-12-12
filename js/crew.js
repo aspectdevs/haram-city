@@ -1,24 +1,144 @@
-import { G, THREE, hyp, clamp, damp, dampAngle, angDiff, hit, sleep } from './core.js';
+import { G, THREE, hyp, clamp, damp, dampAngle, hit, key, sleep, pointBlocked } from './core.js';
 import { makeHuman, LOOKS, Vehicle, spawnNPC, Actors } from './actors.js';
-import { LM, curbO as curb, roadX, roadZ, setPhase, makeMarker } from './world.js';
+import { LM, curbO as curb, setPhase, makeMarker, groundY } from './world.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
 import { Sound } from './audio.js';
 import { Fight } from './fight.js';
 import { buildJet } from './plane.js';
 import { Net, cleanText } from './net.js';
+import { cutscene } from './cutscene.js';
+import { Outbreak, GUNS, TOWER, lookFor, KIND } from './outbreak.js';
 
-// ---------- Crew mode: the online co-op story "The Velvet Ledger" ----------
-// One player (the host) runs the mission; everyone else follows the host's messages.
-// Ambient traffic and pedestrians stay local to each player; players, mission cars and enemies are shared.
+// ---------- Crew mode: the online co-op story "Velvet Outbreak" ----------
+// The host runs the story and the infected; everyone else follows the host's messages.
 let scene;
-const P = (i, j) => ({ x: roadX(i), z: roadZ(j) });
 const off = (p, dx, dz) => ({ x: p.x + dx, z: p.z + dz, h: p.h || 0 });
 export const CREW_LOOKS = ['yusuf1', 'muhammad', 'zaid', 'tariq', 'leila'];
 export const LOOK_NAMES = { yusuf1: 'Street', muhammad: 'Baker', zaid: 'Medic', tariq: 'Mechanic', leila: 'Driver' };
 const lineMs = (t) => 1400 + t.length * 48;
 const talkMs = (lines) => (lines || []).reduce((a, [, t]) => a + lineMs(t), 0);
 const QUICK = ['Follow me!', 'Need help here!', 'On my way.', 'Nice one!'];
+const VAN_COL = '#f1e3c4';
+// passenger seats relative to the car: [right, forward]
+const SEATS = [[0.42, -0.05], [-0.42, -1.05], [0.42, -1.05], [0, -1.05]];
+
+// ---- places ----
+const PL = {};
+function places() {
+  PL.mosque = off(LM.mosque, 6, 0);
+  PL.clinic = { ...LM.omar };
+  PL.yard = curb(9, 10, 'n', 0);
+  PL.boss = off(PL.yard, 0, 12);
+  PL.tower = { x: TOWER.x, z: TOWER.z };
+  G.mosqueSpot = off(LM.mosque, 3, 4);
+}
+
+// ---- the story ----
+const STEPS = [
+  {
+    title: 'Last Light', phase: 'plague', cut: 'intro', type: 'horde', where: 'mosque', need: (n) => 12 + 5 * n,
+    text: 'Hold the masjid · knock down the infected', dir: { max: 14, rate: 1.4, runners: 0.08, at: 'mosque', rMin: 30, rMax: 55 },
+    radio: [['Muhammad', "Salaam, can anyone hear me? It's Muhammad. I'm locked in the bakery."], ['Muhammad', "The masjid is the last safe place in the city and they're coming for it. Hold the doors!"], ['Muhammad', "And remember, they're not monsters. They're our neighbours. Knock them down. Don't give up on them."]],
+    after: [['Muhammad', 'You did it! Okay, listen. Dr. Saba at the Old Quarter clinic was working on a cure. A mist.'], ['Muhammad', "If anyone can fix this, it's her. Go! Grab whatever you find on the way. There's stuff all over the streets."]],
+  },
+  {
+    title: 'House Call', phase: 'plague', type: 'reach', where: 'clinic', text: "Fight your way to Dr. Saba's clinic", r: 9,
+    dir: { max: 16, rate: 1.1, runners: 0.18 }, endCut: 'clinic',
+    after: [['Dr. Saba (recording)', "If you're watching this, Rayyan has taken the cure. And me with it."], ['Dr. Saba (recording)', 'There is only one mist bomb. He wants to sell it to whoever pays the most.'], ['Dr. Saba (recording)', 'It has to go off from the water tower in the central park. The highest point in the city. Only then does the mist reach everyone.'], ['Dr. Saba (recording)', "And Muhammad... I'm so sorry. Your father was my first patient. Karim is out there. He's one of them."], ['Muhammad', '...Baba?'], ['Muhammad', "Okay. Okay. Rayyan's compound is in the Yards. I'm bringing the van. Don't you dare start without me."]],
+  },
+  {
+    title: 'The Yards', phase: 'plague2', type: 'reach', where: 'yard', text: "Get to Rayyan's compound in the Yards", r: 14,
+    dir: { max: 18, rate: 1, runners: 0.25 }, endCut: 'gate',
+  },
+  {
+    title: 'The Gate', phase: 'plague2', type: 'hold', where: 'yard', r: 26, time: 45, text: 'Hold them off while Muhammad cuts the lock',
+    dir: { max: 26, rate: 0.55, runners: 0.32, at: 'yard', rMin: 28, rMax: 52 },
+    radio: [['Muhammad', 'Bolt cutters! Give me forty-five seconds. Keep them off me!']],
+    after: [['Muhammad', "We're in! Rayyan's in the yard. Be careful."]],
+  },
+  {
+    title: 'The King of Nothing', phase: 'plague2', cut: 'rayyan', type: 'boss', where: 'boss', text: 'Take down Rayyan and his men',
+    dir: { max: 8, rate: 2.6, runners: 0.2 }, endCut: 'fall',
+    after: [['Rayyan', 'You think I wanted money? I took Velvet X first. I wanted to feel like a king.'], ['Rayyan', 'The bomb was never for sale. It was for me. I was too scared to share it.'], ['Rayyan', 'Take it. Get it to the tower. ...Tell my mother I tried.'], ['Dr. Saba', "Go! I'll stay with him. If you make it, the mist will reach us here too."]],
+  },
+  {
+    title: 'Five Seats', phase: 'plague2', type: 'carry', where: 'tower', r: 16, text: "Grab the mist bomb and get it to the water tower · Muhammad's van seats five",
+    dir: { max: 22, rate: 0.75, runners: 0.38 }, endCut: 'bitten',
+    radio: [['Muhammad', "Take the van, it seats five! I'll catch up. Go, go, go!"]],
+    after: [['Muhammad', "Don't look at me like that. It happened at the gate."], ['Muhammad', "Arm the bomb. I'll keep them busy. If the mist works, I'm fine."], ['Muhammad', "If it doesn't... tell Baba the bread was always his recipe."]],
+  },
+  {
+    title: 'Mist', phase: 'dawn', type: 'arm', where: 'tower', r: 3.2, time: 10, text: 'Hold E at the tower to arm the mist bomb · everyone else, hold the line',
+    dir: { max: 30, rate: 0.45, runners: 0.42, at: 'tower', rMin: 30, rMax: 56 }, endCut: 'mist',
+    after: [['Muhammad', 'Baba?'], ['Karim', 'Why is the bakery closed? Who is making the bread?'], ['Muhammad', "...I'll make it. Today, I'll make it."]],
+  },
+];
+
+// ---- cutscenes (each player plays them locally) ----
+const props = [];
+function prop(look, x, z, h, o = {}) {
+  const hm = makeHuman(look); scene.add(hm.root); hm.root.position.set(x, groundY(x, z), z); hm.root.rotation.y = h || 0;
+  if (o.zombie) { hm.armL.rotation.x = -1.4; hm.armR.rotation.x = -1.3; hm.body.rotation.x = 0.2; }
+  if (o.lie) hm.root.rotation.x = -Math.PI / 2, hm.root.position.y += 0.25;
+  props.push(hm); return hm;
+}
+function clearProps() { for (const p of props) scene.remove(p.root); props.length = 0; }
+const at = (p, dx, y, dz) => [p.x + dx, y, p.z + dz];
+const CUTS = {
+  intro() {
+    const Y = PL.yard, M = PL.mosque, me = Player.pos;
+    return [
+      { from: at(Y, 70, 75, 60), to: at(Y, 25, 45, 30), look: at(Y, 0, 0, 0), dur: 5.5, text: 'Rayyan always wanted more. More money. More power. A stronger Velvet.' },
+      { from: at(M, -62, 5, -8), to: at(M, -30, 3.5, -3), look: at(M, 0, 2, 0), dur: 6, text: 'He called it Velvet X. One taste and you never stop wanting. Three days later, Haram City stopped sleeping.',
+        onStart: () => { for (let i = 0; i < 7; i++) prop(lookFor(i), M.x - 40 + i * 3.2, M.z - 4 + (i % 3) * 3, Math.PI / 2, { zombie: true }); } },
+      { from: at(M, 34, 26, 30), to: at(M, 14, 10, 9), look: at(M, -6, 6, 0), dur: 5, text: "The only lights still on are at the masjid. That's where you found each other." },
+      { from: [me.x + 4.5, me.y + 2.2, me.z + 4.5], to: [me.x + 2.6, me.y + 1.8, me.z + 2.6], look: [me.x, me.y + 1.5, me.z], dur: 4, fov: 44, text: 'One night. One crew. One city left to save.' },
+    ];
+  },
+  clinic() {
+    const C = PL.clinic;
+    return [
+      { from: at(C, 9, 3.2, -9), to: at(C, 5, 2.4, -5), look: at(C, 0, 1.4, 0), dur: 4.5, text: 'The clinic doors hang off their hinges. Dr. Saba is gone.' },
+      { from: at(C, 1.8, 1.3, -1.8), to: at(C, 1.2, 1.0, -1.2), look: at(C, 0, 0.4, 0), dur: 4, fov: 38, text: 'A phone on the floor is still recording.' },
+    ];
+  },
+  gate() {
+    const Y = PL.yard;
+    return [{ from: at(Y, -24, 4, 12), to: at(Y, -12, 3, 6), look: at(Y, 0, 1.5, 0), dur: 5, text: "Headlights cut through the dark. Muhammad pulls up in his dad's bakery van, flour still on his sleeves.",
+      onStart: () => { prop(LOOKS.muhammad, Y.x + 2, Y.z - 1, -Math.PI / 2); } }];
+  },
+  rayyan() {
+    const B = PL.boss;
+    return [
+      { from: at(B, 16, 6, 16), to: at(B, 8, 3, 9), look: at(B, 0, 1.5, 0), dur: 5, text: 'Rayyan waits in the yard. The mist bomb is chained to his wrist.',
+        onStart: () => { prop({ ...LOOKS.rayyan, eye: '#c04dff' }, B.x, B.z, Math.PI / 4); for (let i = 0; i < 4; i++) prop(LOOKS.goon, B.x + Math.cos(i * 1.6) * 4, B.z + Math.sin(i * 1.6) * 4, Math.PI / 4); } },
+      { from: at(B, 2.6, 1.9, 2.6), to: at(B, 1.9, 1.85, 1.9), look: at(B, 0, 1.75, 0), dur: 4.5, fov: 36, text: '"Look at you. The little crew from the masjid. Whoever owns the cure owns the city."' },
+      { from: at(B, 1.9, 1.85, 1.9), to: at(B, 1.6, 1.8, 1.6), look: at(B, 0, 1.75, 0), dur: 3, fov: 32, text: '"Come and take it."' },
+    ];
+  },
+  fall() {
+    const B = Outbreak.boss ? Outbreak.boss.pos : PL.boss;
+    return [{ from: [B.x + 3, 1.4, B.z + 3], to: [B.x + 2, 1.1, B.z + 2], look: [B.x, 0.6, B.z], dur: 5, fov: 40, text: 'Rayyan falls to his knees. His eyes flicker purple.',
+      onStart: () => { prop(LOOKS.saba, B.x - 2.5, B.z + 1, Math.PI / 2); } }];
+  },
+  bitten() {
+    const T = PL.tower;
+    return [{ from: at(T, 14, 2.5, 18), to: at(T, 9, 2, 12), look: at(T, 4, 1.4, 6), dur: 5.5, text: "Muhammad catches up on foot, holding his arm. There's a bite under his sleeve.",
+      onStart: () => { const m = prop(LOOKS.muhammad, T.x + 4, T.z + 6, Math.PI); m.armL.rotation.x = -0.8; } }];
+  },
+  mist() {
+    const T = PL.tower;
+    return [
+      { from: at(T, 0, 3, 16), to: at(T, 0, 22, 14), look: at(T, 0, 30, 0), dur: 5, text: 'The mist bomb starts to hum. Muhammad climbs the ladder with it, one rung at a time.' },
+      { from: at(T, 120, 90, 120), to: at(T, 80, 70, 70), look: at(T, 0, 20, 0), dur: 6.5, text: 'A wave of white mist rolls off the water tower and over every street in Haram City.',
+        onStart: () => { setPhase('dawn'); for (let i = 0; i < 60; i++) { const a = Math.random() * 6.28, d = Math.random() * 40; G.fx && G.fx.emit('mist', T.x + Math.cos(a) * d, 30 + Math.random() * 10, T.z + Math.sin(a) * d, 1, 2, 6); } Sound.explode(); Sound.chime(); } },
+      { from: at(T, 30, 3, 30), to: at(T, 22, 2.2, 22), look: at(T, 8, 1, 8), dur: 6, text: 'One by one, the infected fall... and stand back up as themselves.', onStart: () => Outbreak.cure() },
+      { from: at(T, 4, 1.2, 9), to: at(T, 3, 1, 7.5), look: at(T, 2, 0.3, 6), dur: 4.5, fov: 40, text: 'Muhammad opens his eyes. The bite is just a bruise now.', onStart: () => { prop(LOOKS.muhammad, T.x + 2, T.z + 6, 0, { lie: true }); } },
+      { from: at(T, -6, 1.8, 16), to: at(T, -4, 1.7, 12), look: at(T, 0, 1.5, 8), dur: 5, text: 'Across the park, an old baker is walking home.', onStart: () => { prop(LOOKS.karim, T.x - 1, T.z + 10, Math.PI); } },
+    ];
+  },
+};
 
 // ---- remote players ----
 const remotes = {};
@@ -28,60 +148,38 @@ function remote(id) {
   const p = Net.players[id] || {};
   const h = makeHuman(LOOKS[p.look] || LOOKS.yusuf1); scene.add(h.root);
   const tag = document.createElement('div'); tag.className = 'ntag'; document.getElementById('bubbles').appendChild(tag);
-  r = remotes[id] = { id, h, tag, pos: new THREE.Vector3(), tgt: null, heading: 0, th: 0, sp: 0, car: null, carKey: '', jet: null, lastT: 0, look: p.look };
+  r = remotes[id] = { id, h, tag, pos: new THREE.Vector3(), tgt: null, heading: 0, car: null, carKey: '', jet: null, lastT: 0, look: p.look, gun: null, gunKind: '' };
   return r;
 }
 function dropRemote(id) {
   const r = remotes[id]; if (!r) return;
-  scene.remove(r.h.root); r.tag.remove(); if (r.car) r.car.remove(); if (r.jet) scene.remove(r.jet.g);
+  scene.remove(r.h.root); r.tag.remove(); if (r.car) r.car.remove(); if (r.jet) scene.remove(r.jet.g); if (r.bombMesh) r.bombMesh.parent && r.bombMesh.parent.remove(r.bombMesh);
   delete remotes[id];
 }
-
-// ---- mission steps (run by the host) ----
-const VAN_ROUTE = () => [P(12, 6), P(12, 9), P(9, 9), P(9, 11), P(12, 11), P(12, 12), P(7, 12), P(7, 9), P(5, 9), P(5, 6), P(8, 6), P(8, 3), P(12, 3)];
-const SUV_ROUTE = () => [P(9, 9), P(6, 9), P(6, 12), P(3, 12), P(3, 6), P(6, 6), P(6, 3), P(10, 3), P(10, 7), P(12, 7), P(12, 11), P(9, 11)];
-const STEPS = [
-  {
-    title: 'Roll Call', phase: 'dusk',
-    obj: () => ({ text: 'Meet Officer Noor outside the mosque', mark: { ...off(LM.mosque, 5, 0), r: 7 }, all: true }),
-    radio: [['Officer Noor', 'Thank you for coming. Rayyan is gone, but his ledger is not.'], ['Officer Noor', 'What is left of the Velvet family is moving the last of the product tonight. Jinx is running it.'], ['Muhammad', "I'll be on the radio. Karim's van has a scanner. Bread AND justice, tonight only."]],
-  },
-  {
-    title: 'Pier Four', phase: 'night',
-    obj: (n) => ({ text: 'Ram the Velvet van before it gets away', chase: { type: 'van', color: '#e9e9e4', spot: curb(11, 4, 'e', 10), route: 'van', need: 3 + n, speed: 32 }, timer: 180 }),
-    radio: [['Muhammad', 'White van leaving Pier Four, heading into the city. That is the shipment!'], ['Officer Noor', 'Box it in. Everybody hit it. It is heavy, so it will not stop for one bump.']],
-    after: [['Officer Noor', 'Van is down. The driver says the rest is in a cold store in the Yards.']],
-  },
-  {
-    title: 'The Cold Store', phase: 'night',
-    obj: () => ({ text: 'Get to the cold store in the Yards', mark: { ...curb(9, 10, 'n', 0), r: 9 }, fight: true }),
-    radio: [['Muhammad', 'Cold store, north side of the Yards. Careful. Jinx keeps muscle there.']],
-    after: [['Officer Noor', 'Building is clear. No Jinx. Somebody tipped him off.'], ['Muhammad', 'Black SUV just pulled out of the back! That is him!']],
-  },
-  {
-    title: 'Jinx Runs', phase: 'midnight',
-    obj: (n) => ({ text: "Stop Jinx's black SUV", chase: { type: 'suv', color: '#111317', spot: curb(9, 10, 'e', 20), route: 'suv', need: 4 + 2 * n, speed: 35 }, timer: 170 }),
-    radio: [['Officer Noor', 'He is heading for the old airfield. Do NOT let him reach the runway.'], ['Muhammad', 'Fun fact: Hangar 3 is empty. Somebody already took the jet. Was it one of you? Be honest.']],
-    after: [['Jinx', 'Okay! I give up! Rayyan never paid me enough for this.'], ['Officer Noor', 'Jinx is in cuffs. The ledger is ours.']],
-  },
-  {
-    title: 'Sunrise', phase: 'dawn',
-    obj: () => ({ text: "Meet at Karim's bakery", mark: { ...LM.karim, r: 8 }, all: true }),
-    radio: [['Muhammad', 'Karak chai for the whole crew. Baba already put the bread in.'], ['Officer Noor', 'The Velvet family is finished. The Old Quarter sleeps easy tonight. Because of you.'], ['Muhammad', 'Same time next week? I am kidding. Please, never again.']],
-  },
-];
+function bombMesh() {
+  const g = new THREE.Group();
+  const c = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.7, 16), new THREE.MeshStandardMaterial({ color: '#e9efe9', metalness: 0.4, roughness: 0.35 }));
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.12, 16), new THREE.MeshBasicMaterial({ color: '#7dffb0' }));
+  g.add(c, band); return g;
+}
+// prayer poses, used for you and for teammates
+function prayPose(h, p) {
+  if (p < 0.25) { h.armL.rotation.x = h.armR.rotation.x = -0.9; h.armL.rotation.z = 0.35; h.armR.rotation.z = -0.35; h.body.rotation.x = 0; h.body.position.y = 0; }
+  else if (p < 0.45) { h.armL.rotation.x = h.armR.rotation.x = -0.6; h.armL.rotation.z = h.armR.rotation.z = 0; h.body.rotation.x = 0.55; h.body.position.y = -0.1; }
+  else if (p < 0.85) { h.body.rotation.x = 1.15; h.body.position.y = -0.62; h.legL.rotation.x = h.legR.rotation.x = 1.5; h.armL.rotation.x = h.armR.rotation.x = -1.2; }
+  else { h.body.rotation.x = 0.1; h.body.position.y = -0.45; h.legL.rotation.x = h.legR.rotation.x = 1.5; h.armL.rotation.x = h.armR.rotation.x = -0.2; }
+}
 
 export const Crew = {
-  active: false, step: -1, cur: null, startT: 0, marker: null, pings: [], chatLog: [], typing: false, sendT: 0, proxy: null, thugIds: [], koSet: new Set(),
+  active: false, step: -1, cur: null, startT: 0, marker: null, pings: [], typing: false, sendT: 0,
   init(sc) {
-    scene = sc;
-    this.marker = makeMarker(); this.pingMarkers = [makeMarker(), makeMarker(), makeMarker()];
+    scene = sc; G.remotes = remotes;
+    this.marker = makeMarker(); this.pingMarkers = [makeMarker(), makeMarker(), makeMarker()]; this.bombMarker = makeMarker();
     G.crew = this;
-    // messages from other players
     const inp = document.getElementById('chatIn');
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this.closeChat(true); } else if (e.key === 'Escape') { e.preventDefault(); this.closeChat(false); } });
     const q = document.getElementById('quick');
-    QUICK.forEach((t, k) => { const b = document.createElement('button'); b.textContent = `${k + 1} · ${t}`; b.onclick = () => { this.say(t, true); this.closeChat(false); }; q.appendChild(b); });
+    QUICK.forEach((t) => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { this.say(t, true); this.closeChat(false); }; q.appendChild(b); });
     const ping = document.createElement('button'); ping.textContent = 'X · Ping the map'; ping.onclick = () => { this.closeChat(false); this.pingAhead(); }; q.appendChild(ping);
     const tc = document.getElementById('tC'); if (tc) tc.addEventListener('pointerdown', (e) => { e.preventDefault(); if (this.typing) this.closeChat(false); else this.openChat(); });
     Net.on('s', (m) => { const r = remote(m.f); r.tgt = m; r.lastT = G.t; });
@@ -94,208 +192,260 @@ export const Crew = {
     Net.on('ping', (m) => this.showPing(m.x, m.z, this.nameOf(m.f)));
     Net.on('obj', (m) => this.applyObj(m));
     Net.on('radio', (m) => this.radio(m.lines));
-    Net.on('tgt', (m) => this.updateProxy(m));
-    Net.on('prog', (m) => { HUD.banner(m.n >= m.need ? 'STOPPED!' : `HIT ${m.n}/${m.need}`, m.who || '', false, 1100); Sound.crash(10); this.prog = m; });
-    Net.on('ram', (m) => { if (Net.isHost()) this.countRam(this.nameOf(m.f), m.f); });
-    Net.on('thugs', (m) => this.spawnThugs(m));
-    Net.on('ko', (m) => this.koThug(m.id, true));
+    Net.on('cut', (m) => this.playCut(m.id));
+    Net.on('prog', (m) => { this.prog = m; });
     Net.on('fail', (m) => this.showFail(m.reason));
     Net.on('end', (m) => this.finish(m.secs));
     Net.on('here', (m) => { if (Net.isHost() && this.cur) this.cur.hereIds.add(m.f); });
+    Net.on('z', (m) => Outbreak.onPacket(m));
+    Net.on('zd', (m) => { if (Net.isHost()) Outbreak.hurtEnt(Outbreak.ents.get(m.id), m.d, m.kx, m.kz, m.f); });
+    Net.on('zhit', (m) => { if (m.to === Net.id) Outbreak.hurtMe(m.d, { x: m.x, z: m.z }); });
+    Net.on('revive', (m) => { if (m.to === Net.id) this.revive(m.x, m.z, this.nameOf(m.f)); else this.addChat('', `${this.nameOf(m.f)} made dua for ${this.nameOf(m.to)}. They're back up!`, 'sys'); });
+    Net.on('revall', (m) => this.reviveAll(m));
+    Net.on('bomb', (m) => this.setBomb(m));
+    Net.on('take', (m) => { if (Net.isHost() && this.bomb && this.bomb.st === 'item') this.hostBomb({ st: 'held', by: m.f }); });
+    Net.on('drop', (m) => { if (Net.isHost() && this.bomb && this.bomb.by === m.f) this.hostBomb({ st: 'item', x: m.x, z: m.z }); });
+    Net.on('armed', () => { if (Net.isHost() && this.cur && this.cur.type === 'arm') this.stepDone(); });
+    Outbreak.onKill = () => {};
+    Outbreak.onBossDown = () => { if (this.cur && this.cur.type === 'boss') this.stepDone(); };
   },
-  nameOf(id) { const p = Net.players[id]; return p ? p.name : 'Someone'; },
+  nameOf(id) { const p = Net.players[id]; return id === Net.id ? Net.name : p ? p.name : 'Someone'; },
   // ---- start ----
   begin(slot) {
+    places();
     this.active = true; this.startT = Date.now(); G.crewMode = true;
     const n = Math.max(0, slot);
-    // spawn around the mosque, each player with their own car at the curb
     const s = off(LM.mosque, 4 + (n % 3) * 1.5, -3 + n * 1.5);
     Player.setOutfit(Net.look); Player.teleport(s.x, s.z, Math.PI / 2);
-    const spot = curb(1, 7, 'e', -16 + n * 8), v = new Vehicle(['sedan', 'hatch', 'sports', 'suv', 'van'][n % 5], ['#2f5d8a', '#c3162b', '#e0a526', '#2f7a4a', '#6b3fa0'][n % 5]);
+    // everyone gets a car outside; any car seats five (driver + four)
+    const spot = curb(1, 7, 'e', -16 + n * 8), v = new Vehicle(['suv', 'van', 'sedan', 'suv', 'van'][n % 5], ['#2f5d8a', '#c3162b', '#e0a526', '#2f7a4a', '#6b3fa0'][n % 5]);
     Actors.clearNear(spot.x, spot.z, 6); v.place(spot.x, spot.z, spot.h); v.owned = true; v.kind = 'parked'; G.ownedCar = v;
-    HUD.setChapter('CREW · The Velvet Ledger');
+    // abandoned traffic becomes parked cars
+    for (const t of Actors.traffic) if (t.alive && t.kind === 'traffic') { t.kind = 'parked'; t.ai = null; t.vx = t.vz = t.speed = 0; }
+    Outbreak.start();
+    HUD.setChapter('CREW · Velvet Outbreak');
     this.crewPanel = document.getElementById('crewPanel'); this.crewPanel.classList.remove('hide');
     document.getElementById('chatBox').classList.remove('hide');
-    G.onKO = () => this.respawn('You got knocked out. The crew dragged you back up.');
-    G.onBusted = () => { Actors.clearPolice(); this.respawn('Officer Noor vouched for you. Back to work.'); };
-    this.addChat('', 'Press T or Enter to chat · 1-4 quick messages · X to ping the map', 'sys');
-    if (Net.isHost()) setTimeout(() => this.runStep(0), 2500);
+    G.onKO = () => this.goDown();
+    G.onBusted = () => {};
+    Player.rideUpdate = (dt) => this.rideUpdate(dt);
+    this.addChat('', 'T or Enter to chat · X to ping · Tab to change camera · 1-3 weapons · R reload', 'sys');
+    if (Net.isHost()) setTimeout(() => this.runStep(0), 1500);
   },
-  respawn(msg) {
-    const list = Object.values(remotes).filter((r) => r.tgt);
-    const r = list[0];
-    const p = r ? { x: r.pos.x + 2, z: r.pos.z + 2 } : off(LM.mosque, 4, 0);
-    Fight.hp = 100; Player.teleport(p.x, p.z, 0); HUD.banner('BACK ON YOUR FEET', msg, false, 2200);
-  },
-  // ---- host: run a step ----
-  runStep(i) {
+  // ================= host: story flow =================
+  async runStep(i, o = {}) {
     if (!Net.isHost()) return;
     if (i >= STEPS.length) { const secs = Math.round((Date.now() - this.startT) / 1000); Net.send('end', { secs }); this.finish(secs); return; }
-    const st = STEPS[i], n = Net.list().length, o = st.obj(n);
-    const msg = { force: true, i, title: st.title, phase: st.phase, text: o.text, mark: o.mark || null, timer: o.timer || null, all: !!o.all, fight: !!o.fight, chase: o.chase || null, need: o.chase ? o.chase.need : 0 };
+    const st = STEPS[i];
+    this.step = i;
+    if (st.cut && !o.noCut) { Net.send('cut', { id: st.cut }); await this.playCut(st.cut); }
+    const n = Net.list().length || 1, where = PL[st.where];
+    const msg = { force: true, i, title: st.title, phase: st.phase, text: st.text, type: st.type, mark: where && st.type !== 'horde' && st.type !== 'boss' ? { x: where.x, z: where.z, r: st.r || 8 } : null, need: st.need ? st.need(n) : 0, time: st.time || 0 };
     Net.send('obj', msg); this.applyObj(msg);
+    const d = st.dir && { ...st.dir, at: st.dir.at ? PL[st.dir.at] : null };
+    Outbreak.setDirector(d); Outbreak.paused = false;
+    if (st.type === 'boss') Outbreak.spawnBoss(PL.boss, 2 + 2 * n);
+    if (st.type === 'carry') this.hostBomb({ st: 'item', x: PL.boss.x + 2, z: PL.boss.z });
     if (st.radio) setTimeout(() => { if (this.step === i) { Net.send('radio', { lines: st.radio }); this.radio(st.radio); } }, 1200);
   },
-  // everyone (host included) sets up the step locally
-  applyObj(m) {
-    if (this.cur && m.i === this.step && !m.force) return;
-    this.lastObj = m;
-    this.cleanupStep();
-    this.step = m.i;
-    this.cur = { ...m, t: 0, hereIds: new Set(), hits: 0, cool: 0, lost: 0, fought: false, done: false, failed: false };
-    setPhase(m.phase);
-    HUD.setChapter(`CREW · ${m.i + 1}/${STEPS.length} · ${m.title}`); HUD.card(`CREW · MISSION ${m.i + 1}`, m.title, '');
-    HUD.setObjective(m.text);
-    if (m.mark) { this.marker.set(m.mark.x, m.mark.z, m.mark.r, '#ffd23f'); G.objective = m.mark; }
-    if (m.timer) { HUD.setTimer(m.timer, m.title); G.onTimerOut = () => { if (Net.isHost()) this.hostFail('Time ran out.'); }; }
-    if (m.i === 0 && !this.noor) this.noor = spawnNPC('cop', off(LM.mosque, 6.5, 0), 'Officer Noor');
-    if (m.chase && Net.isHost()) {
-      const c = m.chase; const v = new Vehicle(c.type, c.color); Actors.clearNear(c.spot.x, c.spot.z, 12); v.place(c.spot.x, c.spot.z, c.spot.h); v.kind = 'racer'; v.story = true;
-      this.target = v; this.route = c.route === 'van' ? VAN_ROUTE() : SUV_ROUTE(); this.wp = 0; this.stuck = 0; this.rev = 0; this.tgtSend = 0; G.racers = [v];
-    }
+  async stepDone() {
+    if (!this.cur || this.cur.done) return;
+    this.cur.done = true; const st = STEPS[this.step], i = this.step;
+    Sound.win(); HUD.banner('MISSION COMPLETE', st.title, false, 2400);
+    Outbreak.setDirector(null);
+    await sleep(1800);
+    if (st.endCut) { Net.send('cut', { id: st.endCut }); await this.playCut(st.endCut); }
+    if (st.after) { Net.send('radio', { lines: st.after }); this.radio(st.after); await sleep(talkMs(st.after) + 600); }
+    this.runStep(i + 1);
   },
-  cleanupStep() {
-    this.marker.hide(); G.objective = null; HUD.setTimer(null); G.onTimerOut = null; G.racers = [];
-    if (this.target) { this.target.remove(); this.target = null; }
-    if (this.proxy) { this.proxy.remove(); this.proxy = null; }
+  async playCut(id) {
+    const f = CUTS[id]; if (!f) return;
+    Outbreak.paused = true;
+    if (Player.car && id !== 'mist') { /* stay in the car */ }
+    try { await Promise.race([cutscene(f()), sleep(40000)]); } finally { clearProps(); Outbreak.paused = false; }
   },
   hostFail(reason) {
     if (!this.cur || this.cur.failed || this.cur.done) return;
     this.cur.failed = true; Net.send('fail', { reason }); this.showFail(reason);
-    const i = this.step; setTimeout(() => this.runStep(i), 4500);
+    const i = this.step, st = STEPS[i], cp = PL[st.where] || PL.mosque;
+    setTimeout(() => {
+      Outbreak.clearEnts();
+      const m = { x: cp.x + 6, z: cp.z + 6 };
+      Net.send('revall', m); this.reviveAll(m);
+      this.runStep(i, { noCut: true });
+    }, 4000);
   },
-  showFail(reason) { HUD.banner('MISSION FAILED', reason + ' Restarting…', true, 3500); Sound.fail(); this.cleanupStep(); Fight.clearThugs(); },
-  stepDone() {
-    if (!this.cur || this.cur.done) return;
-    this.cur.done = true; const st = STEPS[this.step], i = this.step;
-    Sound.win(); HUD.banner('MISSION COMPLETE', st.title, false, 2400); Net.send('radio', { lines: st.after || [] });
-    if (st.after) this.radio(st.after);
-    setTimeout(() => this.runStep(i + 1), 2600 + talkMs(st.after));
+  showFail(reason) { HUD.banner('THE CREW WENT DOWN', reason + ' Trying again…', true, 3500); Sound.fail(); },
+  // ================= everyone: current objective =================
+  applyObj(m) {
+    if (this.cur && m.i === this.step && !m.force) return;
+    this.lastObj = m;
+    this.marker.hide(); G.objective = null; HUD.setTimer(null);
+    this.step = m.i; this.prog = null;
+    this.cur = { ...m, t: 0, hereIds: new Set(), k0: Outbreak.kills, held: 0, arm: 0, done: false, failed: false };
+    setPhase(m.phase);
+    HUD.setChapter(`CREW · ${m.i + 1}/${STEPS.length} · ${m.title}`); HUD.card(`VELVET OUTBREAK · PART ${m.i + 1}`, m.title, '');
+    HUD.setObjective(m.text);
+    if (m.mark) { this.marker.set(m.mark.x, m.mark.z, m.type === 'arm' ? 2.6 : m.mark.r, m.type === 'hold' ? '#ff4a5a' : '#ffd23f'); G.objective = m.mark; }
+    Outbreak.padOn = m.type === 'arm';
+    if (m.type === 'carry' && !this.van) {
+      const s = off(PL.yard, -10, 0); Actors.clearNear(s.x, s.z, 8);
+      const v = new Vehicle('van', VAN_COL); v.place(s.x, s.z, Math.PI / 2); v.kind = 'parked'; v.storyAllow = true; this.van = v;
+    }
+    if (m.type === 'hold' && !this.muhammad) { const p = off(PL.yard, 1.5, -2); this.muhammad = spawnNPC('muhammad', { ...p, h: Math.PI }, 'Muhammad'); this.muhammad.noTurn = true; }
+    if (m.type !== 'hold' && this.muhammad && m.type !== 'boss') { this.muhammad.remove(); this.muhammad = null; }
   },
-  // ---- chase: host drives the target, everyone can ram it ----
-  countRam(who, id) {
-    const c = this.cur; if (!c || c.done || !c.chase) return;
-    const rc = this.ramCool || (this.ramCool = {}), k = id || who;
-    if ((rc[k] || 0) > G.t) return;
-    rc[k] = G.t + 1.1; c.hits++;
-    if (this.target) this.target.stun = 1.4;
-    const m = { n: c.hits, need: c.need, who }; Net.send('prog', m); HUD.banner(c.hits >= c.need ? 'STOPPED!' : `HIT ${c.hits}/${c.need}`, who, false, 1100); Sound.crash(10);
-    if (c.hits >= c.need) this.stepDone();
+  // ================= bomb =================
+  hostBomb(b) { this.bomb = b; Net.send('bomb', b); this.setBomb(b); },
+  setBomb(b) {
+    this.bomb = b;
+    if (!this.bombItem) { this.bombItem = bombMesh(); this.bombItem.scale.setScalar(1.4); scene.add(this.bombItem); }
+    this.bombItem.visible = b.st === 'item';
+    if (b.st === 'item') { this.bombItem.position.set(b.x, groundY(b.x, b.z) + 0.6, b.z); this.bombMarker.set(b.x, b.z, 1.4, '#7dffb0'); }
+    else this.bombMarker.hide();
+    if (b.st === 'held') this.addChat('', `${this.nameOf(b.by)} has the mist bomb`, 'sys');
+    // who wears it on their back
+    if (!this.myBomb) { this.myBomb = bombMesh(); this.myBomb.position.set(0, 1.25, -0.28); this.myBomb.rotation.x = 0.15; }
+    const holder = b.st === 'held' ? b.by : null;
+    if (this.myBomb.parent) this.myBomb.parent.remove(this.myBomb);
+    if (holder === Net.id) Player.human.body.add(this.myBomb);
+    else if (holder && remotes[holder]) remotes[holder].h.body.add(this.myBomb);
   },
-  driveTarget(dt) {
-    const v = this.target, route = this.route; if (!v) return;
-    const pts = [Player.car ? Player.car.pos : Player.pos, ...Object.values(remotes).filter((r) => r.tgt).map((r) => r.pos)];
-    const near = Math.min(...pts.map((p) => hyp(p.x, p.z, v.pos.x, v.pos.z)));
-    // the target waits until someone from the crew shows up, then runs
-    if (!this.cur.engaged) {
-      v.drive(dt, 0, 0, true); v.vx = v.vz = v.speed = 0;
-      this.marker.set(v.pos.x, v.pos.z, 3, '#ff4a5a'); G.objective = v.pos;
-      this.tgtSend -= dt;
-      if (this.tgtSend <= 0) { this.tgtSend = 0.25; Net.send('tgt', { x: +v.pos.x.toFixed(2), z: +v.pos.z.toFixed(2), h: +v.heading.toFixed(3), s: 0, ty: v.type, co: v.color }); }
-      if (near < 70) {
-        this.cur.engaged = true; Sound.beep(true);
-        const l = [['Muhammad', this.cur.chase.type === 'van' ? 'He saw you! The van is moving!' : 'Jinx is flooring it! Go, go, go!']];
-        Net.send('radio', { lines: l }); this.radio(l);
+  carrying() { return this.bomb && this.bomb.st === 'held' && this.bomb.by === Net.id; },
+  // ================= down, dua and revive =================
+  goDown() {
+    if (Outbreak.downed) return;
+    if (Player.car) Player.leaveCar(); if (Player.rideCar) this.exitRide();
+    Outbreak.downed = true; G.downed = true; Fight.hp = 0; Outbreak.dropAll();
+    if (this.carrying()) { Net.send('drop', { x: Player.pos.x, z: Player.pos.z }); if (Net.isHost()) this.hostBomb({ st: 'item', x: Player.pos.x, z: Player.pos.z }); }
+    Player.human.root.rotation.x = -Math.PI / 2; Player.human.root.position.y = 0.25;
+    document.getElementById('downed').classList.remove('hide');
+    Sound.fail(); HUD.toast("You're down. A teammate can make dua for you at a prayer mat.", 'bad');
+  },
+  revive(x, z, by) {
+    Outbreak.downed = false; G.downed = false; Fight.hp = 60;
+    Player.human.root.rotation.x = 0; Player.human.root.position.y = 0;
+    if (x !== undefined && !pointBlocked(x, z, 0.4)) Player.teleport(x, z, Player.heading);
+    Outbreak.give('pistol', 24); Outbreak.equip('pistol');
+    document.getElementById('downed').classList.add('hide');
+    HUD.banner('BACK ON YOUR FEET', by ? `${by} made dua for you` : 'The crew regroups', false, 2600); Sound.chime();
+  },
+  reviveAll(m) {
+    if (Outbreak.downed) this.revive(m.x + Math.random() * 3, m.z + Math.random() * 3);
+    else { Fight.hp = Math.max(Fight.hp, 60); }
+    if (!Outbreak.inv.pistol) Outbreak.give('pistol', 24);
+  },
+  updatePrayer(dt) {
+    G.praying = false;
+    if (Outbreak.downed || Player.car || Player.rideCar || G.lock || G.cutCam) { this.prayT = 0; return; }
+    const down = Object.values(remotes).filter((r) => r.tgt && r.tgt.dn);
+    if (!down.length) { this.prayT = 0; return; }
+    const { m, d } = Outbreak.nearestMat(Player.pos.x, Player.pos.z);
+    if (!m || d > 1.9) { this.prayT = 0; return; }
+    const who = down[0], name = this.nameOf(who.id);
+    const holding = key('KeyE') || G.tbtn.use;
+    if (!holding) { this.prayT = 0; HUD.prompt(`Hold E · Make dua for ${name}`); return; }
+    this.prayT = (this.prayT || 0) + dt; G.praying = true;
+    const p = Math.min(1, this.prayT / 5);
+    HUD.prompt(`Making dua for ${name} · ${Math.round(p * 100)}%`);
+    Player.heading = Math.atan2(m.x - Player.pos.x, m.z - Player.pos.z) + Math.PI; prayPose(Player.human, p);
+    if (p >= 1) {
+      this.prayT = 0; Sound.chime();
+      Net.send('revive', { to: who.id, x: +(m.x + 1.4).toFixed(1), z: +(m.z + 0.8).toFixed(1) });
+      this.addChat('', `You made dua for ${name}. They're back up!`, 'sys');
+      who.tgt.dn = 0;
+    }
+  },
+  // ================= riding as a passenger =================
+  updateRideOffer() {
+    if (Player.car || Player.rideCar || Outbreak.downed || G.lock) return false;
+    for (const r of Object.values(remotes)) {
+      if (!r.car || !r.tgt || r.tgt.rd) continue;
+      if (hyp(r.car.pos.x, r.car.pos.z, Player.pos.x, Player.pos.z) < 3.8 && Math.abs(r.car.speed) < 4) {
+        const riders = Object.values(remotes).filter((o) => o.tgt && o.tgt.rd === r.id).length;
+        if (riders >= 4) { HUD.prompt(`${this.nameOf(r.id)}'s car is full`); return true; }
+        HUD.prompt(`E · Ride with ${this.nameOf(r.id)}`);
+        if (hit('KeyE')) { Player.rideCar = r.car; Player.rideId = r.id; Player.rideSeat = SEATS[riders]; Player.vx = Player.vz = 0; Sound.blip && Sound.blip(); }
+        return true;
       }
-      return;
     }
-    const t = route[this.wp % route.length];
-    if (hyp(v.pos.x, v.pos.z, t.x, t.z) < 14) this.wp++;
-    const want = Math.atan2(t.x - v.pos.x, t.z - v.pos.z), diff = angDiff(v.heading, want);
-    v.spec.max = this.cur.chase.speed * (v.stun > 0 ? 0.35 : 1);
-    if (v.stun > 0) v.stun -= dt;
-    if (this.rev > 0) { this.rev -= dt; v.drive(dt, -1, -Math.sign(diff), false); }
-    else {
-      const sp = Math.abs(v.speed), d2 = hyp(v.pos.x, v.pos.z, t.x, t.z);
-      v.drive(dt, (d2 < sp * 1.3 && sp > 15) || (Math.abs(diff) > 0.55 && sp > 13) ? -0.6 : 1, clamp(diff * 2.6, -1, 1), Math.abs(diff) > 1.0 && sp > 10);
-      if (sp < 1.5) { this.stuck += dt; if (this.stuck > 1.2) { this.rev = 1; this.stuck = 0; } } else this.stuck = 0;
-    }
-    // the host counts its own rams here; everyone else's arrive as 'ram' messages
-    if (v.impact > 3.5 && Player.car && hyp(Player.car.pos.x, Player.car.pos.z, v.pos.x, v.pos.z) < 8) this.countRam(Net.name, Net.id);
-    v.impact = 0;
-    this.tgtSend -= dt;
-    if (this.tgtSend <= 0) { this.tgtSend = 0.08; Net.send('tgt', { x: +v.pos.x.toFixed(2), z: +v.pos.z.toFixed(2), h: +v.heading.toFixed(3), s: +v.speed.toFixed(1), ty: v.type, co: v.color }); }
-    this.marker.set(v.pos.x, v.pos.z, 3, '#ff4a5a'); G.objective = v.pos;
-    // lost: every player is far away
-    if (near > 320) { this.cur.lost += dt; if (this.cur.lost > 5) this.hostFail('The crew lost them.'); } else this.cur.lost = 0;
+    return false;
   },
-  updateProxy(m) {
-    if (Net.isHost()) return;
-    if (!this.proxy) { this.proxy = new Vehicle(m.ty, m.co); this.proxy.kind = 'racer'; this.proxy.story = true; this.proxy.place(m.x, m.z, m.h); G.racers = [this.proxy]; }
-    this.proxy.tgt = m;
+  rideUpdate(dt) {
+    const r = remotes[Player.rideId];
+    if (!r || !r.car || r.car !== Player.rideCar || Outbreak.downed) { this.exitRide(); return; }
+    const c = r.car, s = Player.rideSeat || SEATS[0], rx = c.fz, rz = -c.fx;
+    Player.pos.set(c.pos.x + rx * s[0] + c.fx * s[1], c.y, c.pos.z + rz * s[0] + c.fz * s[1]);
+    Player.root.position.copy(Player.pos); Player.speed = Math.abs(c.speed);
+    HUD.prompt(Math.abs(c.speed) < 3 ? 'E · Get out' : null);
+    if (hit('KeyE') && Math.abs(c.speed) < 3 && !G.lock) this.exitRide();
   },
-  // ---- the cold store fight ----
-  spawnThugs(m) {
-    Fight.clearThugs(); this.thugIds = [];
-    m.list.forEach((t) => { const b = Fight.spawnThug(t.k, t, 3); b.netId = t.id; b.sent = false; this.thugIds.push(b); });
-    HUD.setObjective(`Take down Jinx's crew · 0/${m.list.length}`); this.thugTotal = m.list.length;
+  exitRide() {
+    const c = Player.rideCar; Player.rideCar = null; Player.rideId = null;
+    if (c) { const lx = Math.cos(c.heading), lz = -Math.sin(c.heading); let x = c.pos.x + lx * 2.2, z = c.pos.z + lz * 2.2; if (pointBlocked(x, z, 0.4)) { x = c.pos.x - lx * 2.2; z = c.pos.z - lz * 2.2; } Player.teleport(x, z, c.heading); }
   },
-  koThug(id, remoteKo) {
-    const b = this.thugIds.find((t) => t.netId === id);
-    if (b && remoteKo && b.alive && !(b.ko > 0)) { b.hp = 0; b.mode = 'down'; b.ko = 1e9; b.sent = true; }
-    if (Net.isHost() && this.cur && this.cur.fight) { this.koSet.add(id); this.checkFight(); }
-  },
-  checkFight() {
-    const n = this.koSet.size;
-    if (n >= this.thugTotal && !this.cur.done) { setTimeout(() => Fight.clearThugs(), 4000); this.stepDone(); }
-  },
-  // ---- every frame ----
+  // ================= every frame =================
   update(dt) {
     if (!this.active) return;
-    this.cool = Math.max(0, (this.cool || 0) - dt);
     this.sendState(dt);
     this.updateRemotes(dt);
-    this.marker.update && this.marker.update();
+    this.marker.update && this.marker.update(); this.bombMarker.update && this.bombMarker.update();
     for (const pm of this.pingMarkers) { if (pm.until && G.t > pm.until) { pm.hide(); pm.until = 0; } else if (pm.until) pm.update && pm.update(); }
+    if (this.bombItem && this.bombItem.visible) this.bombItem.rotation.y += dt * 2;
     this.updateChatInput();
     this.updateCrewPanel(dt);
+    if (Outbreak.downed) { Player.human.root.rotation.x = -Math.PI / 2; Player.human.root.position.y = 0.25; }
+    let prompted = false;
+    if (!G.cutCam) { this.updatePrayer(dt); prompted = G.praying || this.prayT > 0; if (!prompted) prompted = this.updateRideOffer(); }
     const c = this.cur; if (!c || c.done || c.failed) return;
     c.t += dt;
-    const me = Player.car ? Player.car.pos : Player.pos;
-    // reach the marker
-    if (c.mark && !c.fight) {
-      const inside = hyp(me.x, me.z, c.mark.x, c.mark.z) < c.mark.r * (Player.car ? 1.6 : 1);
-      if (inside && !c.sentHere) { c.sentHere = true; Net.send('here', {}); if (Net.isHost()) c.hereIds.add(Net.id); }
-      if (!inside && c.sentHere && c.all) { c.sentHere = false; }
-      if (Net.isHost()) {
-        const n = Net.list().length; if (inside) c.hereIds.add(Net.id); else c.hereIds.delete(Net.id);
-        HUD.setObjective(`${c.text} · ${c.hereIds.size}/${n} here`);
-        if (c.all ? c.hereIds.size >= n : c.hereIds.size > 0) this.stepDone();
-      } else HUD.setObjective(c.text + (inside ? ' · waiting for the crew' : ''));
-    }
-    if (c.mark && c.fight && !c.fought) {
-      const inside = hyp(me.x, me.z, c.mark.x, c.mark.z) < c.mark.r * (Player.car ? 1.6 : 1);
-      if (inside && !c.sentHere) { c.sentHere = true; Net.send('here', {}); if (Net.isHost()) c.hereIds.add(Net.id); }
-      if (Net.isHost() && c.hereIds.size > 0) {
-        c.fought = true; this.koSet = new Set();
-        const n = Net.list().length, cnt = 3 + 2 * n, list = [];
-        for (let k = 0; k < cnt; k++) { const a = (k / cnt) * Math.PI * 2; list.push({ id: 't' + k, k: k % 3 === 0 ? 'jinx' : 'goon', x: c.mark.x + Math.cos(a) * 7, z: c.mark.z + Math.sin(a) * 7, h: a + Math.PI }); }
-        Net.send('thugs', { list }); this.spawnThugs({ list }); this.marker.hide();
+    const host = Net.isHost(), n = Net.list().length || 1, me = Player.car ? Player.car.pos : Player.pos;
+    const alive = (Outbreak.downed ? 0 : 1) + Object.values(remotes).filter((r) => r.tgt && !r.tgt.dn).length;
+    // the whole crew down
+    if (host) { if (alive === 0) { c.allDown = (c.allDown || 0) + dt; if (c.allDown > 2) this.hostFail('The whole crew is down.'); } else c.allDown = 0; }
+    const sendProg = (p) => { this.progT = (this.progT || 0) - dt; if (this.progT <= 0 || p.done) { this.progT = 0.4; Net.send('prog', p); } this.prog = p; };
+    if (c.type === 'horde') {
+      if (host) { const k = Outbreak.kills - c.k0; sendProg({ n: k, need: c.need }); if (k >= c.need) this.stepDone(); }
+      const p = this.prog; HUD.setObjective(`${c.text} · ${p ? Math.min(p.n, p.need) : 0}/${c.need}`);
+    } else if (c.type === 'reach') {
+      const inside = hyp(me.x, me.z, c.mark.x, c.mark.z) < c.mark.r * (Player.car ? 1.6 : 1) && !Outbreak.downed;
+      if (inside && !c.sentHere) { c.sentHere = true; Net.send('here', {}); if (host) c.hereIds.add(Net.id); }
+      if (host && c.hereIds.size > 0) this.stepDone();
+      HUD.setObjective(`${c.text} · ${Math.round(hyp(me.x, me.z, c.mark.x, c.mark.z))} m`);
+    } else if (c.type === 'hold') {
+      if (host) {
+        const inZone = (p) => hyp(p.x, p.z, c.mark.x, c.mark.z) < c.mark.r;
+        const any = (!Outbreak.downed && inZone(me)) || Object.values(remotes).some((r) => r.tgt && !r.tgt.dn && inZone(r.pos));
+        if (any) c.held += dt;
+        sendProg({ n: Math.floor(c.held), need: c.time, away: !any });
+        if (c.held >= c.time) this.stepDone();
       }
-    }
-    // local knockouts get shared
-    if (this.thugIds.length) {
-      let down = 0;
-      for (const b of this.thugIds) {
-        const out = !b.alive || b.ko > 0;
-        if (out) down++;
-        if (out && !b.sent) { b.sent = true; Net.send('ko', { id: b.netId }); this.koThug(b.netId, false); }
+      const p = this.prog, left = p ? Math.max(0, p.need - p.n) : c.time;
+      HUD.setObjective(`${c.text} · ${left}s${p && p.away ? ' · get back to the gate!' : ''}`);
+    } else if (c.type === 'boss') {
+      HUD.setObjective(c.text);
+    } else if (c.type === 'carry') {
+      const b = this.bomb;
+      if (b && b.st === 'item' && !Outbreak.downed && !Player.car && !Player.rideCar && hyp(Player.pos.x, Player.pos.z, b.x, b.z) < 1.8) {
+        if (!prompted) HUD.prompt('E · Pick up the mist bomb');
+        if (hit('KeyE')) { if (host) this.hostBomb({ st: 'held', by: Net.id }); else Net.send('take', {}); }
       }
-      if (this.cur.fight) HUD.setObjective(`Take down Jinx's crew · ${Math.max(down, Net.isHost() ? this.koSet.size : 0)}/${this.thugTotal}`);
-    }
-    // chase
-    if (c.chase) {
-      if (Net.isHost()) this.driveTarget(dt);
-      else if (this.proxy && this.proxy.tgt) {
-        const v = this.proxy, m = v.tgt;
-        v.pos.x = damp(v.pos.x, m.x, 12, dt); v.pos.z = damp(v.pos.z, m.z, 12, dt); v.heading = dampAngle(v.heading, m.h, 12, dt); v.speed = m.s;
-        v.vx = Math.sin(v.heading) * m.s; v.vz = Math.cos(v.heading) * m.s; v.sync(dt);
-        this.marker.set(v.pos.x, v.pos.z, 3, '#ff4a5a'); G.objective = v.pos;
-        if (Player.car && v.impact > 3.5 && hyp(Player.car.pos.x, Player.car.pos.z, v.pos.x, v.pos.z) < 8 && this.cool <= 0) { this.cool = 1.1; Net.send('ram', {}); }
-        v.impact = 0;
-        const pr = this.prog; HUD.setObjective(`${c.text} · ${pr ? pr.n : 0}/${c.need} · ${Math.round(hyp(me.x, me.z, v.pos.x, v.pos.z))} m`);
+      if (host && b && b.st === 'held') {
+        const hp = b.by === Net.id ? me : remotes[b.by] && remotes[b.by].pos;
+        if (hp && hyp(hp.x, hp.z, c.mark.x, c.mark.z) < c.mark.r) this.stepDone();
       }
-      if (Net.isHost() && this.target) HUD.setObjective(`${c.text} · ${c.hits}/${c.need} · ${Math.round(hyp(me.x, me.z, this.target.pos.x, this.target.pos.z))} m`);
+      const who = b && b.st === 'held' ? (b.by === Net.id ? 'You have the bomb' : `${this.nameOf(b.by)} has the bomb`) : 'The bomb is on the ground';
+      HUD.setObjective(`${c.text} · ${who}`);
+      G.objective = b && b.st === 'item' ? { x: b.x, z: b.z } : c.mark;
+    } else if (c.type === 'arm') {
+      const near = !Outbreak.downed && !Player.car && hyp(Player.pos.x, Player.pos.z, c.mark.x, c.mark.z) < c.mark.r;
+      if (near && (key('KeyE') || G.tbtn.use) && !G.lock) {
+        c.arm = Math.min(1, c.arm + dt / c.time); G.praying = false; HUD.prompt(`Arming the mist bomb · ${Math.round(c.arm * 100)}%`);
+        Player.human.armL.rotation.x = Player.human.armR.rotation.x = -1.1; Player.human.body.rotation.x = 0.5;
+        if (c.arm >= 1 && !c.sentArm) { c.sentArm = true; if (host) this.stepDone(); else Net.send('armed', {}); }
+      } else if (near && !prompted) HUD.prompt('Hold E · Arm the mist bomb');
+      const others = Object.values(remotes).filter((r) => r.tgt && r.tgt.ar > 0).map((r) => `${this.nameOf(r.id)} ${Math.round(r.tgt.ar * 100)}%`);
+      HUD.setObjective(`${c.text}${c.arm > 0 ? ` · you ${Math.round(c.arm * 100)}%` : ''}${others.length ? ' · ' + others.join(', ') : ''}`);
     }
   },
   sendState(dt) {
@@ -303,6 +453,11 @@ export const Crew = {
     const Pl = Player, c = Pl.car, j = Pl.plane, src = j ? j.pos : c ? c.pos : Pl.pos, m = { x: +src.x.toFixed(2), y: +(j || c ? 0 : Pl.pos.y).toFixed(2), z: +src.z.toFixed(2), h: +Pl.heading.toFixed(3), sp: +Pl.speed.toFixed(1), jy: +Pl.jy.toFixed(2), mv: Fight.move ? Fight.move.type : Fight.roll ? 'roll' : '' };
     if (c) m.c = { ty: c.type, co: c.color, h: +c.heading.toFixed(3), s: +c.speed.toFixed(1), w: c.wreck ? 1 : 0 };
     if (j) m.j = { y: +j.yaw.toFixed(3), p: +j.pitch.toFixed(3), r: +j.roll.toFixed(3), py: +j.pos.y.toFixed(1) };
+    m.hp = Math.max(0, Math.round(Fight.hp)); if (Outbreak.downed) m.dn = 1;
+    if (G.armed && Outbreak.cur) m.wp = Outbreak.cur;
+    if (Pl.rideCar) m.rd = Pl.rideId;
+    if (G.praying) m.pr = +Math.min(1, (this.prayT || 0) / 5).toFixed(2);
+    if (this.cur && this.cur.arm > 0 && !this.cur.done) m.ar = +this.cur.arm.toFixed(2);
     Net.send('s', m);
   },
   updateRemotes(dt) {
@@ -317,47 +472,56 @@ export const Crew = {
       const key = m.c ? m.c.ty + m.c.co : '';
       if (key !== r.carKey) { if (r.car) { r.car.remove(); r.car = null; } if (m.c) { r.car = new Vehicle(m.c.ty, m.c.co); r.car.kind = 'racer'; r.car.story = true; r.car.remote = true; r.car.place(m.x, m.z, m.c.h); } r.carKey = key; }
       if (r.car) { const cv = r.car; cv.pos.x = r.pos.x; cv.pos.z = r.pos.z; cv.heading = dampAngle(cv.heading, m.c.h, 12, dt); cv.speed = m.c.s; cv.vx = Math.sin(cv.heading) * m.c.s; cv.vz = Math.cos(cv.heading) * m.c.s; cv.sync(dt); }
+      // someone is driving Muhammad's van: our parked copy goes away
+      if (m.c && m.c.co === VAN_COL && this.van && Player.car !== this.van) { this.van.remove(); this.van = null; }
       // jet
       if (m.j && !r.jet) { r.jet = buildJet(); scene.add(r.jet.g); }
       if (!m.j && r.jet) { scene.remove(r.jet.g); r.jet = null; }
       if (r.jet) { const g = r.jet.g; g.position.set(r.pos.x, m.j.py, r.pos.z); g.rotation.order = 'YXZ'; g.rotation.set(-m.j.p, m.j.y, -m.j.r); }
+      // their gun
+      const wk = m.wp && !m.dn ? m.wp : '';
+      if (wk !== r.gunKind) {
+        if (r.gun) r.h.armR.remove(r.gun); r.gun = null; r.gunKind = wk;
+        if (wk) { r.gun = Outbreak.gunFor ? Outbreak.gunFor(wk) : null; if (r.gun) { r.gun.position.set(0, -0.56, 0.08); r.gun.rotation.x = -Math.PI / 2; r.h.armR.add(r.gun); } }
+      }
       // body
-      r.h.root.visible = !m.c && !m.j;
+      r.h.root.visible = !m.c && !m.j && !m.rd;
       if (r.h.root.visible) {
         r.heading = dampAngle(r.heading, m.h, 14, dt);
-        r.h.root.position.set(r.pos.x, r.pos.y + (m.jy || 0), r.pos.z); r.h.root.rotation.y = r.heading;
-        r.h.anim(m.jy > 0 ? 0 : m.sp, dt);
-        if (m.mv === 'jab' || m.mv === 'cross' || m.mv === 'upper') { r.h.armR.rotation.x = -1.6; r.h.armL.rotation.x = -0.9; }
+        r.h.root.position.set(r.pos.x, r.pos.y + (m.jy || 0) + (m.dn ? 0.25 : 0), r.pos.z); r.h.root.rotation.y = r.heading;
+        r.h.root.rotation.x = m.dn ? -Math.PI / 2 : 0;
+        r.h.anim(m.jy > 0 || m.dn ? 0 : m.sp, dt);
+        r.h.body.position.y = 0; r.h.armL.rotation.z = 0.08; r.h.armR.rotation.z = -0.08;
+        if (m.pr) prayPose(r.h, m.pr);
+        else if (m.mv === 'jab' || m.mv === 'cross' || m.mv === 'upper') { r.h.armR.rotation.x = -1.6; r.h.armL.rotation.x = -0.9; }
         else if (m.mv === 'kick' || m.mv === 'flykick') r.h.legR.rotation.x = -1.4;
         else if (m.mv === 'roll') r.h.body.rotation.x = (G.t * 12) % (Math.PI * 2);
-        else r.h.body.rotation.x = 0;
+        else { r.h.body.rotation.x = 0; if (wk) { r.h.armR.rotation.x = -1.45; r.h.armL.rotation.x = -1.2; } }
       }
-      // name tag
-      const p = Net.players[r.id] || {}; const ty = (m.j ? m.j.py + 5 : r.pos.y + (m.c ? 2.6 : 2.3));
+      // name tag (with health, or DOWN)
+      const p = Net.players[r.id] || {}; const ty = (m.j ? m.j.py + 5 : r.pos.y + (m.c || m.rd ? 2.6 : m.dn ? 1 : 2.3));
       v.set(r.pos.x, ty, r.pos.z).project(cam);
       const vis = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
       r.bubT = Math.max(0, (r.bubT || 0) - dt);
       r.tag.style.display = vis && !(r.bubT > 0) ? '' : 'none';
       if (vis) { r.tag.style.left = ((v.x + 1) / 2 * W).toFixed(0) + 'px'; r.tag.style.top = ((1 - v.y) / 2 * H).toFixed(0) + 'px'; }
-      const label = (p.name || '?') + (p.id === Net.hostId() ? ' ★' : '');
-      if (r.tag.textContent !== label) r.tag.textContent = label;
+      const label = (p.name || '?') + (p.id === Net.hostId() ? ' ★' : '') + (m.dn ? ' · DOWN' : m.hp !== undefined ? ` · ${m.hp}` : '');
+      if (r.tag.textContent !== label) { r.tag.textContent = label; r.tag.classList.toggle('dn', !!m.dn); }
     }
   },
   onPlayersChanged() {
     if (!this.active) return;
-    // a new host picks the mission up where it was
     const wasHost = this._wasHost, nowHost = Net.isHost();
-    if (nowHost && wasHost === false) { this.addChat('', 'You are now the host.', 'sys'); this.runStep(Math.max(0, this.step)); }
+    if (nowHost && wasHost === false) { this.addChat('', 'You are now the host.', 'sys'); Outbreak.clearEnts(); this.runStep(Math.max(0, this.step), { noCut: true }); }
     this._wasHost = nowHost;
-    // tell newcomers to jump in, then catch them up on the current objective
     const ids = Net.list().map((p) => p.id), seen = this.seen || (this.seen = new Set(ids));
     for (const id of ids) if (!seen.has(id)) {
       seen.add(id); this.addChat('', `${this.nameOf(id)} joined the crew`, 'sys');
-      if (nowHost) { Net.send('start', { to: id, slot: ids.indexOf(id) }); setTimeout(() => { if (this.lastObj) Net.send('obj', { ...this.lastObj, force: false }); }, 2500); }
+      if (nowHost) { Net.send('start', { to: id, slot: ids.indexOf(id) }); setTimeout(() => { if (this.lastObj) Net.send('obj', { ...this.lastObj, force: false }); if (this.bomb) Net.send('bomb', this.bomb); }, 2500); }
     }
-    for (const id of [...seen]) if (!ids.includes(id)) { seen.delete(id); this.addChat('', 'A crewmate left', 'sys'); }
+    for (const id of [...seen]) if (!ids.includes(id)) { seen.delete(id); this.addChat('', 'A crewmate left', 'sys'); if (nowHost && this.bomb && this.bomb.by === id) { const r = remotes[id]; this.hostBomb({ st: 'item', x: r ? r.pos.x : PL.boss.x, z: r ? r.pos.z : PL.boss.z }); } }
   },
-  // ---- crew radio: subtitles in the phone panel, no ringing ----
+  // ---- crew radio ----
   async radio(lines) {
     if (!lines || !lines.length) return;
     const tok = (this.radioTok = {}), el = HUD.el;
@@ -375,11 +539,12 @@ export const Crew = {
   },
   // ---- crew panel ----
   updateCrewPanel(dt) {
-    this.panelT = (this.panelT || 0) - dt; if (this.panelT > 0) return; this.panelT = 0.5;
-    const me = Player.pos, rows = Net.list().map((p) => {
-      const r = remotes[p.id], d = p.id === Net.id ? 0 : r && r.tgt ? Math.round(hyp(r.pos.x, r.pos.z, me.x, me.z)) : null;
-      const what = p.id === Net.id ? 'you' : r && r.tgt ? (r.tgt.j ? 'flying' : r.tgt.c ? 'driving' : 'on foot') + ` · ${d} m` : 'connecting…';
-      return `<div class="cr"><i style="background:${lookColor(p.look)}"></i><b>${esc(p.name)}${p.id === Net.hostId() ? ' ★' : ''}</b><span>${what}</span></div>`;
+    this.panelT = (this.panelT || 0) - dt; if (this.panelT > 0) return; this.panelT = 0.4;
+    const me = Player.car ? Player.car.pos : Player.pos, rows = Net.list().map((p) => {
+      const r = remotes[p.id], mine = p.id === Net.id, t = r && r.tgt;
+      const hp = mine ? Math.round(Fight.hp) : t ? t.hp : null, dn = mine ? Outbreak.downed : t && t.dn;
+      const rp = r && (r.car ? r.car.pos : r.pos), what = dn ? 'DOWN' : mine ? 'you' : t ? (t.rd ? 'riding' : t.c ? 'driving' : 'on foot') + ` · ${Math.round(hyp(rp.x, rp.z, me.x, me.z))} m` : 'connecting…';
+      return `<div class="cr${dn ? ' dn' : ''}"><i style="background:${lookColor(p.look)}"></i><b>${esc(p.name)}${p.id === Net.hostId() ? ' ★' : ''}</b><span>${what}</span>${hp !== null && !dn ? `<em><u style="width:${hp}%"></u></em>` : ''}</div>`;
     }).join('');
     if (rows !== this._rows) { this._rows = rows; this.crewPanel.innerHTML = rows; }
   },
@@ -399,13 +564,10 @@ export const Crew = {
     Net.send('chat', { text, quick: !!quick }); this.addChat(Net.name, text, quick ? 'quick' : 'me');
   },
   updateChatInput() {
-    const inp = document.getElementById('chatIn');
-    if (!this.typing) {
-      if (G.mode !== 'play' || G.paused || G.cutCam) return;
-      if (hit('KeyT', 'Enter') && !G.lock) { this.openChat(); return; }
-      if (!G.lock) for (let k = 0; k < 4; k++) if (hit('Digit' + (k + 1))) this.say(QUICK[k], true);
-      if (hit('KeyX') && !G.lock) this.pingAhead();
-    }
+    if (this.typing) return;
+    if (G.mode !== 'play' || G.paused || G.cutCam) return;
+    if (hit('KeyT', 'Enter') && !G.lock) { this.openChat(); return; }
+    if (hit('KeyX') && !G.lock) this.pingAhead();
   },
   openChat() {
     const inp = document.getElementById('chatIn');
@@ -432,12 +594,11 @@ export const Crew = {
   showPing(x, z, who) {
     const pm = this.pingMarkers[this.pingI = ((this.pingI || 0) + 1) % this.pingMarkers.length];
     pm.set(x, z, 2.2, '#3fd8ff'); pm.until = G.t + 8;
-    this.pings.push({ x, z, until: G.t + 8 }); this.pings = this.pings.filter((p) => p.until > G.t);
     this.addChat('', `${who} pinged the map`, 'sys'); Sound.tone(1500, 0.12, 'sine', 0.05); Sound.tone(1900, 0.12, 'sine', 0.05, 0.1);
   },
   // ---- the end ----
   finish(secs) {
-    this.cleanupStep(); this.cur = null;
+    this.marker.hide(); G.objective = null; this.cur = null; Outbreak.setDirector(null);
     const names = Net.list().map((p) => p.name);
     const mm = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
     const el = document.getElementById('crewEnd'); el.classList.remove('hide');

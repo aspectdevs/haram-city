@@ -11,6 +11,7 @@ import { FX } from './fx.js';
 import { Plane } from './plane.js';
 import { Crew } from './crew.js';
 import { Online } from './online.js';
+import { Outbreak } from './outbreak.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -99,7 +100,7 @@ function setupInput() {
     canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') return; lid = e.pointerId; lx = e.clientX; ly = e.clientY; });
     canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== lid) return; G.look.dx += (e.clientX - lx) * 1.6; G.look.dy += (e.clientY - ly) * 1.6; lx = e.clientX; ly = e.clientY; });
     canvas.addEventListener('pointerup', (e) => { if (e.pointerId === lid) lid = null; });
-    $('tE').addEventListener('pointerdown', (e) => { e.preventDefault(); G.pressed.KeyE = true; });
+    $('tE').addEventListener('pointerdown', (e) => { e.preventDefault(); G.pressed.KeyE = true; G.tbtn.use = true; });
     const tb = $('tB');
     tb.addEventListener('pointerdown', (e) => { e.preventDefault(); G.tbtn.run = G.tbtn.brake = true; });
     tb.addEventListener('pointerup', () => (G.tbtn.run = G.tbtn.brake = false));
@@ -114,6 +115,11 @@ function setupInput() {
     hold('tL', () => { G.mouse.rdown = true; }, () => { G.mouse.rdown = false; });
     $('tK').addEventListener('pointerdown', (e) => { e.preventDefault(); G.pressed.KeyV = true; });
     $('tG').addEventListener('pointerdown', (e) => { e.preventDefault(); G.pressed.KeyG = true; });
+    $('tV').addEventListener('pointerdown', (e) => { e.preventDefault(); G.pressed.Tab = true; });
+    hold('tS', () => { G.pressed.Shoot = true; G.tbtn.shoot = true; }, () => { G.tbtn.shoot = false; });
+    $('tW').addEventListener('pointerdown', (e) => { e.preventDefault(); G.pressed.Swap = true; });
+    $('tRl').addEventListener('pointerdown', (e) => { e.preventDefault(); G.pressed.Reload = true; });
+    $('tE').addEventListener('pointerup', () => { G.tbtn.use = false; }); $('tE').addEventListener('pointercancel', () => { G.tbtn.use = false; });
   }
 }
 
@@ -130,11 +136,14 @@ G.radioNext = () => {
 let touchMode = '';
 function updateTouchLabels() {
   if (!isTouch) return;
-  const m = Player.plane ? 'plane' : Player.car ? 'car' : 'foot';
-  if (m === touchMode) return; touchMode = m;
+  const m = Player.plane ? 'plane' : Player.car ? 'car' : Player.rideCar ? 'ride' : 'foot';
+  const mk = m + (G.outbreak ? 'o' : '') + (Player.rideCar ? 'r' : '');
+  if (mk === touchMode) return; touchMode = mk;
   $('tJ').textContent = m === 'plane' ? 'UP' : m === 'car' ? 'BRAKE' : 'JUMP';
   $('tQ').textContent = m === 'plane' ? 'DOWN' : 'ROLL';
   for (const id of ['tK', 'tL', 'tG', 'tP']) $(id).style.display = m === 'foot' ? '' : 'none';
+  for (const id of ['tS', 'tW', 'tRl']) $(id).style.display = G.outbreak && m !== 'plane' ? '' : 'none';
+  if (G.outbreak) $('tG').style.display = 'none';
 }
 function updateRadioHud(dt) {
   updateTouchLabels();
@@ -199,7 +208,7 @@ function step(dt) {
   } else if (G.mode === 'play' && (!G.paused || G.crewMode)) {
     // online, the world keeps running while the pause menu is open
     G.t += dt;
-    Player.update(dt); Plane.update(dt); Fight.update(dt); Actors.update(dt); Story.update(dt); Crew.update(dt); FX.update(dt); Player.updateCamera(dt);
+    Player.update(dt); Plane.update(dt); Fight.update(dt); Actors.update(dt); Story.update(dt); Outbreak.update(dt); Crew.update(dt); FX.update(dt); Player.updateCamera(dt);
     if (blend.t > 0) {
       blend.t = Math.max(0, blend.t - dt); const k = ease(blend.t / blend.dur);
       camera.position.lerp(blend.pos, k); camera.quaternion.slerp(blend.q, k);
@@ -224,7 +233,7 @@ async function boot() {
     progress(0.05, 'Starting the engine…');
     canvas = $('c');
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    isTouch = matchMedia('(pointer: coarse)').matches;
+    isTouch = matchMedia('(pointer: coarse)').matches; G.touch = isTouch;
     G.quality = isTouch ? 'low' : 'high';
     try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); if (ext && /swiftshader|basic render|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))) G.quality = 'low'; } catch (e) {}
     try { const q = localStorage.getItem('haramcity.gfx'); if (q === 'high' || q === 'low') { G.quality = q; userGfx = true; } } catch (e) {}
@@ -236,7 +245,7 @@ async function boot() {
     if (document.fonts) await Promise.race([document.fonts.load('40px Anton').then(() => document.fonts.ready), sleep(2500)]).catch(() => {});
     progress(0.15, 'Laying out the streets…'); await nextFrame();
     buildWorld(scene, progress); await nextFrame();
-    Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene); FX.init(scene); Plane.init(scene); Crew.init(scene);
+    Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene); FX.init(scene); Plane.init(scene); Outbreak.init(scene); Crew.init(scene);
     G.lockPointer = lockPointer;
     Online.init({ startCrew, back: () => $('title').classList.remove('hide') });
     G.focus = titleFocus; Actors.respawnAll(titleFocus);

@@ -31,8 +31,10 @@ export const Player = {
     const lock = G.lock;
     const ax = lock ? { x: 0, y: 0 } : axis();
     const ldx = G.mouse.dx + G.look.dx, ldy = G.mouse.dy + G.look.dy;
-    if (ldx || ldy) { this.camYaw -= ldx * 0.0028; this.camPitch = clamp(this.camPitch + ldy * 0.0022, -0.2, 1.15); this.lastLook = G.t; }
+    if (ldx || ldy) { this.camYaw -= ldx * 0.0028; this.camPitch = clamp(this.camPitch + ldy * 0.0022, this.fp() ? -1.2 : G.armed ? -0.6 : -0.2, 1.15); this.lastLook = G.t; }
+    if (!lock && hit('Tab')) this.cycleView();
     G.lastAxis = ax;
+    if (this.rideCar) { this.rideUpdate && this.rideUpdate(dt); return; }
     if (G.jack || this.plane) { if (G.jack) HUD.prompt(null); return; }
     if (this.car) this.updateCar(dt, ax, lock); else this.updateFoot(dt, ax, lock);
     if (this.car && !lock && hit('KeyR')) G.radioNext && G.radioNext();
@@ -48,9 +50,12 @@ export const Player = {
     const busy = F && (F.move || F.blocking);
     const ml = Math.hypot(mx, mz), vmax = busy ? 1.2 : run ? 6.4 : 2.5;
     const h0 = this.heading;
-    if (ml > 0.05 && !(F && F.move)) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); this.heading = dampAngle(this.heading, Math.atan2(mx, mz), 12, dt); }
+    if (ml > 0.05 && !(F && F.move)) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); if (!G.armed && !this.fp()) this.heading = dampAngle(this.heading, Math.atan2(mx, mz), 12, dt); }
+    // aiming a gun or looking in first person: the body faces where the camera looks
+    if ((G.armed || this.fp()) && !(F && F.move)) this.heading = dampAngle(this.heading, this.camYaw + Math.PI, 16, dt);
+    if (G.downed || G.praying) { mx = mz = 0; }
     // jumping
-    if (!lock && hit('Space') && this.jy <= 0.001 && !busy) { this.jv = 5.4; Sound.whoosh(); }
+    if (!lock && hit('Space') && this.jy <= 0.001 && !busy && !G.downed && !G.praying) { this.jv = 5.4; Sound.whoosh(); }
     if (this.jy > 0 || this.jv > 0) { this.jv -= 17 * dt; this.jy += this.jv * dt; if (this.jy <= 0) { this.jy = 0; this.jv = 0; Sound.tone(90, 0.08, 'sine', 0.12); if (G.fx) G.fx.emit('dust', this.pos.x, 0.3, this.pos.z, 2, 0.6); } }
     const acc = this.jy > 0 ? 3 : 10;
     this.vx = damp(this.vx, mx * vmax, acc, dt); this.vz = damp(this.vz, mz * vmax, acc, dt);
@@ -145,14 +150,33 @@ export const Player = {
     this.fov = damp(this.fov, f, 3, dt);
     if (Math.abs(G.camera.fov - this.fov) > 0.02) { G.camera.fov = this.fov; G.camera.updateProjectionMatrix(); }
   },
+  // ---- camera views: Tab (or CAM on touch) cycles them ----
+  views: { foot: ['Third person', 'Far', 'First person'], car: ['Chase', 'Far chase', 'Driver seat', 'Hood'], plane: ['Chase', 'Cockpit'] },
+  viewI: { foot: 0, car: 0, plane: 0 },
+  viewKind() { return this.plane ? 'plane' : this.car || this.rideCar ? 'car' : 'foot'; },
+  view() { const k = this.viewKind(); return this.views[k][this.viewI[k] % this.views[k].length]; },
+  fp() { const v = this.view(); return !G.cutCam && (v === 'First person' || v === 'Driver seat' || v === 'Hood' || v === 'Cockpit'); },
+  cycleView() {
+    const k = this.viewKind(); this.viewI[k] = (this.viewI[k] + 1) % this.views[k].length;
+    HUD.toast('Camera: ' + this.view(), 'calm'); this.camT = null;
+  },
   updateCamera(dt) {
     const cam = G.camera;
+    const hideBody = !G.cutCam && !G.dialogCam && this.view() === 'First person' && !this.car && !this.rideCar;
+    if (this.human) this.human.root.visible = !this.car && !this.plane && !this.rideCar && !hideBody;
     if (G.cutCam) {
       const c = G.cutCam; cam.position.copy(c.pos); cam.lookAt(c.look);
       if (Math.abs(cam.fov - c.fov) > 0.01) { cam.fov = this.fov = c.fov; cam.updateProjectionMatrix(); }
       this.camT = null; return;
     }
-    if (this.plane) { this.camT = null; return this.plane.camera(cam, dt); }
+    if (this.plane) {
+      this.camT = null;
+      if (this.view() === 'Cockpit') {
+        const p = this.plane; cam.position.set(p.pos.x + p.fx * 5.2, p.pos.y + 2.3, p.pos.z + p.fz * 5.2);
+        cam.lookAt(p.pos.x + p.fx * 40, p.pos.y + 2.3 + Math.sin(p.pitch) * 40, p.pos.z + p.fz * 40); cam.rotateZ(-p.roll); this.setFov(70, dt); return;
+      }
+      return this.plane.camera(cam, dt);
+    }
     if (G.dialogCam) {
       const d = G.dialogCam;
       if (!d.pos) {
@@ -168,16 +192,31 @@ export const Player = {
       cam.lookAt(d.look); this.setFov(50, dt * 4); return;
     }
     let tx, ty, tz, dist, fov;
-    if (this.car) {
-      const c = this.car, s = Math.abs(c.speed);
+    const view = this.view(), car = this.car || this.rideCar;
+    // first-person style views
+    if (!G.dialogCam && (view === 'First person' || view === 'Driver seat' || view === 'Hood')) {
+      const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
+      let lx = -Math.sin(this.camYaw) * cp, ly = -sp, lz = -Math.cos(this.camYaw) * cp, px, py, pz;
+      if (car) {
+        if (G.t - this.lastLook > 1.2) { this.camYaw = dampAngle(this.camYaw, car.heading + Math.PI, 3.2, dt); this.camPitch = damp(this.camPitch, 0.05, 2, dt); }
+        const fx = car.fx, fz = car.fz, rx = fz, rz = -fx, seat = this.rideCar ? this.rideSeat || [0.38, -0.1] : [-0.38, -0.1];
+        if (view === 'Hood') { px = car.pos.x + fx * 1.7; py = car.y + 1.25; pz = car.pos.z + fz * 1.7; }
+        else { px = car.pos.x + rx * seat[0] + fx * seat[1]; py = car.y + 1.22; pz = car.pos.z + rz * seat[0] + fz * seat[1]; }
+        fov = 72 + Math.min(Math.abs(car.speed), 40) * 0.3;
+      } else { px = this.pos.x; py = this.pos.y + 1.66 + this.jy; pz = this.pos.z; fov = 74; }
+      if (this.shake > 0) { px += (Math.random() - 0.5) * this.shake * 0.2; py += (Math.random() - 0.5) * this.shake * 0.2; this.shake = Math.max(0, this.shake - dt * 2.5); }
+      cam.position.set(px, py, pz); cam.lookAt(px + lx, py + ly, pz + lz); this.setFov(fov, dt); this.camT = null; return;
+    }
+    if (car) {
+      const c = car, s = Math.abs(c.speed);
       if (G.t - this.lastLook > 1.2) { this.camYaw = dampAngle(this.camYaw, c.heading + Math.PI, 3.2, dt); this.camPitch = damp(this.camPitch, 0.2, 2, dt); }
-      dist = 7.2 + Math.min(s, 40) * 0.07; tx = c.pos.x; ty = c.y + 1.5; tz = c.pos.z; fov = 60 + Math.min(s, 42) * 0.38;
+      dist = (view === 'Far chase' ? 12.5 : 7.2) + Math.min(s, 40) * 0.07; tx = c.pos.x; ty = c.y + 1.5; tz = c.pos.z; fov = 60 + Math.min(s, 42) * 0.38;
       tx += c.vx * 0.06; tz += c.vz * 0.06; // look slightly ahead of where the car is going
     } else {
       const F = G.fight, fight = F && (F.move || F.blocking || F.hurtT < 1.5);
-      dist = fight ? 5.2 : 4.4; fov = this.speed > 4 ? 63 : 58;
-      // over-the-shoulder offset
-      const sx = Math.cos(this.camYaw) * 0.35, sz = -Math.sin(this.camYaw) * 0.35;
+      dist = view === 'Far' ? 8.5 : G.armed ? 3.1 : fight ? 5.2 : 4.4; fov = G.armed ? 55 : this.speed > 4 ? 63 : 58;
+      // over-the-shoulder offset (wider when aiming)
+      const so = G.armed ? 0.7 : 0.35, sx = Math.cos(this.camYaw) * so, sz = -Math.sin(this.camYaw) * so;
       tx = this.pos.x - sx; ty = this.pos.y + 1.55 + this.jy * 0.5; tz = this.pos.z - sz;
     }
     if (!this.camT) this.camT = new THREE.Vector3(tx, ty, tz);

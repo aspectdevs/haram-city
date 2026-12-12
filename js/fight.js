@@ -54,12 +54,12 @@ export const Fight = {
     const P = Player, h = P.human;
     if (this.jack) this.updateJack(dt);
     this.cd -= dt; this.hurtT += dt;
-    if (this.hurtT > 4 && this.hp < 100) this.hp = Math.min(100, this.hp + 12 * dt);
+    if (!G.noRegen && this.hurtT > 4 && this.hp < 100) this.hp = Math.min(100, this.hp + 12 * dt);
     G.hp = this.hp;
-    const onFoot = !P.car && !P.plane && !G.lock && !this.jack && G.mode === 'play' && !G.cutCam;
+    const onFoot = !P.car && !P.plane && !P.rideCar && !G.lock && !this.jack && G.mode === 'play' && !G.cutCam && !G.downed && !G.praying;
     this.blocking = onFoot && !this.roll && !this.move && (key('KeyB') || G.mouse.rdown);
     if (onFoot && !this.roll) {
-      if ((hit('KeyF') || G.pressed.Punch || (G.pressed.Click && document.pointerLockElement)) && this.cd <= 0) {
+      if ((hit('KeyF') || G.pressed.Punch || (G.pressed.Click && document.pointerLockElement && !G.armed)) && this.cd <= 0 && !G.downed) {
         const chain = G.t - this.lastAtk < 0.75; this.combo = chain ? (this.combo + 1) % 3 : 0;
         this.attack(P.jy > 0.3 ? 'flykick' : ['jab', 'cross', 'upper'][this.combo]);
       } else if (hit('KeyV') && this.cd <= 0) this.attack(P.jy > 0.3 ? 'flykick' : 'kick');

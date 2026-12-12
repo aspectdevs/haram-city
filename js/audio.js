@@ -73,6 +73,12 @@ export const Sound = {
   glass() { for (let i = 0; i < 5; i++) this.tone(2400 + Math.random() * 2600, 0.12, 'triangle', 0.04, i * 0.025); this.noiseBurst(0.3, 0.16, 6000); },
   door() { this.noiseBurst(0.06, 0.18, 1200); this.tone(320, 0.05, 'square', 0.05); },
   engineStart() { this.tone(60, 0.5, 'sawtooth', 0.08, 0, 120); this.noiseBurst(0.4, 0.08, 500); },
+  shot(kind) {
+    if (kind === 'shotgun') { this.noiseBurst(0.32, 0.5, 900); this.tone(60, 0.25, 'sine', 0.35, 0, 30); }
+    else if (kind === 'rifle') { this.noiseBurst(0.09, 0.3, 2200); this.tone(110, 0.08, 'square', 0.08, 0, 50); }
+    else { this.noiseBurst(0.14, 0.38, 1600); this.tone(150, 0.1, 'square', 0.1, 0, 60); }
+  },
+  groan() { const f = 70 + Math.random() * 40; this.tone(f, 0.9, 'sawtooth', 0.025, 0, f * 0.7); },
   block() { this.tone(520, 0.06, 'square', 0.06); this.noiseBurst(0.05, 0.12, 2400); },
   explode() { this.noiseBurst(1.4, 0.7, 500); this.tone(55, 1.2, 'sine', 0.5, 0, 28); this.noiseBurst(0.5, 0.35, 2600); },
   ring() { for (let i = 0; i < 2; i++) { this.tone(1200, 0.12, 'sine', 0.06, i * 0.3); this.tone(1500, 0.12, 'sine', 0.06, i * 0.3 + 0.13); } },

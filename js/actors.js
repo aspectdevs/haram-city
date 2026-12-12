@@ -47,7 +47,7 @@ export function makeHuman(o) {
   if (o.long) bp.push(part(HG.skirt, o.long, 0, 0.55, 0));
   bp.push(part(HG.neck, skin, 0, 1.56, 0));
   bp.push(part(HG.head, skin, 0, 1.68, 0));
-  bp.push(part(HG.eye, '#111111', -0.045, 1.70, 0.115), part(HG.eye, '#111111', 0.045, 1.70, 0.115));
+  bp.push(part(HG.eye, o.eye || '#111111', -0.045, 1.70, 0.115), part(HG.eye, o.eye || '#111111', 0.045, 1.70, 0.115));
   if (o.hijab) { bp.push(part(HG.hijab, o.hijab, 0, 1.69, -0.01, { sy: 1.08 })); bp.push(part(HG.shawl, o.hijab, 0, 1.51, 0)); }
   else if (o.slick) bp.push(part(HG.slick, hair, 0, 1.695, -0.012, { rx: -0.25 }));
   else if (!o.bald) bp.push(part(HG.hair, hair, 0, 1.69, -0.012, { rx: -0.2 }));
@@ -105,6 +105,7 @@ export const LOOKS = {
   omar: { skin: '#a06a42', top: '#2f5d8c', bottom: '#3a3a3a', beard: true, kufi: '#e8e4dc' },
   tariq: { skin: '#c79a74', top: '#7a7f86', bottom: '#2e2e2e', hair: '#241a12' },
   leila: { skin: '#d1a07a', top: '#2b2b2b', long: '#2b2b2b', hijab: '#c2185b' },
+  saba: { skin: '#c99a72', top: '#f4f4f4', long: '#f4f4f4', hijab: '#2a6f97' },
   ron: { skin: '#6e4a30', top: '#1b1c22', shirt: '#1b1c22', bottom: '#1b1c22', shoes: '#0a0a0a', collar: '#ffffff', glasses: true, beard: true, beardColor: '#cfcac2', hair: '#bdb8b0' },
   cop: { skin: '#a8754e', top: '#1c2a44', shirt: '#2c3e5e', bottom: '#1c2a44', shoes: '#0a0a0a', cap: '#1c2a44', hair: '#1a120c' },
   zaid: { skin: '#a06a42', top: '#e8e8e8', bottom: '#2c3b55', shoes: '#eee', hair: '#140d09' },
@@ -626,7 +627,7 @@ export const Actors = {
     const on = Math.floor(G.t * 7) % 2;
     sirenR.color.setRGB(on ? 5 : 0.3, 0.05, 0.08); sirenB.color.setRGB(0.05, 0.1, on ? 0.3 : 5);
     // traffic
-    for (let i = 0; i < this.traffic.length; i++) {
+    for (let i = 0; i < this.traffic.length && !G.outbreak; i++) {
       const v = this.traffic[i];
       if (!v.alive || v.kind !== 'traffic') {
         // car was taken by player or story; replace it with a fresh one
@@ -656,7 +657,7 @@ export const Actors = {
     // wrecks nobody owns are towed away once out of sight
     for (const v of G.vehicles.slice()) if (v.wreck && !v.owned && !v.story && G.player.car !== v && !this.parked.includes(v) && !this.traffic.includes(v) && hyp(v.pos.x, v.pos.z, F.x, F.z) > 220) v.remove();
     // police
-    this.updateWanted(dt);
+    if (G.outbreak) { G.wanted = 0; if (this.police.length) this.clearPolice(); } else this.updateWanted(dt);
     const P = G.player.car ? G.player.car.pos : G.player.pos;
     for (const v of this.police) if (v.alive) updatePolice(v, dt, P);
     carCollisions();
@@ -672,8 +673,9 @@ export const Actors = {
         }
       }
     }
-    // peds
-    for (const p of this.peds) {
+    // peds (an outbreak empties the streets)
+    if (G.outbreak) { for (const p of this.peds) if (p.h.root.visible) p.h.root.visible = false; }
+    else for (const p of this.peds) {
       if (!p.h.root.visible || hyp(p.pos.x, p.pos.z, F.x, F.z) > 150) { if (!p.spawn(F)) continue; }
       p.update(dt);
     }

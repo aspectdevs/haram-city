@@ -263,6 +263,41 @@ body.touch #prompt{bottom:180px}
 body.touch #crewPanel{display:none}
 body.touch #chatBox{left:12px;right:auto;bottom:auto;top:96px;width:min(300px,62vw)}
 body.touch #chatLog .cm{font-size:13px}
+
+/* outbreak HUD */
+#xhair{position:fixed;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);pointer-events:none;z-index:6}
+#xhair i{position:absolute;background:#fff;box-shadow:0 0 2px #000}
+#xhair i:nth-child(1){left:12px;top:0;width:2px;height:8px}#xhair i:nth-child(2){left:12px;bottom:0;width:2px;height:8px}
+#xhair i:nth-child(3){top:12px;left:0;height:2px;width:8px}#xhair i:nth-child(4){top:12px;right:0;height:2px;width:8px}
+#xhair.hit i{background:#c04dff}
+#wpn{position:absolute;right:20px;bottom:20px;z-index:5;text-align:right;padding:10px 14px;border-radius:8px;background:rgba(14,10,14,.66);min-width:170px}
+#wpn b{display:block;font:400 26px/1 Anton,sans-serif;letter-spacing:.03em}
+#wpn span{display:block;font:800 22px/1.2 Barlow;color:var(--gold)}
+#wpn em{display:block;font:800 12px Barlow;letter-spacing:.16em;color:#ff8a3d;font-style:normal}
+#wSlots{display:flex;gap:4px;justify-content:flex-end;margin-bottom:6px}
+#wSlots span{width:22px;height:22px;border-radius:4px;display:grid;place-items:center;font:800 12px Barlow;border:1px solid var(--line);color:#6f6460}
+#wSlots span.has{color:#fff}#wSlots span.on{background:var(--gold);color:#1b1206;border-color:var(--gold)}
+#hpBar{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);width:min(320px,60vw);z-index:5;text-align:center}
+#hpBar small,#bossBar small{font:800 11px Barlow;letter-spacing:.18em;color:#cdbfae}
+#hpBar div,#bossBar div{height:10px;border-radius:5px;background:rgba(0,0,0,.55);overflow:hidden;border:1px solid rgba(255,255,255,.2)}
+#hpFill{display:block;height:100%;width:100%;background:linear-gradient(90deg,#3fd08a,#7dffb0);transition:width .25s}
+#hpFill.low{background:linear-gradient(90deg,#c41d31,#ff4a5a)}
+#bossBar{position:absolute;left:50%;top:78px;transform:translateX(-50%);width:min(520px,80vw);z-index:5;text-align:center}
+#bossFill{display:block;height:100%;width:100%;background:linear-gradient(90deg,#7a1fb0,#c04dff);transition:width .25s}
+#downed{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:7;text-align:center;padding:18px 24px;border-radius:10px;background:rgba(40,8,14,.8);border:1px solid #c41d31;max-width:min(440px,88vw)}
+#downed b{display:block;font:400 40px Anton,sans-serif;color:#ff4a5a}#downed span{font-weight:600}
+.ntag.dn{border-color:#ff4a5a;background:rgba(60,10,16,.85)}
+.cr em{width:46px;height:5px;border-radius:3px;background:rgba(0,0,0,.5);overflow:hidden}.cr em u{display:block;height:100%;background:#7dffb0}
+.cr.dn span{color:#ff4a5a;font-weight:800}
+#crewEnd .coda{max-width:560px;margin:10px auto;color:#e7dccb;font-weight:500}
+body.outbreak #soul,body.outbreak #want,body.outbreak #stars,body.outbreak #money,body.outbreak #speedo{display:none}
+body.outbreak #crewPanel{bottom:232px}
+#tV{right:18px;top:262px;width:52px;height:52px;font-size:13px}
+#tS{right:150px;bottom:150px;width:78px;height:78px;background:rgba(150,20,40,.6)}
+#tW{right:240px;bottom:200px;width:54px;height:54px;font-size:13px}
+#tRl{right:240px;bottom:140px;width:54px;height:54px;font-size:11px}
+body.touch #wpn{right:12px;top:150px;bottom:auto;min-width:120px;padding:6px 10px}body.touch #wpn b{font-size:18px}body.touch #wpn span{font-size:16px}
+body.touch #hpBar{bottom:auto;top:8px;width:40vw}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -293,19 +328,19 @@ body.touch #chatLog .cm{font-size:13px}
   <div id="banner" class="hide"><h2 id="bTitle">MISSION COMPLETE</h2><p id="bSub"></p></div>
 </div>
 
-<div id="touch" class="hide"><div id="joy"><i></i></div><button class="tb" id="tE">E</button><button class="tb" id="tB">RUN</button><button class="tb" id="tM">MENU</button><button class="tb hide" id="tC">CHAT</button><button class="tb" id="tP">HIT</button><button class="tb" id="tR">FM</button><button class="tb" id="tJ">JUMP</button><button class="tb" id="tK">KICK</button><button class="tb" id="tQ">ROLL</button><button class="tb" id="tL">BLOCK</button><button class="tb" id="tG">GIVE</button></div>
+<div id="touch" class="hide"><div id="joy"><i></i></div><button class="tb" id="tE">E</button><button class="tb" id="tB">RUN</button><button class="tb" id="tM">MENU</button><button class="tb hide" id="tC">CHAT</button><button class="tb" id="tV">CAM</button><button class="tb" id="tS" style="display:none">SHOOT</button><button class="tb" id="tW" style="display:none">GUN</button><button class="tb" id="tRl" style="display:none">RELOAD</button><button class="tb" id="tP">HIT</button><button class="tb" id="tR">FM</button><button class="tb" id="tJ">JUMP</button><button class="tb" id="tK">KICK</button><button class="tb" id="tQ">ROLL</button><button class="tb" id="tL">BLOCK</button><button class="tb" id="tG">GIVE</button></div>
 
 <div id="title" class="hide"><div class="in">
   <h1 id="logo"><span>HARAM</span><em>CITY</em></h1>
   <p id="tag">Yusuf was the most honest man in the Old Quarter. Every fall starts with three words: <b>just this once</b>.</p>
   <button class="btn" id="bNew">STORY MODE<small>New story · seven chapters · two endings</small></button>
   <button class="btn alt hide" id="bCont">CONTINUE STORY<small id="contSub"></small></button>
-  <button class="btn gold" id="bOnline">CREW ONLINE<small>Up to 5 friends · The Velvet Ledger</small></button>
+  <button class="btn gold" id="bOnline">CREW ONLINE<small>Up to 5 friends · Velvet Outbreak</small></button>
   <div id="keys"><b>W A S D</b> walk / drive &nbsp; <b>Mouse</b> look &nbsp; <b>E</b> talk, get in/out &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> jump / handbrake &nbsp; <b>H</b> horn &nbsp; <b>C</b> call your car &nbsp; <b>F</b> / <b>Click</b> punch combo &nbsp; <b>V</b> kick &nbsp; <b>Q</b> dodge roll &nbsp; <b>B</b> / <b>Right-click</b> block &nbsp; <b>G</b> give sadaqah &nbsp; <b>R</b> radio &nbsp; <b>M</b> map &nbsp; <b>Esc</b> pause</div>
 </div></div>
 
 <div id="online" class="hide"><div class="oin">
-  <header><h2>CREW <span>ONLINE</span></h2><p>A five-mission co-op story set after the main campaign. Rayyan is gone, but his ledger is not.</p><button class="mini" id="oBack">Back</button></header>
+  <header><h2>CREW <span>ONLINE</span></h2><p>Velvet Outbreak: a co-op zombie story for up to 5. Rayyan's new drug turned the city into the infected. Fight to the cure, take it from him, and set it off at the water tower.</p><button class="mini" id="oBack">Back</button></header>
   <p id="oErr" class="hide" role="alert"></p>
   <div id="oDash">
     <section class="ocard" id="oProfile"><h3>You</h3>
@@ -335,10 +370,17 @@ body.touch #chatLog .cm{font-size:13px}
 </div></div>
 
 <div id="crewPanel" class="hide"></div>
+<div id="xhair" class="hide"><i></i><i></i><i></i><i></i></div>
+<div id="wpn" class="hide"><div id="wSlots"></div><b id="wName">Pistol</b><span id="wAmmo"></span><em id="wReload" class="hide">RELOADING</em></div>
+<div id="hpBar" class="hide"><small>HEALTH</small><div><i id="hpFill"></i></div></div>
+<div id="bossBar" class="hide"><small>RAYYAN · THE KING OF NOTHING</small><div><i id="bossFill"></i></div></div>
+<div id="downed" class="hide"><b>YOU'RE DOWN</b><span>A teammate can bring you back by making dua on a prayer mat. Mats are the teal markers on the map.</span></div>
 <div id="chatBox" class="hide"><div id="chatLog"></div><div id="chatRow" class="hide"><input id="chatIn" maxlength="140" placeholder="Talk to your crew · Enter to send · Esc to close" autocomplete="off"><div id="quick"></div></div></div>
 <div id="crewEnd" class="hide"><div>
-  <small>CREW MISSION COMPLETE</small><h2>The Velvet Ledger</h2>
-  <p class="big" id="ceTime"></p><p id="ceCrew"></p><p id="ceSave"></p>
+  <small>THE CITY IS CURED</small><h2>Velvet Outbreak</h2>
+  <p class="big" id="ceTime"></p><p id="ceCrew"></p>
+  <p class="coda">Everyone the mist touched woke up as themselves. Rayyan walked into the police station at sunrise and turned himself in.<br>Karim's bakery opened late that morning. Muhammad made the bread.</p>
+  <p id="ceSave"></p>
   <button class="btn" onclick="location.href=location.pathname+'?online'">BACK TO CREW ONLINE</button>
 </div></div>
 

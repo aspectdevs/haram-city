@@ -1,0 +1,460 @@
+import { G, THREE, hyp, clamp, damp, dampAngle, angDiff, hit, key, rand, pick, rng, resolveCircle, pointBlocked, rayHit, mat, canvasTex } from './core.js';
+import { makeHuman, LOOKS } from './actors.js';
+import { bc, groundY, roadPos, N } from './world.js';
+import { Player } from './player.js';
+import { HUD } from './hud.js';
+import { Sound } from './audio.js';
+import { Fight } from './fight.js';
+import { Net } from './net.js';
+
+// ---------- Velvet Outbreak: zombies, guns, pickups, prayer mats and the water tower ----------
+// The host simulates every infected person and sends their positions ~10 times a second.
+// Everyone renders them, shoots them locally and tells the host about hits.
+// Infected are still people: they get knocked down, never killed, and the mist cures them at the end.
+let scene;
+const $ = (id) => document.getElementById(id);
+export const TOWER = { x: -40, z: -200 };
+
+// ---- looks ----
+const sick = (base, o = {}) => ({ ...base, skin: o.skin || pick(['#8a9a78', '#7d8f6e', '#97a083', '#86917a']), eye: '#c04dff', glasses: false, ...o });
+const ZLOOKS = [
+  sick(LOOKS.tariq), sick(LOOKS.omar, { kufi: '#8c877c' }), sick(LOOKS.fatima), sick(LOOKS.goon, { top: '#3b3f45' }),
+  sick(LOOKS.zaid, { top: '#9a9a94' }), sick(LOOKS.leila), sick(LOOKS.karim, { skin: '#8f9c7c' }),
+];
+export const KIND = { GOON: 7, RAYYAN: 8, KARIM: 6 };
+export const lookFor = (k) => (k === KIND.GOON ? LOOKS.goon : k === KIND.RAYYAN ? { ...LOOKS.rayyan, eye: '#c04dff' } : ZLOOKS[k % ZLOOKS.length]);
+const CURED = ['tariq', 'omar', 'fatima', 'zaid', 'leila', 'imam', 'karim'];
+
+// ---- weapons ----
+export const GUNS = {
+  pistol: { name: 'Pistol', mag: 12, dmg: 1, rate: 0.24, spread: 0.01, range: 75, pellets: 1, max: 96, reload: 1.1, slot: 1 },
+  shotgun: { name: 'Shotgun', mag: 6, dmg: 0.7, rate: 0.85, spread: 0.075, range: 26, pellets: 7, max: 36, reload: 1.9, slot: 2 },
+  rifle: { name: 'Carbine', mag: 30, dmg: 0.75, rate: 0.1, spread: 0.022, range: 95, pellets: 1, max: 180, reload: 1.6, slot: 3, auto: true },
+};
+const ORDER = ['pistol', 'shotgun', 'rifle'];
+function gunMesh(kind, s = 1) {
+  const g = new THREE.Group(), dark = mat('#1d1f22', { roughness: 0.5, metalness: 0.6 }), wood = mat('#6b4426', { roughness: 0.8 });
+  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w * s, h * s, d * s), m); o.position.set(x * s, y * s, z * s); g.add(o); return o; };
+  if (kind === 'pistol') { box(0.05, 0.07, 0.22, dark, 0, 0.02, 0.06); box(0.045, 0.12, 0.06, dark, 0, -0.06, -0.02); }
+  else if (kind === 'shotgun') { box(0.06, 0.07, 0.62, dark, 0, 0.02, 0.22); box(0.06, 0.09, 0.26, wood, 0, -0.01, -0.18); box(0.05, 0.05, 0.2, wood, 0, -0.04, 0.3); }
+  else { box(0.06, 0.09, 0.5, dark, 0, 0.02, 0.16); box(0.05, 0.16, 0.06, dark, 0, -0.08, 0.1); box(0.05, 0.08, 0.2, dark, 0, 0, -0.17); box(0.03, 0.03, 0.18, dark, 0, 0.04, 0.48); }
+  return g;
+}
+
+export const Outbreak = {
+  on: false, ents: new Map(), nextId: 1, inv: {}, cur: null, cd: 0, reloadT: 0, downed: false, spawnT: 0, dir: null, kills: 0,
+  pickups: [], mats: [], bomb: null, sendT: 0, lastPacket: 0,
+  init(sc) {
+    scene = sc; G.outbreakApi = this;
+    // tracers
+    this.tracers = [];
+    const tm = new THREE.LineBasicMaterial({ color: '#ffe7a8', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (let i = 0; i < 8; i++) { const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)]); const l = new THREE.Line(geo, tm.clone()); l.frustumCulled = false; l.visible = false; scene.add(l); this.tracers.push({ l, t: 0 }); }
+    this.ti = 0;
+    this.heldGun = null;
+  },
+  gunFor(k) { return gunMesh(k); },
+  // ================= setup =================
+  start() {
+    this.on = true; G.outbreak = true; G.noRegen = true; document.body.classList.add('outbreak');
+    this.buildTower(); this.buildPickups();
+    this.give('pistol', 36);
+    ['wpn', 'hpBar', 'xhair'].forEach((id) => $(id).classList.remove('hide'));
+    this.updateWeaponHud();
+  },
+  // the water tower in the central park
+  buildTower() {
+    if (this.tower) return;
+    const g = new THREE.Group(), steel = mat('#8f969b', { roughness: 0.55, metalness: 0.5 }), tank = mat('#d9dcd6', { roughness: 0.5, metalness: 0.3 });
+    const y0 = groundY(TOWER.x, TOWER.z);
+    for (const [x, z] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 30, 8), steel); leg.position.set(x * 0.85, 15, z * 0.85); leg.rotation.set(z * 0.012, 0, -x * 0.012); leg.castShadow = true; g.add(leg);
+    }
+    for (const h of [8, 16, 24]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(6.1, 0.15, 6, 4), steel); ring.rotation.set(Math.PI / 2, 0, Math.PI / 4); ring.position.y = h; g.add(ring); }
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 9, 28), tank); body.position.y = 34.5; body.castShadow = true; g.add(body);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(8.6, 4, 28), mat('#a43a32', { roughness: 0.6 })); roof.position.y = 41; g.add(roof);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(8.05, 8.05, 2.4, 28, 1, true), new THREE.MeshStandardMaterial({ map: canvasTex(1024, 64, (c, w, h) => { c.fillStyle = '#c41d31'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '900 44px Anton, Impact, sans-serif'; c.textBaseline = 'middle'; for (let i = 0; i < 2; i++) c.fillText('HARAM CITY', i * 512 + 120, h / 2 + 2); }) }));
+    band.position.y = 35; g.add(band);
+    const ladder = new THREE.Mesh(new THREE.BoxGeometry(0.6, 30, 0.1), steel); ladder.position.set(0, 15, 5.2); g.add(ladder);
+    g.position.set(TOWER.x, y0, TOWER.z); scene.add(g); this.tower = g;
+    // a glowing pad where the bomb gets armed
+    const pad = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.6, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#7dffb0', transparent: true, opacity: 0.0, depthWrite: false }));
+    pad.position.set(TOWER.x, y0 + 0.06, TOWER.z); scene.add(pad); this.pad = pad;
+  },
+  // weapons, ammo, medkits and prayer mats in the same places for everyone
+  buildPickups() {
+    if (this.pickups.length) return;
+    const r = rng(786), icons = [];
+    const ringMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+    const medTex = canvasTex(64, 64, (c, w, h) => { c.fillStyle = '#f4f4f0'; c.fillRect(0, 0, w, h); c.fillStyle = '#d62839'; c.fillRect(24, 10, 16, 44); c.fillRect(10, 24, 44, 16); });
+    const ammoTex = canvasTex(64, 64, (c, w, h) => { c.fillStyle = '#5a5f33'; c.fillRect(0, 0, w, h); c.fillStyle = '#e8d27a'; c.font = '900 18px sans-serif'; c.fillText('AMMO', 6, 38); });
+    const make = (type, x, z) => {
+      const g = new THREE.Group(), y = groundY(x, z);
+      let item;
+      if (type === 'med') item = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.32, 0.36), new THREE.MeshStandardMaterial({ map: medTex }));
+      else if (type === 'ammo') item = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.32), new THREE.MeshStandardMaterial({ map: ammoTex }));
+      else item = gunMesh(type, 1.9);
+      item.position.y = 0.8; g.add(item);
+      const col = type === 'med' ? '#5dff8f' : type === 'ammo' ? '#ffd23f' : '#ff8a3d';
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.75, 32).rotateX(-Math.PI / 2), ringMat(col)); ring.position.y = 0.04; g.add(ring);
+      g.position.set(x, y, z); scene.add(g);
+      const p = { type, x, z, g, item, back: 0, icon: { x, z, c: col, r: 2.6 } };
+      this.pickups.push(p); icons.push(p.icon);
+    };
+    const types = ['pistol', 'shotgun', 'shotgun', 'rifle', 'rifle', 'ammo', 'ammo', 'ammo', 'ammo', 'med', 'med', 'med'];
+    for (let i = 3; i <= N - 3; i++) for (let j = 3; j <= N - 3; j++) {
+      if (r() > 0.42) continue;
+      const sx = r() < 0.5 ? -1 : 1, sz = r() < 0.5 ? -1 : 1, x = roadPos(i) + sx * 10.6, z = roadPos(j) + sz * 10.6;
+      if (pointBlocked(x, z, 0.6)) continue;
+      make(types[Math.floor(r() * types.length)], x, z);
+    }
+    // prayer mats: one at the masjid, one at the tower, the rest spread across the city
+    const rugTex = canvasTex(128, 256, (c, w, h) => {
+      c.fillStyle = '#7a1424'; c.fillRect(0, 0, w, h); c.strokeStyle = '#e2b14a'; c.lineWidth = 8; c.strokeRect(8, 8, w - 16, h - 16);
+      c.lineWidth = 4; c.beginPath(); c.moveTo(28, 96); c.quadraticCurveTo(64, 20, 100, 96); c.lineTo(100, 220); c.lineTo(28, 220); c.closePath(); c.stroke();
+      c.fillStyle = '#1f5c4a'; c.fillRect(40, 110, 48, 98); c.fillStyle = '#e2b14a'; for (let i = 0; i < 6; i++) c.fillRect(20 + i * 18, 236, 6, 12);
+    });
+    const matSpots = [G.mosqueSpot, { x: TOWER.x + 12, z: TOWER.z - 12 }];
+    for (let k = 0; k < 40 && matSpots.length < 11; k++) {
+      const i = 2 + Math.floor(r() * (N - 4)), j = 2 + Math.floor(r() * (N - 4)), x = roadPos(i) + (r() < 0.5 ? -1 : 1) * 10.5, z = roadPos(j) + (r() < 0.5 ? -1 : 1) * 14;
+      if (!pointBlocked(x, z, 0.8) && matSpots.every((m) => m && hyp(m.x, m.z, x, z) > 160)) matSpots.push({ x, z });
+    }
+    for (const s of matSpots) {
+      if (!s) continue;
+      const y = groundY(s.x, s.z), g = new THREE.Group();
+      const rug = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 })); rug.position.y = 0.03; g.add(rug);
+      const glow = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.75, 40).rotateX(-Math.PI / 2), ringMat('#3fe0c8')); glow.position.y = 0.05; g.add(glow);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 7, 6), ringMat('#3fe0c8')); beam.position.y = 3.5; g.add(beam);
+      g.position.set(s.x, y, s.z); scene.add(g);
+      const m = { x: s.x, z: s.z, g, glow, icon: { x: s.x, z: s.z, c: '#3fe0c8', r: 4.5, edge: true } };
+      this.mats.push(m); icons.push(m.icon);
+    }
+    G.mapIcons = icons;
+  },
+  // ================= inventory =================
+  give(kind, ammo) {
+    const d = GUNS[kind];
+    if (!this.inv[kind]) { this.inv[kind] = { mag: d.mag, res: Math.min(d.max, ammo) }; this.equip(kind); return true; }
+    const s = this.inv[kind]; if (s.res >= d.max) return false;
+    s.res = Math.min(d.max, s.res + ammo); return true;
+  },
+  equip(kind) {
+    if (!this.inv[kind]) return;
+    this.cur = kind; this.reloadT = 0; G.armed = true; Sound.tone(500, 0.05, 'square', 0.05);
+    const h = Player.human;
+    if (this.heldGun) this.heldGun.parent && this.heldGun.parent.remove(this.heldGun);
+    this.heldGun = gunMesh(kind); this.heldGun.position.set(0, -0.56, 0.08); this.heldGun.rotation.x = -Math.PI / 2;
+    h.armR.add(this.heldGun); this.heldOn = h;
+    this.updateWeaponHud();
+  },
+  dropAll() {
+    this.inv = {}; this.cur = null; G.armed = false;
+    if (this.heldGun && this.heldGun.parent) this.heldGun.parent.remove(this.heldGun);
+    this.heldGun = null; this.updateWeaponHud();
+  },
+  updateWeaponHud() {
+    const el = $('wpn'); if (!el) return;
+    const c = this.cur && this.inv[this.cur];
+    $('wName').textContent = this.cur ? GUNS[this.cur].name : 'Fists';
+    $('wAmmo').textContent = c ? `${c.mag} / ${c.res}` : 'F punch · V kick';
+    $('wSlots').innerHTML = ORDER.map((k) => `<span class="${this.inv[k] ? (k === this.cur ? 'on' : 'has') : ''}">${GUNS[k].slot}</span>`).join('');
+    $('wReload').classList.toggle('hide', !(this.reloadT > 0));
+  },
+  // ================= every frame =================
+  update(dt) {
+    if (!this.on) return;
+    const busy = G.lock || G.cutCam || G.typing || G.paused;
+    // keep the gun in the current body's hand (outfits can swap the model)
+    if (this.heldGun && this.heldOn !== Player.human) this.equip(this.cur);
+    if (this.heldGun) this.heldGun.visible = !Player.car && !this.downed;
+    G.armed = !!this.cur && !Player.car && !Player.plane && !this.downed && !G.praying;
+    this.updateShooting(dt, busy);
+    this.updateMelee();
+    this.updatePickups(dt);
+    this.updateTracers(dt);
+    this.updateEnts(dt);
+    if (Net.isHost() && !this.paused) this.simulate(dt);
+    // hp bar
+    const hp = Math.max(0, Fight.hp), bar = $('hpFill'); bar.style.width = hp + '%'; bar.classList.toggle('low', hp < 30);
+    $('xhair').classList.toggle('hide', !G.armed || busy || (Player.car && !Player.rideCar));
+    if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) $('xhair').classList.remove('hit'); }
+    if (this.pad) this.pad.material.opacity = this.padOn ? 0.5 + Math.sin(G.t * 5) * 0.3 : 0;
+  },
+  // ---- guns ----
+  updateShooting(dt, busy) {
+    this.cd -= dt;
+    if (!this.cur) return;
+    const d = GUNS[this.cur], s = this.inv[this.cur];
+    if (!busy) {
+      for (const k of ORDER) if (hit('Digit' + GUNS[k].slot) && this.inv[k] && k !== this.cur) this.equip(k);
+      if (hit('KeyQ') && Player.rideCar) this.cycleGun();
+      if (G.pressed.Swap) this.cycleGun();
+      if ((hit('KeyR') && !Player.car) || G.pressed.Reload) this.startReload();
+    }
+    if (this.reloadT > 0) {
+      this.reloadT -= dt;
+      if (this.reloadT <= 0) { const need = d.mag - s.mag, take = Math.min(need, s.res); s.mag += take; s.res -= take; Sound.tone(700, 0.05, 'square', 0.05); this.updateWeaponHud(); }
+      return;
+    }
+    if (!G.armed || busy) return;
+    const trig = d.auto ? (G.mouse.down && document.pointerLockElement) || G.tbtn.shoot : G.pressed.Click && document.pointerLockElement || G.pressed.Shoot || (G.tbtn.shoot && d.auto);
+    if (!trig || this.cd > 0) return;
+    if (s.mag <= 0) { if (s.res > 0) this.startReload(); else { Sound.tone(220, 0.05, 'square', 0.05); this.cd = 0.3; HUD.toast('Out of ammo. Find an ammo box or switch weapons.', ''); } return; }
+    this.cd = d.rate; s.mag--; this.fire(d); this.updateWeaponHud();
+    if (s.mag === 0 && s.res > 0) setTimeout(() => this.startReload(), 250);
+  },
+  cycleGun() { const owned = ORDER.filter((k) => this.inv[k]); if (owned.length > 1) this.equip(owned[(owned.indexOf(this.cur) + 1) % owned.length]); },
+  startReload() { const d = GUNS[this.cur], s = this.cur && this.inv[this.cur]; if (!s || this.reloadT > 0 || s.mag >= d.mag || s.res <= 0) return; this.reloadT = d.reload; Sound.tone(300, 0.08, 'square', 0.04); this.updateWeaponHud(); },
+  fire(d) {
+    const cam = G.camera, o = cam.position.clone(), dir = new THREE.Vector3(); cam.getWorldDirection(dir);
+    Sound.shot(this.cur); Player.shake = Math.max(Player.shake, this.cur === 'shotgun' ? 0.5 : 0.18);
+    // muzzle
+    const mz = new THREE.Vector3(); if (this.heldGun) this.heldGun.getWorldPosition(mz); else mz.copy(Player.pos).setY(1.4);
+    mz.addScaledVector(dir, 0.45);
+    G.fx && G.fx.emit('flash', mz.x, mz.y, mz.z, 1, 0.05, 0);
+    // aim assist toward the nearest infected in a small cone (bigger on touch screens)
+    const cone = G.touch ? 0.12 : 0.045; let best = null, bd = cone;
+    for (const e of this.ents.values()) {
+      if (e.st === 2 || !e.alive) continue;
+      const tx = e.pos.x - o.x, ty = e.pos.y + 1.2 - o.y, tz = e.pos.z - o.z, l = Math.hypot(tx, ty, tz);
+      if (l > d.range) continue;
+      const a = Math.acos(clamp((tx * dir.x + ty * dir.y + tz * dir.z) / l, -1, 1));
+      if (a < bd) { bd = a; best = { tx: tx / l, ty: ty / l, tz: tz / l }; }
+    }
+    if (best) dir.set(dir.x * 0.4 + best.tx * 0.6, dir.y * 0.4 + best.ty * 0.6, dir.z * 0.4 + best.tz * 0.6).normalize();
+    for (let p = 0; p < d.pellets; p++) {
+      const v = dir.clone(); v.x += (Math.random() - 0.5) * d.spread * 2; v.y += (Math.random() - 0.5) * d.spread * 2; v.z += (Math.random() - 0.5) * d.spread * 2; v.normalize();
+      const wall = Math.min(d.range, rayHit(o.x, o.y, o.z, v.x, v.y, v.z, d.range));
+      let hitE = null, ht = wall;
+      for (const e of this.ents.values()) {
+        if (e.st === 2 || !e.alive) continue;
+        // closest point of the ray to the person's vertical axis
+        const ex = e.pos.x - o.x, ez = e.pos.z - o.z, hl = v.x * v.x + v.z * v.z || 1e-6;
+        const t = (ex * v.x + ez * v.z) / hl * 1; if (t < 0 || t > ht) continue;
+        const cx = o.x + v.x * t - e.pos.x, cz = o.z + v.z * t - e.pos.z, y = o.y + v.y * t - e.pos.y;
+        if (cx * cx + cz * cz < (e.kind === KIND.RAYYAN ? 0.36 : 0.25) && y > 0 && y < 1.95) { ht = t; hitE = e; }
+      }
+      const end = o.clone().addScaledVector(v, ht);
+      if (p < 3) this.tracer(mz, end);
+      if (hitE) {
+        G.fx && G.fx.emit('velvet', end.x, end.y, end.z, 6, 0.2, 2.5);
+        this.damage(hitE, d.dmg, v.x, v.z);
+        $('xhair').classList.add('hit'); this.hitT = 0.12; Sound.tone(1400, 0.03, 'square', 0.03);
+      } else if (wall < d.range) G.fx && G.fx.emit('spark', end.x, end.y, end.z, 4, 0.1, 3);
+    }
+  },
+  tracer(a, b) {
+    const t = this.tracers[this.ti = (this.ti + 1) % this.tracers.length];
+    const pos = t.l.geometry.attributes.position; pos.setXYZ(0, a.x, a.y, a.z); pos.setXYZ(1, b.x, b.y, b.z); pos.needsUpdate = true;
+    t.l.visible = true; t.t = 0.07; t.l.material.opacity = 0.9;
+  },
+  updateTracers(dt) { for (const t of this.tracers) if (t.t > 0) { t.t -= dt; t.l.material.opacity = Math.max(0, t.t / 0.07) * 0.9; if (t.t <= 0) t.l.visible = false; } },
+  // punches and kicks also knock the infected back
+  updateMelee() {
+    const m = Fight.move; if (!m || !m.landed || m._z) return; m._z = true;
+    const fx = Math.sin(Player.heading), fz = Math.cos(Player.heading), dmg = m.type === 'kick' || m.type === 'flykick' ? 1.6 : m.type === 'upper' ? 1.3 : 0.9;
+    for (const e of this.ents.values()) {
+      if (e.st === 2 || !e.alive) continue;
+      const dx = e.pos.x - Player.pos.x, dz = e.pos.z - Player.pos.z, d = Math.hypot(dx, dz);
+      if (d < 1.9 && (dx * fx + dz * fz) / (d || 1) > 0.2) { this.damage(e, dmg, fx, fz, 1.2); Sound.punch && Sound.punch(); }
+    }
+  },
+  damage(e, d, kx, kz, push = 0.35) {
+    e.flinch = 0.18; e.pos.x += kx * push; e.pos.z += kz * push;
+    if (Net.isHost()) this.hurtEnt(e, d, kx, kz, Net.id);
+    else Net.send('zd', { id: e.id, d: +d.toFixed(2), kx: +kx.toFixed(2), kz: +kz.toFixed(2) });
+  },
+  // ---- pickups ----
+  updatePickups(dt) {
+    const me = Player.pos, t = G.t;
+    for (const p of this.pickups) {
+      if (p.back > 0) { if (t > p.back) { p.back = 0; p.g.visible = true; p.icon.r = 2.6; } else continue; }
+      if (hyp(me.x, me.z, p.x, p.z) > 90) continue;
+      p.item.rotation.y += dt * 1.6; p.item.position.y = 0.8 + Math.sin(t * 2.4 + p.x) * 0.1;
+      if (this.downed || Player.car || hyp(me.x, me.z, p.x, p.z) > 1.6) continue;
+      let ok = false, msg = '';
+      if (p.type === 'med') { if (Fight.hp < 100) { Fight.hp = Math.min(100, Fight.hp + 45); ok = true; msg = '+45 health'; } }
+      else if (p.type === 'ammo') { for (const k of ORDER) if (this.inv[k]) ok = this.give(k, GUNS[k].mag * 2) || ok; msg = 'Ammo'; if (!Object.keys(this.inv).length) ok = false; }
+      else { const had = !!this.inv[p.type]; ok = this.give(p.type, GUNS[p.type].mag * 2); msg = had ? `${GUNS[p.type].name} ammo` : `Picked up the ${GUNS[p.type].name.toLowerCase()} · ${GUNS[p.type].slot} to equip`; if (!had) this.equip(p.type); }
+      if (ok) { p.g.visible = false; p.back = t + 45; p.icon.r = 0; Sound.coin(); HUD.toast(msg, 'good'); this.updateWeaponHud(); }
+    }
+  },
+  nearestMat(x, z) { let b = null, bd = 1e9; for (const m of this.mats) { const d = hyp(x, z, m.x, m.z); if (d < bd) { bd = d; b = m; } } return { m: b, d: bd }; },
+  // ================= the infected (rendering, everyone) =================
+  makeEnt(id, kind) {
+    const h = makeHuman(lookFor(kind)); scene.add(h.root);
+    if (kind === KIND.RAYYAN) h.root.scale.setScalar(1.12);
+    const e = { id, kind, h, pos: new THREE.Vector3(), tpos: null, heading: 0, th: 0, st: 0, alive: true, downT: 0, flinch: 0, atk: 0, speed: 0, sp: 0 };
+    this.ents.set(id, e); return e;
+  },
+  dropEnt(e) { scene.remove(e.h.root); this.ents.delete(e.id); },
+  // packets from the host
+  onPacket(m) {
+    if (Net.isHost()) return;
+    this.lastPacket = G.t; const seen = new Set();
+    for (const [id, x, z, h, st, kind] of m.l) {
+      seen.add(id);
+      let e = this.ents.get(id); const fresh = !e;
+      if (!e) e = this.makeEnt(id, kind);
+      e.tpos = { x: x / 10, z: z / 10 }; e.th = h / 100; e.st = st;
+      if (fresh) { e.pos.set(e.tpos.x, groundY(e.tpos.x, e.tpos.z), e.tpos.z); e.heading = e.th; }
+    }
+    for (const e of [...this.ents.values()]) if (!seen.has(e.id)) this.dropEnt(e);
+    this.setBoss(m.b);
+  },
+  setBoss(b) {
+    const el = $('bossBar');
+    if (!b) { el.classList.add('hide'); return; }
+    el.classList.remove('hide'); $('bossFill').style.width = Math.max(0, (b[0] / b[1]) * 100) + '%';
+  },
+  updateEnts(dt) {
+    const host = Net.isHost();
+    for (const e of this.ents.values()) {
+      if (!host && e.tpos) {
+        e.sp = hyp(e.pos.x, e.pos.z, e.tpos.x, e.tpos.z) / Math.max(dt, 1e-3);
+        e.pos.x = damp(e.pos.x, e.tpos.x, 9, dt); e.pos.z = damp(e.pos.z, e.tpos.z, 9, dt); e.pos.y = groundY(e.pos.x, e.pos.z);
+        e.heading = dampAngle(e.heading, e.th, 10, dt);
+      }
+      this.pose(e, dt, host ? e.speed : Math.min(e.sp, 6));
+    }
+  },
+  pose(e, dt, speed) {
+    const h = e.h, r = h.root;
+    r.position.copy(e.pos); r.rotation.y = e.heading;
+    if (e.st === 2) { // knocked down
+      e.downT += dt; r.rotation.x = damp(r.rotation.x, -Math.PI / 2, 8, dt); r.position.y = e.pos.y + 0.25 - Math.max(0, e.downT - 8) * 0.25;
+      return;
+    }
+    if (e.st === 3) { r.rotation.x = damp(r.rotation.x, 0, 3, dt); h.anim(0, dt); return; } // cured, standing up
+    r.rotation.x = 0; e.downT = 0;
+    h.anim(speed, dt);
+    if (e.kind === KIND.GOON) return;
+    // arms out, head forward, a lurching walk
+    const w = Math.sin(G.t * 3 + e.id) * 0.12;
+    h.armL.rotation.x = -1.4 + w; h.armR.rotation.x = -1.3 - w; h.body.rotation.x = 0.2 + (e.flinch > 0 ? -0.35 : 0);
+    if (e.st === 1) { const k = Math.sin(G.t * 9 + e.id) ; h.armL.rotation.x = -1.9 + k * 0.6; h.armR.rotation.x = -1.9 - k * 0.6; }
+    e.flinch = Math.max(0, e.flinch - dt);
+  },
+  // ================= host simulation =================
+  setDirector(d) { this.dir = d; this.spawnT = 0; },
+  clearEnts() { for (const e of [...this.ents.values()]) this.dropEnt(e); this.setBoss(null); },
+  crewTargets() {
+    const out = [];
+    if (!this.downed && !G.cutCam) out.push({ id: Net.id, pos: Player.car ? Player.car.pos : Player.pos, car: Player.car || Player.rideCar });
+    for (const r of Object.values(G.remotes || {})) if (r.tgt && !r.tgt.dn) out.push({ id: r.id, pos: r.pos, car: r.car, remote: r });
+    return out;
+  },
+  spawnOne(kind, x, z) {
+    const e = this.makeEnt(this.nextId++, kind);
+    e.pos.set(x, groundY(x, z), z); e.hp = kind === KIND.RAYYAN ? this.bossHp : kind === KIND.GOON ? 4 : rand(2, 3.2);
+    e.maxHp = e.hp; e.run = kind !== KIND.RAYYAN && Math.random() < (this.dir ? this.dir.runners : 0.2);
+    e.vmax = kind === KIND.RAYYAN ? 4.2 : kind === KIND.GOON ? 4.6 : e.run ? rand(3.6, 4.6) : rand(1.3, 2.1);
+    e.groanT = rand(2, 9);
+    return e;
+  },
+  spawnAround(cx, cz, rMin, rMax) {
+    for (let k = 0; k < 10; k++) {
+      const a = Math.random() * Math.PI * 2, d = rand(rMin, rMax), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+      if (!pointBlocked(x, z, 0.6) && Math.abs(x) < 900 && Math.abs(z) < 900) return this.spawnOne(Math.floor(Math.random() * 6), x, z);
+    }
+  },
+  simulate(dt) {
+    const targets = this.crewTargets(), n = Net.list().length || 1;
+    // spawn director
+    const D = this.dir;
+    if (D && targets.length) {
+      const live = [...this.ents.values()].filter((e) => e.st !== 2 && e.kind < 7).length;
+      const max = Math.min(42, Math.round(D.max * (0.75 + 0.3 * n)));
+      this.spawnT -= dt;
+      if (live < max && this.spawnT <= 0) {
+        this.spawnT = D.rate / (0.8 + 0.25 * n);
+        const c = D.at ? D.at : pick(targets).pos;
+        this.spawnAround(c.x, c.z, D.rMin || 34, D.rMax || 62);
+      }
+    }
+    // move, attack, get hit by cars
+    const cars = [];
+    if (Player.car) cars.push(Player.car);
+    for (const r of Object.values(G.remotes || {})) if (r.car) cars.push(r.car);
+    const list = [...this.ents.values()];
+    for (const e of list) {
+      if (e.st === 2) { if (e.downT > 10) this.dropEnt(e); continue; }
+      if (e.st === 3) continue;
+      let best = null, bd = 1e9;
+      for (const t of targets) { const d = hyp(t.pos.x, t.pos.z, e.pos.x, e.pos.z); if (d < bd) { bd = d; best = t; } }
+      if (!best) { e.speed = 0; continue; }
+      if (bd > 160 && !D?.at && e.kind < 7) { this.dropEnt(e); continue; }
+      const dx = best.pos.x - e.pos.x, dz = best.pos.z - e.pos.z, want = Math.atan2(dx, dz);
+      e.heading = dampAngle(e.heading, want, 6, dt);
+      const reach = e.kind === KIND.RAYYAN ? 1.6 : 1.15;
+      if (e.atk > 0) {
+        e.atk -= dt; e.speed = 0; e.st = 1;
+        if (e.atk <= 0) {
+          e.st = 0;
+          if (bd < reach + 0.4 && !(best.car && Math.abs(best.car.speed) > 3)) {
+            const dmg = e.kind === KIND.RAYYAN ? 18 : e.kind === KIND.GOON ? 11 : e.run ? 7 : 9;
+            if (best.id === Net.id) this.hurtMe(dmg, e.pos); else Net.send('zhit', { to: best.id, d: dmg, x: +e.pos.x.toFixed(1), z: +e.pos.z.toFixed(1) });
+          }
+        }
+      } else if (bd < reach) { e.atk = e.kind === KIND.RAYYAN ? 0.65 : 0.5; }
+      else {
+        const sp = e.vmax * (e.flinch > 0 ? 0.2 : 1); e.speed = sp; e.st = 0;
+        e.pos.x += Math.sin(e.heading) * sp * dt; e.pos.z += Math.cos(e.heading) * sp * dt;
+      }
+      e.groanT -= dt; if (e.groanT <= 0) { e.groanT = rand(4, 12); if (hyp(e.pos.x, e.pos.z, Player.pos.x, Player.pos.z) < 25) Sound.groan(); }
+      // cars plough through them
+      for (const c of cars) {
+        const sp = Math.abs(c.speed); if (sp < 6) continue;
+        if (hyp(c.pos.x, c.pos.z, e.pos.x, e.pos.z) < 2.1) { this.hurtEnt(e, e.kind === KIND.RAYYAN ? 3 : 99, Math.sin(c.heading), Math.cos(c.heading), 'car'); G.fx && G.fx.emit('velvet', e.pos.x, 1, e.pos.z, 10, 0.4, 4); Sound.thud(); break; }
+      }
+    }
+    // keep them apart and out of walls
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i]; if (a.st === 2 || !this.ents.has(a.id)) continue;
+      for (let j = i + 1; j < list.length; j++) {
+        const b = list[j]; if (b.st === 2) continue;
+        const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d2 = dx * dx + dz * dz;
+        if (d2 < 0.56 && d2 > 1e-6) { const d = Math.sqrt(d2), p = (0.75 - d) / 2; a.pos.x -= (dx / d) * p; a.pos.z -= (dz / d) * p; b.pos.x += (dx / d) * p; b.pos.z += (dz / d) * p; }
+      }
+      resolveCircle(a.pos, 0.35); a.pos.y = groundY(a.pos.x, a.pos.z);
+    }
+    // broadcast
+    this.sendT -= dt;
+    if (this.sendT <= 0) {
+      this.sendT = 0.1;
+      const l = []; for (const e of this.ents.values()) l.push([e.id, Math.round(e.pos.x * 10), Math.round(e.pos.z * 10), Math.round(e.heading * 100), e.st, e.kind]);
+      const boss = this.boss && this.ents.has(this.boss.id) ? [Math.max(0, Math.round(this.boss.hp)), Math.round(this.boss.maxHp)] : null;
+      Net.send('z', { l, b: boss }); this.setBoss(boss);
+    }
+  },
+  hurtEnt(e, d, kx, kz, by) {
+    if (!e || e.st === 2 || e.st === 3) return;
+    e.hp -= d; e.flinch = 0.2;
+    if (e.kind === KIND.RAYYAN && e.hp <= 0) { e.hp = 0; e.st = 2; e.speed = 0; this.onBossDown && this.onBossDown(); return; }
+    if (e.hp <= 0) {
+      e.st = 2; e.speed = 0; e.downT = 0; this.kills++;
+      e.pos.x += kx * (by === 'car' ? 3 : 0.6); e.pos.z += kz * (by === 'car' ? 3 : 0.6);
+      this.onKill && this.onKill(e);
+    }
+  },
+  hurtMe(d, from) {
+    if (this.downed || G.cutCam || G.praying && false) return;
+    Fight.hurt(d, from);
+  },
+  // ---- boss ----
+  spawnBoss(at, goons) {
+    const n = Net.list().length || 1;
+    this.bossHp = Math.round(26 * (0.7 + 0.45 * n));
+    this.boss = this.spawnOne(KIND.RAYYAN, at.x, at.z);
+    for (let i = 0; i < goons; i++) { const a = (i / goons) * Math.PI * 2; this.spawnOne(KIND.GOON, at.x + Math.cos(a) * 6, at.z + Math.sin(a) * 6); }
+  },
+  // ---- the cure: everyone in view becomes themselves again ----
+  cure() {
+    for (const e of this.ents.values()) {
+      const look = e.kind === KIND.RAYYAN ? LOOKS.rayyan : e.kind === KIND.GOON ? LOOKS.goon : LOOKS[pick(CURED)];
+      const p = e.h.root.position.clone(), ry = e.h.root.rotation.y; scene.remove(e.h.root);
+      e.h = makeHuman(look); scene.add(e.h.root); e.h.root.position.copy(p); e.h.root.rotation.set(-Math.PI / 2, ry, 0); e.st = 3;
+    }
+    this.dir = null;
+  },
+};
