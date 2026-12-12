@@ -6,7 +6,7 @@ A 3D open-world story game that runs in the browser. No install, no build step.
 
 Yusuf Paracha is the most honest young man in the Old Quarter. He prays on time, runs deliveries for his mother's grocery and has never told a lie. Then an old friend rolls up in a red sports car and offers him five hundred dollars to drop off one package. Just this once.
 
-Over six chapters Yusuf slides from halal to haram: a shady delivery, a street race, lying to his mother, stealing a car, collecting debts for a loan shark. A soul meter tracks how far he has fallen, and the city's colours drain and turn red as it climbs. The last chapter ends in a choice, with two endings.
+Over seven chapters Yusuf slides from halal to haram: a shady delivery that turns out to be drugs, a street race, lying to his mother, stealing a car, a Velvet shipment and a car chase for a mob boss, collecting debts. A soul meter tracks how far he has fallen, and the city's colours drain and turn red as it climbs. The last chapter ends in a choice, with two endings.
 
 ## Features
 
@@ -14,7 +14,7 @@ Over six chapters Yusuf slides from halal to haram: a shady delivery, a street r
 - Walk, run and drive. Arcade car handling with drifting, a chase camera and eight vehicle types
 - Traffic that follows the roads, pedestrians, parked cars you can steal (once Yusuf has fallen far enough) and a police wanted system
 - Day-to-night lighting: noon, sunset, night and a rainy midnight, with lit windows, street lamps, neon and bloom
-- Six chapters and nine missions, voiced through dialogue, phone calls and choices, plus a free-roam mode with lost wallets to find (return them or keep the cash)
+- Seven chapters and ten missions, voiced through dialogue, phone calls and choices, plus a free-roam mode with lost wallets to find (return them or keep the cash)
 - Minimap, full city map, autosave, and touch controls for phones
 - All sound is synthesised in the browser, with no audio files
 

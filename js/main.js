@@ -27,6 +27,8 @@ const Grade = {
       else c = texture2D(tDiffuse, vUv).rgb;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, uSat) * uTint;
+      vec3 cc = clamp(c, 0.0, 1.0); c = mix(c, cc * cc * (3.0 - 2.0 * cc), 0.18);
+      c *= mix(vec3(0.97, 1.0, 1.04), vec3(1.04, 1.0, 0.95), smoothstep(0.2, 0.8, l));
       c *= 1.0 - uVig * smoothstep(0.25, 0.85, length(d * vec2(1.25, 1.0)));
       c += (h(vUv * 1000.0 + uTime) - 0.5) * uGrain * (0.3 + l);
       c = mix(c, c * vec3(1.4, 0.35, 0.35) + vec3(0.05, 0.0, 0.0), uPulse * 0.5);
