@@ -14,11 +14,12 @@ Over seven chapters Yusuf slides from halal to haram: a shady delivery that turn
 
 - A big procedural city: 18 × 18 blocks (about 1.5 km across). The Old Quarter, downtown, a neon casino strip and the docks sit in the middle, surrounded by the Hills, West Towers, Palm Gardens, the Westside, the South End and the Yards, all ringed by desert and mountains
 - Walk, run and drive. Arcade car handling with drifting, a chase camera and eight vehicle types
+- Cars with see-through tinted glass, roof pillars, seats, a dashboard and a steering wheel, and a driver you can see at the wheel. The driver's door swings open when you get in, get out or drag someone out
 - Crash damage that builds up: panels dent where you hit, glass cracks, lights break, the engine smokes and then catches fire. Get out in time, because a burning car explodes, flips, throws its wheels and sets off cars nearby
 - Jointed characters with bending knees and elbows and a smooth walk-to-run gait, on streets with worn asphalt, paving, kerbs, weathered buildings and leafy trees
 - Busy traffic that follows the roads, and pedestrians you can fight: motion-captured punches, kicks, blocks and dodge rolls
 - Carjacking with an animation: Yusuf pulls the driver out onto the road, or smashes the window of a parked car, then drives off
-- A haram level instead of plain wanted stars, from SUS up to RAYYAN MODE. Police respond after a delay, one car with a cop or two at one star, more cars and drawn guns higher up. They search where you were last seen, so breaking line of sight and switching cars gets you away
+- A haram level instead of plain wanted stars, from SUS up to RAYYAN MODE. Police respond after a delay, one car with a cop or two at one star, more cars and drawn guns higher up. They search where you were last seen and check nearby hiding spots, so breaking line of sight, switching cars or hiding gets you away. Pull into a covered parking bay and sit still, or climb into a dumpster on foot (both show on the minimap while you're wanted); a cop has to come right up to the spot to find you. The haram level climbs fast at first and slows as it rises, so maxing it out takes real commitment
 - Cops pull over, get out and chase on foot: cuffs at one star, pistols from two
 - A police scanner that calls out your car in a few words (colour, model, one thing that stands out) without talking over everything
 - Walk-in stores: Quick Mart, Gold Souq jewellers and Phone Plus. Buy things the halal way, or shoplift, rob the till and smash the cases
@@ -31,7 +32,7 @@ Over seven chapters Yusuf slides from halal to haram: a shady delivery that turn
 - Thobes and abayas that move with the legs instead of letting them poke through
 - Minimap, full city map, autosave, and touch controls for phones
 - Title-screen music: a slow night-drive groove in a Hijaz scale, with hand drums and an oud-like melody
-- Every line of dialogue is voice-acted (Kokoro TTS), phone calls come through a phone speaker, and the police dispatcher talks over a crackly radio. Voices have their own volume slider
+- Short, punchy dialogue, and every line is voice-acted (Kokoro TTS with misaki pronunciation and South Asian voices), phone calls come through a phone speaker, and the police dispatcher talks over a crackly radio. Voices have their own volume slider
 - Music and sound effects are synthesised in the browser
 
 ## Controls

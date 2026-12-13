@@ -1,3 +1,4 @@
+import { Hideouts } from './hideouts.js';
 import { G, THREE, hit, nextFrame, sleep } from './core.js';
 import { buildWorld, updateWorld, setPhase, Env } from './world.js';
 import { Actors } from './actors.js';
@@ -278,7 +279,7 @@ async function boot() {
     if (document.fonts) await Promise.race([document.fonts.load('40px Anton').then(() => document.fonts.ready), sleep(2500)]).catch(() => {});
     progress(0.15, 'Laying out the streets…'); await nextFrame();
     buildWorld(scene, progress); await nextFrame();
-    Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene); FX.init(scene); Plane.init(scene); Outbreak.init(scene); Crew.init(scene); Police.init(scene); Shops.init(scene);
+    Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene); FX.init(scene); Plane.init(scene); Outbreak.init(scene); Crew.init(scene); Police.init(scene); Shops.init(scene); Hideouts.init(scene);
     G.lockPointer = lockPointer; G.sound = Sound; G.toastCar = (m) => HUD.toast(m, 'good');
     Online.init({ startCrew, back: () => $('title').classList.remove('hide') });
     G.focus = titleFocus; Actors.respawnAll(titleFocus);

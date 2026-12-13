@@ -348,8 +348,8 @@ export const Fight = {
     const occupied = v.kind === 'traffic';
     v.kind = 'parked'; v.ai = null; v.speed = 0; v.vx = v.vz = 0;
     const lx = Math.cos(v.heading), lz = -Math.sin(v.heading);
-    let side = 1;
-    if (pointBlocked(v.pos.x + lx * 1.7, v.pos.z + lz * 1.7, 0.35)) side = -1;
+    let side = -1; // the driver's door
+    if (pointBlocked(v.pos.x - lx * 1.7, v.pos.z - lz * 1.7, 0.35)) side = 1;
     const door = { x: v.pos.x + lx * 1.55 * side + v.fx * 0.35, z: v.pos.z + lz * 1.55 * side + v.fz * 0.35 };
     const j = this.jack = { v, t: 0, occupied, side, door, from: P.pos.clone(), lx, lz, done: false };
     if (occupied) {
@@ -385,7 +385,7 @@ export const Fight = {
         h.legL.rotation.x = -0.35 * S1(pull); h.legR.rotation.x = 0.3 * S1(pull); h.kneeR && (h.kneeR.rotation.x = 0.4 * S1(pull));
         if (u > 0.3 && !j.grabbed) { j.grabbed = true; HUD.bubble(pick(['Get OUT!', 'Out of the car!', 'Move!']), { pos: P.pos, h: P.human }, 1.4); }
         if (u > 0.45 && !j.thrown) {
-          j.thrown = true; dr.h.root.visible = true; Sound.thud();
+          j.thrown = true; dr.h.root.visible = true; Sound.thud(); v.driverOut = true; v.openDoor(j.side, 1.2);
           dr.from = { x: v.pos.x + j.lx * 0.5 * j.side, z: v.pos.z + j.lz * 0.5 * j.side };
           const away = j.side * 2.6; dr.to = { x: j.door.x + j.lx * away * 0.6 - v.fx * 1.1, z: j.door.z + j.lz * away * 0.6 - v.fz * 1.1 };
           if (pointBlocked(dr.to.x, dr.to.z, 0.3)) dr.to = { x: j.door.x - v.fx * 1.6, z: j.door.z - v.fz * 1.6 };
@@ -414,6 +414,7 @@ export const Fight = {
   },
   enterJacked(t, dur) {
     const j = this.jack, P = Player, v = j.v, k = clamp(t / dur, 0, 1), h = P.human;
+    v.openDoor(j.side, 0.35); // held open while he climbs in, then it swings shut
     // duck and slide in through the door, then the door slams
     h.body.rotation.x = 0.5 * S1(Math.min(1, k * 1.3)); h.body.position.y = -0.25 * S1(k);
     h.legL.rotation.x = -0.9 * S1(k); h.kneeL && (h.kneeL.rotation.x = 1.1 * S1(k));

@@ -151,6 +151,7 @@ export const Police = {
   },
   officerDown(b) { { const a = areaOf(b.pos.x, b.pos.z); Scanner.say(`Officer down in ${a}!`, 2, ['Officer down in', a]); } },
   update(dt) {
+    if (G.hideouts) G.hideouts.update();
     const P = Player, pp = P.car ? P.car.pos : P.pos, W = G.wanted;
     Scanner.update(dt);
     for (const t of tracers) if (t.t > 0) { t.t -= dt; t.l.material.opacity = Math.max(0, t.t / 0.07) * 0.9; if (t.t <= 0) t.l.visible = false; }
@@ -179,13 +180,13 @@ export const Police = {
     const check = this.losT <= 0; if (check) this.losT = 0.2;
     for (const v of Actors.police) {
       const d = hyp(v.pos.x, v.pos.z, pp.x, pp.z); nd = Math.min(nd, d);
-      if (check) v.sees = !v.copParked && d < SIGHT_CAR + W * 6 && los(v.pos.x, v.pos.z, pp.x, pp.z, d);
+      if (check) v.sees = !v.copParked && d < (G.hidden ? 7 : SIGHT_CAR + W * 6) && los(v.pos.x, v.pos.z, pp.x, pp.z, d);
       if (v.sees) seeNow = true;
     }
     for (const b of this.foot) {
       if (!b.alive) continue;
       const d = hyp(b.pos.x, b.pos.z, pp.x, pp.z); nd = Math.min(nd, d);
-      if (check) b.sees = b.mode !== 'down' && b.mode !== 'flung' && d < SIGHT_FOOT + W * 4 && los(b.pos.x, b.pos.z, pp.x, pp.z, d);
+      if (check) b.sees = b.mode !== 'down' && b.mode !== 'flung' && d < (G.hidden ? 3.5 : SIGHT_FOOT + W * 4) && los(b.pos.x, b.pos.z, pp.x, pp.z, d);
       if (b.sees) seeNow = true;
     }
     G.nearestCop = nd;
@@ -211,7 +212,8 @@ export const Police = {
       // standing at the scene isn't escaping: the clock runs once you've left the area or they've swept it
       const ls = this.lastSeen || pp, left = hyp(pp.x, pp.z, ls.x, ls.z) > 30 + W * 8;
       if (Actors.police.some((v) => hyp(v.pos.x, v.pos.z, ls.x, ls.z) < 25)) this.swept = true;
-      if (left || this.swept) this.unseenT += dt * (swapped ? 1.8 : 1) * far;
+      if (G.hidden) this.unseenT += dt * 1.6;
+      else if (left || this.swept) this.unseenT += dt * (swapped ? 1.8 : 1) * far;
       if (this.unseenT > 10 + W * 5) { this.evaded(); return; }
     }
     G.copSearch = !this.seen; G.copSeen = this.seen; G.copLose = this.seen ? 0 : this.unseenT / (10 + W * 5);
@@ -295,7 +297,10 @@ export const Police = {
       const ls = this.lastSeen || pp;
       if (!v.searchPt || hyp(v.pos.x, v.pos.z, v.searchPt.x, v.searchPt.z) < 12) {
         const near = hyp(v.pos.x, v.pos.z, ls.x, ls.z) < 25;
-        v.searchPt = near ? { x: ls.x + rand(-60, 60), z: ls.z + rand(-60, 60) } : { x: ls.x, z: ls.z };
+        // after the first sweep, every other unit goes to look inside the nearest hiding spots
+        const hs = G.hideouts && this.swept && v.unit % 2 === 0 ? G.hideouts.spots.filter((s) => hyp(s.x, s.z, ls.x, ls.z) < 200 && !(v.checked || []).includes(s)) : [];
+        if (hs.length) { const s = hs.reduce((a, b) => (hyp(a.x, a.z, ls.x, ls.z) < hyp(b.x, b.z, ls.x, ls.z) ? a : b)); (v.checked = v.checked || []).push(s); v.searchPt = { x: s.x, z: s.z }; }
+        else v.searchPt = near ? { x: ls.x + rand(-60, 60), z: ls.z + rand(-60, 60) } : { x: ls.x, z: ls.z };
       }
       tgt = roadTarget(v, v.searchPt.x, v.searchPt.z, 30); fast = false;
     }

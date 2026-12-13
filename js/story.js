@@ -261,7 +261,9 @@ async function follow(v, dest, label, o = {}) {
       if (hyp(v.pos.x, v.pos.z, t.x, t.z) < (last ? 6 : 12)) wp++;
       const arrived = wp >= R.length, wait = !Player.car || d > 70 || arrived;
       aiDrive(v, t, dt, st, wait ? 0 : d > 40 ? 15 : o.speed || 24);
-      marker.set(v.pos.x, v.pos.z, 3, '#4aa3ff'); G.objective = v.pos;
+      // on foot: point at YOUR car, not the one you're following
+      const oc = !Player.car && G.ownedCar && G.ownedCar.alive ? G.ownedCar : null, mk = oc ? oc.pos : v.pos;
+      marker.set(mk.x, mk.z, 3, oc ? mColor() : '#4aa3ff'); G.objective = mk;
       HUD.setObjective(!Player.car ? 'Get in your car' : `${label} · ${Math.round(d)} m`);
       if (o.tick) o.tick(d);
       if (Player.car && d > 160) { lost += dt; if (lost > 5) fail(o.lostMsg || 'You lost them.'); } else lost = 0;
@@ -281,7 +283,7 @@ const MISSIONS = [
           { from: [h.x + 420, 210, h.z - 380], to: [h.x + 260, 150, h.z - 240], look: [0, 30, 0], lookTo: [h.x + 60, 10, h.z - 40], dur: 5, text: 'Haram City. Towers, casinos, the docks, the Strip.', fov: 55 },
           { from: rel(h, hh, 70, 40, 45), to: rel(h, hh, 13, 5, 3.2), look: [h.x, 6, h.z], lookTo: [h.x, 1.6, h.z], dur: 5, text: 'And in the Old Quarter, the adhan still carries over the rooftops.' },
         ]); }
-      await narrate(['Yusuf Paracha was the most halal man in the Old Quarter.', "He prayed on time, worked his family's grocery, and had never once told a lie.", 'This is the story of how he lost all of it.']);
+      await narrate(["Yusuf Paracha was the most halal man in the Old Quarter.", "This is the story of how he lost all of it."]);
       // ---- how to play, part one: on foot ----
       await learn(`Move with [${K('fwd')}] [${K('left')}] [${K('back')}] [${K('right')}]. Move the mouse to look around.`, 'Take a walk', () => Player.speed > 1 && !Player.car, 1);
       await learn(`Hold [${K('run')}] while moving to run.`, 'Run', () => Player.speed > 5, 0.8);
@@ -291,8 +293,8 @@ const MISSIONS = [
       HUD.tip(`Follow the marker. Press [${K('use')}] to talk to people. [${K('map')}] opens the map.`);
       await talk(mom, "Walk to Mom's grocery shop (follow the marker)");
       HUD.tip(null);
-      await say([['Mom', 'Say salaam to your baby brother. He has been asking for you all morning.'], ['Faris', 'Yuyu! Yuyu!'], ['Mom', 'His first word, and it was your name. Not Mama. YOUR name.'], ['Yusuf', 'Assalamu alaikum, little man. Nobody will ever hurt you. Not while I am here.'], ['Faris', 'Ba!']], faris);
-      await say([['Mom', 'Yusuf, habibi! Three deliveries today, and the van is broken again.'], ['Yusuf', "No problem, Mama. I'll take Dad's old car."], ['Mom', 'Drive it gently. Your father loved that car more than he loved me.'], ['Mom', 'Auntie Fatima first. She called twice. Some boys have been hanging around outside her house.'], ['Mom', 'And come straight back, you hear me? Dhuhr is soon.'], ['Yusuf', 'Yes, Mama.']], mom);
+      await say([["Mom", "Say salaam to your baby brother."], ["Faris", "Yuyu! Yuyu!"], ["Yusuf", "Nobody will ever hurt you, little man. Not while I am here."]], faris);
+      await say([["Mom", "Three deliveries today, habibi. Take your father's car."], ["Mom", "Auntie Fatima first. Some boys are bothering her."]], mom);
       // ---- part two: driving ----
       const car = G.ownedCar;
       HUD.tip(`Your car is blue on the map. Walk up to it and press [${K('use')}] to get in.`);
@@ -311,7 +313,7 @@ const MISSIONS = [
       } });
       HUD.tip(null);
       for (const b of [b1, b2]) b.mode = 'fight';
-      await say([['Fatima', 'Yusuf! Thank God. These boys grabbed my shopping and they will not give it back!'], ['Bully', 'Keep driving, mosque boy. This is between us and the auntie.'], ['Yusuf', 'Give her the bag. Now.'], ['Bully', 'Or what? You going to pray at us?'], ['Yusuf*', 'Never start a fight. But never walk away from someone who needs you.']], fatima);
+      await say([["Fatima", "Yusuf! These boys took my shopping!"], ["Bully", "Keep driving, mosque boy."], ["Yusuf", "Give her the bag. Now."]], fatima);
       // ---- part three: fighting, to protect someone ----
       if (Player.car) await learn(`Press [${K('use')}] to get out of the car.`, 'Get out', () => !Player.car);
       await learn(`Hold [${K('block')}] (or the right mouse button) to block.`, 'Block', () => G.fight.blocking, 0.7);
@@ -320,7 +322,7 @@ const MISSIONS = [
       await learn(`Press [${K('kick')}] to kick. Kicks are slower, but they knock people down.`, 'Kick', () => G.fight.move && /kick/.test(G.fight.move.type));
       await learn(`Press [${K('roll')}] to dodge-roll out of the way.`, 'Dodge roll', () => !!G.fight.roll);
       await brawl([b1, b2], 'Protect Auntie Fatima', { tip: `They hit back now. Block when they swing, then punch and kick. Self-defence is never a crime.` });
-      await say([['Bully', 'Okay, OKAY! Take the bag! We were just joking, man...'], ['Fatima', 'Ya Allah, Yusuf! Where did you learn to do that?'], ['Yusuf', "Dad taught me. He said you only fight to protect somebody. Never for yourself."], ['Fatima', 'JazakAllah khair, habibi. Here, these are your groceries back... I mean, MY groceries. You know what I mean.'], ['Fatima', 'Every time I see you, I see Mr. Paracha. Same smile. Same terrible parking.'], ['Yusuf', 'I will tell Mom you said that, Auntie.']], fatima);
+      await say([["Bully", "Okay, OKAY! Take the bag!"], ["Fatima", "JazakAllah khair, habibi. Your father would be proud."]], fatima);
       b1.remove(); b2.remove();
       G.deed(-4, 'Protected Auntie Fatima');
       HUD.tip(`Your soul meter (top right) goes green for good deeds and red for haram ones. Protecting people is always halal.`);
@@ -329,13 +331,13 @@ const MISSIONS = [
       const muhammad = npc('muhammad', off(LM.karim, 1.8, 0));
       await talk(karim, "Deliver flour to Uncle Karim's bakery");
       HUD.tip(null);
-      await say([['Karim', 'Ah, the flour! Your father, Mr. Paracha, sold me my very first sack. Your family keeps this bakery alive.'], ['Karim', 'Here, a fresh loaf for the road. No, no, I insist!'], ['Muhammad', 'Yusuf! I heard you fought two guys outside Auntie Fatima\'s house. The WhatsApp group is going crazy.'], ['Yusuf', 'It was nothing, Muhammad.'], ['Muhammad', 'Nothing? Auntie Fatima posted a voice note. Four minutes long. You are a legend now.'], ['Karim', 'And you, Muhammad, are a legend at eating the good loaves before they cool.'], ['Muhammad', 'Fair. Race you to Dhuhr. Loser buys karak chai.'], ['Yusuf', 'You always lose, Muhammad.'], ['Muhammad', "And I always pay. That's called character."]], muhammad);
+      await say([["Karim", "The flour! Your family keeps this bakery alive."], ["Muhammad", "Yusuf! The whole street heard about Auntie Fatima. Race you to Dhuhr. Loser buys karak."]], muhammad);
       HUD.tip(`Walked away from your car? Press [${K('call')}] and it drives to you.`);
       setTimeout(() => HUD.tip(null), 6000);
       const omar = npc('omar', LM.omar);
       await talk(omar, 'Deliver vegetables to Brother Omar');
       HUD.tip(null);
-      await say([['Omar', "Yusuf! Did you hear Rami's back in town? Drives a car worth more than this whole street."], ['Yusuf', 'Rami from school? Good for him, I guess.'], ['Omar', "They say he works for Rayyan now. Nobody knows where Rayyan's money comes from. Be careful."]], omar);
+      await say([["Omar", "Rami's back in town. Drives a car worth more than this whole street."], ["Omar", "He works for Rayyan now. Be careful."]], omar);
       earn(40, 'Mom pays you $40. Honest money.');
     },
   },
@@ -349,17 +351,17 @@ const MISSIONS = [
       await goTo(off(LM.mosque, 0, 0), 'Go to Masjid an-Noor for Dhuhr', { r: 16 });
       // a pickpocket hits Pastor Ron outside the masjid
       const sn = thug('snatcher', off(ron.pos, 1.2, -0.8), { passive: true, defense: true });
-      await say([['Pastor Ron', 'Hey! HEY! My wallet! That boy took my wallet!'], ['Yusuf', "I've got him, Pastor!"]], ron);
+      await say([["Pastor Ron", "My wallet! That boy took my wallet!"]], ron);
       HUD.tip(`Hold [${K('run')}] to sprint after him. Get close and he will give up.`);
       await catchRunner(sn, 'Catch the pickpocket', { sub: "Pastor Ron's wallet", caughtSub: 'He gives up', lostMsg: 'The pickpocket got away with Pastor Ron\'s wallet.' });
       HUD.tip(null);
-      await say([['Pickpocket', 'Okay, okay! Take it! Please, don\'t hit me!'], ['Yusuf', 'I am not going to hit you. Why did you take it?'], ['Pickpocket', "...I haven't eaten since yesterday, man."], ['Yusuf*', 'Dad always said: the hungry are not your enemy. Hunger is.'], ['Yusuf', 'Here. Ten dollars. Go get something to eat. And never steal from a pastor again. Or anyone.'], ['Pickpocket', '...Thank you. For real.']], sn);
+      await say([["Pickpocket", "Okay! Take it! I haven't eaten since yesterday, man."], ["Yusuf", "Here. Ten dollars. Go eat. And never steal again."]], sn);
       earn(-10, 'You gave the pickpocket $10 for food.'); G.deed(-3, 'Fed a hungry man');
       sn.mode = 'flee'; sn.fightT = 1e9; setTimeout(() => sn.remove(), 6000);
       await talk(ron, "Give Pastor Ron his wallet back");
-      await say([['Pastor Ron', 'Well, if it isn\'t young Yusuf Paracha! And my wallet!'], ['Pastor Ron', 'You gave that boy money? After he robbed me? Son, you just preached a better sermon than I did on Sunday.'], ['Yusuf', 'Pastor Ron! Assalamu alaikum.'], ['Pastor Ron', 'And peace be with you, son. Ron Alex John, Grace Baptist, two streets down. Your father fixed our church roof for free. Never once let me pay him.'], ['Imam Hamza', 'Ron and I have the same argument every Friday. Whose people show up earlier.'], ['Pastor Ron', 'And every Friday this man cheats. He calls the adhan five times a day.'], ['Muhammad', 'Pastor, you have choir practice. That is basically cheating too.'], ['Pastor Ron', 'Go on, pray. I will keep your shoes company.']], ron);
+      await say([["Pastor Ron", "You gave that boy money after he robbed me? Son, that beats my Sunday sermon."], ["Imam Hamza", "Come, Yusuf. Dhuhr is starting."]], ron);
       await talk(imam, 'Talk to Imam Hamza');
-      await say([['Imam Hamza', 'Assalamu alaikum, Yusuf. Early, as always. And Muhammad... also here. A miracle.'], ['Muhammad', 'I ran, Imam. Yusuf owes me karak.'], ['Imam Hamza', 'Mr. Paracha would be proud of you, Yusuf. Remember what I always tell the young ones.'], ['Imam Hamza', 'The haram never knocks loudly. It whispers. And it always says the same three words: just this once.'], ['Muhammad', "He told me that last week. Then I ate my brother's samosa. Just this once."], ['Muhammad', 'Never again. That samosa haunts me.']], imam);
+      await say([["Imam Hamza", "Remember, Yusuf. The haram never knocks loudly."], ["Imam Hamza", "It whispers three words: just this once."]], imam);
       await prayer('Yusuf and Muhammad pray Dhuhr side by side.');
     },
   },
@@ -370,7 +372,7 @@ const MISSIONS = [
       const rami = npc('rami', off(LM.mosque, 0.4, -6));
       Sound.tone(392, 0.25, 'square', 0.06); Sound.tone(494, 0.25, 'square', 0.06);
       await talk(rami, 'Someone is honking outside the mosque');
-      await say([['Rami', 'Yusuf?! Akhi! Look at you, still in the thobe!'], ['Yusuf', 'Rami? Is that... your car?'], ['Rami', 'Paid cash. You like her?'], ['Yusuf', 'How does anyone pay cash for that?'], ['Rami', "Come by my garage at the docks and I'll show you."], ['Yusuf', "I've got the shop, Rami."], ['Rami', "Just come and look, bro. Looking isn't haram, right?"]], rami);
+      await say([["Rami", "Yusuf! Akhi! You like the car? Paid cash."], ["Rami", "Come see my garage at the docks. Looking isn't haram, right?"]], rami);
       await say([['Rami', "Keep up, mosque boy. If that old thing can still do sixty."]], rami);
       rami.remove(); rc.storyAllow = false;
       await think("Just to look. What's the harm?");
@@ -389,9 +391,9 @@ const MISSIONS = [
     async run() {
       const rami = npc('rami', off(LM.garage, -0.3, 2));
       await talk(rami, 'Talk to Rami');
-      await say([['Rami', 'Welcome to my little empire.'], ['Yusuf', "It's a garage, Rami."], ['Rami', "It's a garage with opportunities. Five hundred dollars. One package, across town. No questions."], ['Yusuf', "What's in it?"], ['Rami', "That's a question."], ['Yusuf*', "Mom's rent is due on Friday. The shop barely made anything this month..."], ['Yusuf*', 'Just this once.']], rami);
+      await say([["Rami", "Five hundred dollars. One package, across town. No questions."], ["Yusuf*", "Mom's rent is due Friday... Just this once."]], rami);
       addSoul(12);
-      await say([['Rami', 'Good man. But lose the thobe, bro. You stick out like a lighthouse. Take my hoodie.']], rami);
+      await say([["Rami", "Good man. And lose the thobe. Take my hoodie."]], rami);
       await fadeSwap(() => Player.setOutfit(1), 'Yusuf folds his thobe and puts it in the car.', 1800);
       addSoul(4); rami.remove();
       HUD.toast('You picked up an unmarked package.', 'bad');
@@ -403,22 +405,22 @@ const MISSIONS = [
         r: 5, car: true, carMsg: 'Get in your car', tick: () => {
           if (!rang && G.t - t0 > 12) { rang = true; HUD.phone('Mom', [], { decline: true }).then(() => { HUD.toast("You declined Mom's call.", 'bad'); addSoul(4); }); }
           if (!adhan && G.t - t0 > 34) { adhan = true; Sound.chime(); HUD.toast('The adhan for Asr echoes across the city. Yusuf keeps driving.', 'bad'); addSoul(6); }
-          if (!bro && G.t - t0 > 50) { bro = true; HUD.phone('Muhammad', [['Muhammad', 'Bro, where are you? Your mom called MY mom. That is a code red.'], ['Yusuf', "I'm busy, Muhammad."], ['Muhammad', 'Busy? You missed Asr. You NEVER miss Asr.'], ['Muhammad', '...Just be careful, okay? Love you, bro. Not in a weird way.']]); }
+          if (!bro && G.t - t0 > 50) { bro = true; HUD.phone('Muhammad', [["Muhammad", "Bro, where are you? You missed Asr. You NEVER miss Asr."]]); }
         },
       });
       HUD.setTimer(null); G.onTimerOut = null;
       await talk(jinx, 'Hand over the package');
-      await say([['Jinx', "You're Rami's new guy? Huh. Thought you'd be scarier."], ['Yusuf', 'Here. Take it.'], ['', 'Jinx slits the tape with a thumbnail. Inside: rows of small purple pills.'], ['Jinx', 'Velvet. Best batch this month.'], ['Yusuf', "That's... drugs? Rami said no questions."], ['Jinx', "And you didn't ask any. Here's your five hundred, mosque boy. That's rent."]], jinx);
+      await say([["Jinx", "Rami's new guy? Hand it over."], ["", "Inside the package: rows of small purple pills."], ["Jinx", "Velvet. Here's your five hundred, mosque boy."]], jinx);
       addSoul(6);
       earn(500, '+$500. It was that easy.');
       // Viper's crew wants that corner
       jinx.remove();
       const yp = Player.pos, w1 = thug('bully2', { x: yp.x + 6, z: yp.z + 3, h: 0 }), w2 = thug('snatcher', { x: yp.x - 5, z: yp.z + 4, h: 0 }), w3 = thug('bully', { x: yp.x + 1, z: yp.z - 7, h: 0 });
       for (const w of [w1, w2, w3]) w.passive = true;
-      await say([['', 'Jinx is gone before the money is in Yusuf\'s pocket. Three shapes step out of the alley.'], ['Viper\'s boy', "Rami's new runner, on VIPER's corner? Bad idea, bro."], ['Yusuf', "I'm leaving. I don't want any trouble."], ['Viper\'s boy', 'Too late. Empty your pockets.']], w1);
+      await say([["Viper's boy", "Rami's runner, on Viper's corner? Empty your pockets."]], w1);
       await brawl([w1, w2, w3], "Fight off Viper's crew", { tip: 'Three of them. Keep moving, block when they swing, and use kicks to knock them down.' });
       addSoul(3); HUD.toast("A street fight on a dealer's corner. This isn't who you were this morning.", 'bad');
-      await call('Rami', [['Yusuf', 'You had me carry Velvet, Rami.'], ['Rami', "Bro, everybody on the Strip carries for Rayyan. It's a job. Like delivering groceries, but the groceries pay."], ['Rami', 'Told you! Easiest money of your life.'], ['Rami', "Tonight there's a street race on the south side. Meet me at the start line."]]);
+      await call('Rami', [["Yusuf", "You had me carry drugs, Rami."], ["Rami", "Easiest money of your life. Street race tonight, south side. Be there."]]);
     },
   },
   {
@@ -433,8 +435,8 @@ const MISSIONS = [
       const viper = npc('viper', { x: st.x - 1.5, z: side, h: 0 });
       const muhammad = npc('muhammad', { x: st.x + 6, z: side, h: 0 });
       await talk(rami, 'Meet Rami at the race start');
-      await say([['Rami', "There he is! I put two thousand on you, so don't embarrass me."], ['Viper', 'This is your driver? The mosque boy?'], ['Yusuf', 'Yusuf. My name is Yusuf.'], ['Viper', 'Whatever. First to the finish takes the pot.'], ['Rami', "Take my Comet. She's faster than your dad's old car."]], rami);
-      await say([['Muhammad', 'YUSUF?! I tracked your phone. Get in my car. MY car. Not that car.'], ['Yusuf', 'Go home, Muhammad.'], ['Muhammad', 'Racing for money is gambling, bro. You taught ME that. In year six.'], ['Yusuf', "I'm not betting. Rami is."], ['Muhammad', "Fine. Then I'm standing right here until you come with me."]], muhammad);
+      await say([["Rami", "I put two thousand on you. Don't embarrass me."], ["Viper", "The mosque boy? First to the finish takes the pot."]], rami);
+      await say([["Muhammad", "Racing for money is gambling, bro. You taught ME that."], ["Yusuf", "I'm not betting. Rami is."]], muhammad);
       await think("Gambling is haram. But I'm not the one betting. Rami is. Right?");
       addSoul(8); rami.remove(); viper.remove();
       await goTo(comet.pos, "Get in Rami's red Comet", { r: 3, carIs: comet, carIsMsg: "Get in Rami's red Comet" });
@@ -444,7 +446,7 @@ const MISSIONS = [
       muhammad.remove();
       const rami2 = npc('rami', { x: roadX(6) - 4, z: side, h: 0 });
       await goTo(off(rami2.pos, 0, 6), 'Pull over next to Rami', { r: 6 });
-      await say([['Rami', "YUSUF! Four thousand dollars, bro! Half of it's yours."], ['Rami', 'And keep the Comet. You earned her.'], ['Yusuf', 'I... I won. Where is Muhammad?'], ['Rami', 'Your friend in the green hoodie? He waited the whole race. Left when you crossed the line.'], ['Rami', "Forget him. Rayyan heard about you. RAYYAN, bro. He'll want to meet. But first go see your mom. She's been calling everyone."]], rami2);
+      await say([["Rami", "Four thousand, bro! Keep the Comet. And Rayyan wants to meet you."], ["Rami", "But see your mom first. She's been calling everyone."]], rami2);
       earn(2000); addSoul(6); claimCar(comet);
     },
   },
@@ -452,7 +454,7 @@ const MISSIONS = [
     ch: 4, title: 'The Lie', phase: 'dusk', outfit: 1, car: 'comet', start: () => door(6, 10, 's', -4), carSpot: () => curb(6, 10, 's', 4),
     card: ['CHAPTER FOUR', 'The Lie', 'The Old Quarter · 19:50'],
     async run() {
-      await call('Mom', [['Mom', 'Yusuf. Where ARE you? Faris has a fever. A bad one.'], ['Mom', 'The pharmacy counter at the Quick Mart closes in two minutes. Get the children\'s medicine and come home. Now.'], ['Yusuf', "I'm on my way, Mama."]]);
+      await call('Mom', [["Mom", "Faris has a fever! Get his medicine from the Quick Mart before it closes!"]]);
       const qm = STORES.find((x) => /QUICK/i.test(x.name)) || STORES[0];
       HUD.setTimer(120, 'Store closes'); G.onTimerOut = () => fail('The pharmacy counter closed. Faris had no medicine all night.');
       await goTo(qm.door, 'Get to the Quick Mart pharmacy before it closes', { r: 4 });
@@ -461,16 +463,16 @@ const MISSIONS = [
       await think('Paid for. Not everything I do is haram. Not yet.');
       const mom = npc('mom', off(LM.home, 0.6, 0));
       await talk(mom, 'Bring the medicine home. Mom is waiting outside');
-      await say([['Mom', 'Give it here. He is burning up... Bismillah.'], ['Mom', "You missed Asr. You missed Maghrib. You didn't answer my calls. Where were you?"], ['Yusuf', 'I... got a job, Mama. At a bank. Downtown.'], ['Mom', 'A bank? Since when?'], ['Yusuf', 'Since today. Good money, too. Here, for the rent.'], ['Mom', 'A thousand dollars? From one day?'], ['Yusuf', 'It was a... signing bonus.'], ['Mom', 'Your hands smell of engine oil, Yusuf.'], ['Yusuf', "Long day, Mama. I'm tired."], ['Mom', 'Faris waited up for you. He kept saying Yuyu at the door until he fell asleep.'], ['Mom', 'Imam Hamza asked about you today. So did Muhammad. Three times.'], ['Yusuf', "Tell them I'm busy."]], mom);
+      await say([["Mom", "You missed Asr and Maghrib. Where were you?"], ["Yusuf", "I got a job, Mama. At a bank. Here, for the rent."], ["Mom", "A bank... Your hands smell of engine oil, Yusuf."]], mom);
       earn(-1000, 'You gave Mom $1,000 for the rent.');
       addSoul(10);
-      await call('Muhammad', [['Muhammad', "I heard what you told your mom. A BANK, bro? You can't even split a restaurant bill."], ['Muhammad', "I won't tell her. That's not my job. But you have to. Soon."], ['Yusuf', '...Thanks, Muhammad.'], ['Muhammad', "Thank me by coming to Fajr. I'll save your spot. I always do."]]);
+      await call('Muhammad', [["Muhammad", "A BANK, bro? I won't tell her. But you have to."], ["Muhammad", "Come to Fajr. I'll save your spot."]]);
     },
   },
   {
     ch: 4, title: 'The Sultan GT', phase: 'dusk', outfit: 1, car: 'comet', start: () => LM.home, carSpot: () => LM.homeCar,
     async run() {
-      await call('Rami', [['Rami', 'Rayyan wants to see you. The Velvet Casino, on the Strip.'], ['Rami', 'The casino is a front, bro. Rayyan runs the Velvet family. Every pill in this city goes through him. Do NOT keep him waiting.']]);
+      await call('Rami', [["Rami", "Rayyan wants to see you. Velvet Casino. Do NOT keep him waiting."]]);
       const ray = npc('rayyan', LM.casino); guards(LM.casino);
       await talk(ray, 'Meet Rayyan at the Velvet Casino');
       { const rp = ray.pos, rh = ray.heading;
@@ -478,14 +480,14 @@ const MISSIONS = [
           { from: rel(rp, rh, 9, -4, 0.5), to: rel(rp, rh, 3.2, -0.8, 0.7), look: [rp.x, 1.9, rp.z], dur: 3.6, text: 'Rayyan. He owns the Velvet Casino, the Strip, and half the police.', fov: 42 },
           { from: rel(rp, rh, 2.6, 0.8, 1.85), to: rel(rp, rh, 2.1, 0.4, 1.8), look: [rp.x, 1.72, rp.z], dur: 2.6, text: 'He has never had to raise his voice.', fov: 36 },
         ]); }
-      await say([['', "The bodyguards step aside. Rayyan doesn't look up. A gold coin rolls across his knuckles, back and forth."], ['Rayyan', 'They said a mosque boy beat Viper on the south side. Viper has never lost.'], ['Rayyan', 'So I came down to see you with my own eyes.'], ['', 'He catches the coin without looking at it.']], ray);
+      await say([["", "Rayyan rolls a gold coin across his knuckles."], ["Rayyan", "So this is the mosque boy who beat Viper."]], ray);
       await aura(1000, 'Rayyan');
-      await say([['Yusuf', 'Rami said you had work.'], ['Rayyan', "I don't chase money, Yusuf. I stand still, and it comes to me. Tonight it comes in a gold Sultan GT."], ['Rayyan', "It's parked downtown. Its owner owes me. Bring it to Rami's garage."], ['Yusuf', 'You want me to steal a car.'], ['Rayyan', 'I want you to collect a debt. Words matter, Yusuf.'], ['Rayyan', "The casino is what the city sees. Velvet is what the city buys. Do this, and you're family."]], ray);
+      await say([["Rayyan", "A gold Sultan GT is parked downtown. Its owner owes me."], ["Yusuf", "You want me to steal a car."], ["Rayyan", "Collect a debt. Words matter, Yusuf."]], ray);
       addSoul(6);
       const gt = storyCar('gt', '#d4a537', LM.gt); gt.storyAllow = true;
       const guard = thug('goon', off(LM.gt, 2.5, 3), { passive: true });
       await goTo(LM.gt, 'Find the gold Sultan GT downtown', { r: 18 });
-      await say([['Bodyguard', "Hey. Step away from Mr. Haddad's car."], ['Yusuf', 'Rayyan sends his regards.'], ['Bodyguard', 'Rayyan can come and get it himself.'], ['Yusuf*', "He's not going to let me just drive away."]], guard);
+      await say([["Bodyguard", "Step away from the car."], ["Yusuf*", "He's not letting me just drive away."]], guard);
       await brawl([guard], "Take down the owner's bodyguard", { defense: false, hp: 5, tip: 'He is big and he blocks jabs. Kicks get through his guard.' });
       await goTo(gt.pos, 'Steal the gold Sultan GT', { r: 3, carIs: gt, carIsMsg: 'Steal the gold Sultan GT' });
       G.wanted = 2; addSoul(8); HUD.toast('Car theft reported! The police are coming.', 'bad');
@@ -493,8 +495,8 @@ const MISSIONS = [
       await goTo(drop, "Lose the police, then deliver the GT to Rami's garage", { r: 6, carIs: gt, noWanted: true });
       const rami = npc('rami', LM.garage);
       Player.leaveCar(); gt.storyAllow = false;
-      await say([['Rami', 'You actually did it. Yusuf. THE Yusuf. In a stolen car.'], ['Yusuf', "Don't make it weird, Rami."]], rami);
-      await call('Rayyan', [['Rayyan', 'Five thousand dollars is on its way. Buy yourself something nice.'], ['Rayyan', 'And Yusuf? Dress like you work for me now.']]);
+      await say([["Rami", "You actually did it. In a stolen car."]], rami);
+      await call('Rayyan', [["Rayyan", "Five thousand is on its way. And dress like you work for me now."]]);
       earn(5000);
       await fadeSwap(() => Player.setOutfit(2), 'Yusuf buys a leather jacket, a gold chain and a pair of sunglasses.', 2200);
       addSoul(6);
@@ -504,14 +506,14 @@ const MISSIONS = [
     ch: 5, title: 'The Shipment', phase: 'night', outfit: 2, car: 'comet', start: () => LM.garage, carSpot: () => curb(11, 2, 'w', 14),
     card: ['CHAPTER FIVE', 'The Velvet Family', 'The Docks · 22:40'],
     async run() {
-      await call('Rayyan', [['Rayyan', 'A ship came in tonight. Pier Four. Forty kilos of Velvet in a white van.'], ['Rayyan', 'Drive it to my warehouse in the Yards. My family is trusting you, Yusuf. Families do not forgive.']]);
+      await call('Rayyan', [["Rayyan", "A van of Velvet just landed at Pier Four. Drive it to my warehouse in the Yards."]]);
       const pier = curb(11, 4, 'e', -4), vanSpot = curb(11, 4, 'e', 10);
       const van = storyCar('van', '#e9e9e4', vanSpot);
       const rami = npc('rami', off(pier, -2.5, 0));
       await goTo(pier, 'Drive to Pier Four at the docks', { r: 5, car: true, carMsg: 'Get in your car' });
-      await say([['Rami', 'Look at you. Leather jacket, gold chain. You look like one of us now.'], ['Yusuf', "Let's just get this over with."], ['Rami', "Van's right there. Keys are in it. Don't stop for anything."]]);
+      await say([["Rami", "Van's right there. Don't stop for anything."]]);
       van.storyAllow = false;
-      await say([['', 'The van\'s engine roars to life. Nobody is supposed to be in it.'], ['Viper', 'Thanks for the delivery, mosque boy! Tell Rayyan I said hi!'], ['Rami', "VIPER?! He's stealing the whole shipment! Yusuf, GO! If that van disappears, Rayyan buries us both!"]]);
+      await say([["Viper", "Thanks for the delivery, mosque boy!"], ["Rami", "Viper's stealing the shipment! GO!"]]);
       rami.remove();
       if (!Player.car) await goTo(G.ownedCar.pos, 'Get in your car!', { r: 3, carIs: G.ownedCar, carIsMsg: 'Get in your car!' });
       Sound.beep(true);
@@ -521,7 +523,7 @@ const MISSIONS = [
       const vp = { x: van.pos.x + van.fz * 2.6, z: van.pos.z - van.fx * 2.6, h: 0 };
       const viper = npc('viper', vp);
       if (Player.car) Player.leaveCar(true);
-      await say([['Viper', 'Okay! OKAY! It was a joke, man! A joke!'], ['Yusuf', 'Get out of here, Viper.'], ['Viper', "You think Rayyan is your friend? He'll eat you like he ate everybody else."]], viper);
+      await say([["Viper", "Okay! It was a joke!"], ["Viper", "Rayyan isn't your friend. He'll eat you like everyone else."]], viper);
       viper.remove(); van.storyAllow = true;
       G.wanted = 3; addSoul(8); HUD.toast('All that noise brought the police!', 'bad');
       await goTo(van.pos, 'Get in the Velvet van', { r: 3, carIs: van, carIsMsg: 'Get in the Velvet van' });
@@ -529,9 +531,9 @@ const MISSIONS = [
       await goTo(stash, "Lose the police, then take the van to Rayyan's warehouse", { r: 6, carIs: van, noWanted: true });
       Player.leaveCar(true); van.storyAllow = false;
       const ray = npc('rayyan', off(stash, 2, -4)); npc('goon', off(stash, 0, -6)); npc('goon', off(stash, 4, -6)); const r2 = npc('rami', off(stash, -2, -4));
-      await say([['', 'The warehouse doors roll up. Rayyan is waiting inside, flanked by his family.'], ['Rayyan', 'Viper took my van. And you took it back.'], ['Rayyan', 'Forty kilos. Do you know how many people in this city will buy it by Friday? All of them.']], ray);
+      await say([["Rayyan", "Forty kilos. By Friday the whole city will be buying."]], ray);
       await aura(2500, 'Rayyan');
-      await say([['Rayyan', 'Welcome to the family, Yusuf.'], ['Rami', 'I brought your Comet round. You owe me.'], ['Yusuf*', 'Forty kilos. Every one of them goes to somebody\'s brother. Somebody\'s son.'], ['Yusuf*', 'Don\'t think about it. Just don\'t think about it.']], ray);
+      await say([["Rayyan", "Welcome to the family, Yusuf."], ["Yusuf*", "Every one of those pills goes to somebody's brother."]], ray);
       earn(4000, 'Rayyan pays you $4,000');
       if (G.ownedCar && G.ownedCar.alive && Player.car !== G.ownedCar) { const cs = curb(9, 10, 'n', 14); Actors.clearNear(cs.x, cs.z, 9); G.ownedCar.place(cs.x, cs.z, cs.h); }
       addSoul(6);
@@ -541,10 +543,10 @@ const MISSIONS = [
     ch: 6, title: 'Collections', phase: 'night', outfit: 2, car: 'comet', start: () => LM.garage, carSpot: () => curb(11, 2, 'w', 14),
     card: ['CHAPTER SIX', 'The Deep End', 'The Strip · 23:15'],
     async run() {
-      await call('Rayyan', [['Rayyan', 'Three people owe me for Velvet and for loans. You will collect tonight.'], ['Rayyan', 'Smile when you knock. People pay faster for a smile.']]);
+      await call('Rayyan', [["Rayyan", "Three people owe me. Collect tonight."]]);
       const debts = [
-        [LM.tariq, 'tariq', 'Collect from Tariq in the suburbs', 1000, 5, [['Tariq', "Please, tell Rayyan I'll have the rest next week!"], ['Yusuf', "Next week isn't my problem. Tonight is."], ['Tariq', 'Fine! Take it. Take it...']]],
-        [LM.leila, 'leila', "Collect from Leila's salon", 800, 6, [['Leila', "I borrowed for my daughter's hospital bill. The interest doubled in a month!"], ['Yusuf', "That's how Rayyan's loans work."], ['Leila', 'You look like a good boy. What happened to you?']]],
+        [LM.tariq, 'tariq', 'Collect from Tariq in the suburbs', 1000, 5, [["Tariq", "Please! Tell Rayyan I'll have the rest next week!"], ["Yusuf", "Tonight, Tariq."]]],
+        [LM.leila, 'leila', "Collect from Leila's salon", 800, 6, [["Leila", "I borrowed for my daughter's hospital bill. The interest doubled!"], ["Leila", "You look like a good boy. What happened to you?"]]],
       ];
       for (const [p, key, label, amt, ds, lines] of debts) {
         let n;
@@ -561,19 +563,19 @@ const MISSIONS = [
       const karim = npc('karim', LM.karim);
       const muhammad = npc('muhammad', off(LM.karim, 1.8, 0));
       await talk(karim, 'Collect from the last name on the list');
-      await say([['Karim', 'Yusuf? Little Yusuf? You brought me flour last week...'], ['Yusuf', 'Uncle Karim? You owe Rayyan?'], ['Karim', 'The bakery was failing. He said the loan was a favour.']], karim);
-      await say([['Muhammad', 'Baba? Who is at the door this late... Yusuf?'], ['Muhammad', "Bro. Tell me you're not here for Rayyan's money."], ['Yusuf*', 'Walk away. Just walk away.'], ['Yusuf', '...Business is business, Muhammad.'], ['Muhammad', "That's the flour money. That's next week's bread for half the street."], ['Muhammad', "Take it. Take all of it. But don't come back here pretending you're still my brother."]], muhammad);
+      await say([["Karim", "Yusuf? You brought me flour last week..."], ["Karim", "The bakery was failing. Rayyan said the loan was a favour."]], karim);
+      await say([["Muhammad", "Bro. Tell me you're not here for Rayyan's money."], ["Yusuf", "...Business is business."], ["Muhammad", "Take it. But don't call yourself my brother."]], muhammad);
       earn(600, 'Collected $600 for Rayyan'); addSoul(12); karim.remove(); muhammad.remove();
-      await call('Omar', [['Omar', "Yusuf. It's Zaid. My little brother."], ['Omar', 'Somebody sold him Velvet at a party. He is fifteen, Yusuf. Fifteen. He is in the hospital and he will not wake up.'], ['Yusuf', '...I am so sorry, Omar.'], ['Omar', 'Pray for him. You were always the one who prayed.']]);
+      await call('Omar', [["Omar", "Somebody sold my little brother Velvet. He is fifteen, Yusuf. He will not wake up."]]);
       const imam = npc('imam', LM.imamStreet);
       await talk(imam, 'Someone is calling your name');
-      await say([['Imam Hamza', 'Yusuf? Is that you, son?'], ['Imam Hamza', 'I am coming from the hospital. Zaid opened his eyes an hour ago. Alhamdulillah.'], ['Imam Hamza', 'Pastor Ron sat with Omar\'s mother the whole night. He held her hand while I read Quran for the boy.'], ['Imam Hamza', 'Muhammad sat with Omar all night. He came to the masjid after, crying. He would not say why.'], ['Yusuf*', 'Purple pills. A white van. Forty kilos. I carried that.'], ['Imam Hamza', 'Listen to me. The door is still open. It is never too late to come back.'], ['Yusuf', 'Some doors close, Imam.']], imam);
+      await say([["Imam Hamza", "Zaid opened his eyes an hour ago. Alhamdulillah."], ["Imam Hamza", "The door is still open, son. It is never too late."], ["Yusuf", "Some doors close, Imam."]], imam);
       addSoul(4); imam.remove();
       const ray = npc('rayyan', LM.casino); guards(LM.casino);
       await talk(ray, 'Bring the money to Rayyan');
-      await say([['Rayyan', "Every last dollar. You're my best earner, Yusuf."], ['Rayyan', 'In this city there are two kinds of people. The ones who owe me. And the ones who work for me.'], ['Rayyan', 'Tonight you picked a side.']], ray);
+      await say([["Rayyan", "Every last dollar. Tonight you picked a side."]], ray);
       await aura(5000, 'Rayyan');
-      await say([['Rayyan', 'Take the Phantom. And buy a real suit. My people do not dress like schoolboys.'], ['Rayyan', 'Tomorrow there is one last job. Do it, and the Strip is yours.'], ['Rayyan', 'Oh, and Yusuf? How is your little brother? Faris, right? Cute kid. Big eyes.'], ['Yusuf*', 'How does he know his name?']], ray);
+      await say([["Rayyan", "Take the Phantom. One last job tomorrow."], ["Rayyan", "How is your little brother? Faris, right?"], ["Yusuf*", "How does he know his name?"]], ray);
       earn(-2400, 'You handed $2,400 to Rayyan.');
       earn(3000, 'Your cut: $3,000');
       await fadeSwap(() => { Player.setOutfit(3); giveCar('phantom', curb(9, 7, 's', 14)); }, 'A black suit. A black car. Yusuf barely recognises himself.', 2400);
@@ -586,9 +588,9 @@ const MISSIONS = [
     async run() {
       const ray = npc('rayyan', LM.casino); guards(LM.casino);
       await talk(ray, 'Talk to Rayyan');
-      await say([['', 'Rain hammers the Strip. Rayyan stands in it without an umbrella, like the rain asked his permission first.']], ray);
+      await say([["", "Rain hammers the Strip."]], ray);
       await aura(10000, 'Rayyan');
-      await say([['Rayyan', 'Do you know what I see when I look at the Old Quarter? The last street in this city that will not buy Velvet.'], ['Rayyan', 'So I will knock it down. A casino on top. A Velvet lab underneath.'], ['Rayyan', "Everyone has sold me their shops. Everyone except Mr. Paracha's widow."], ['Yusuf', '...My mother.'], ['Rayyan', 'Bring me the deed before sunrise. Or I send someone who does not love her.'], ['', 'He slides a black notebook across the wet car roof.'], ['Rayyan', 'My ledger. Every route, every dealer, every name. Bring the deed, and the Old Quarter routes are yours.']], ray);
+      await say([["Rayyan", "The Old Quarter is the last street that won't buy Velvet. So I'll knock it down."], ["Rayyan", "Everyone sold me their shop except your mother. Bring me the deed by sunrise."], ["Rayyan", "Do it, and my ledger is yours. Every route. Every name."]], ray);
       HUD.toast("You have Rayyan's ledger.", 'bad');
       addSoul(4);
       await goTo(LM.shop, "Go to Mom's shop", { r: 3 });
@@ -599,14 +601,14 @@ const MISSIONS = [
           { from: rel(sp, sh, 22, -10, 9), to: rel(sp, sh, 9, -3, 3), look: [sp.x, 1.5, sp.z], dur: 4, text: 'Rain on the Old Quarter. The lights in Paracha Grocery are still on.' },
           { from: rel(sp, sh, 4, 3.5, 1.2), to: rel(sp, sh, 3, 2.2, 1.0), look: [mom.pos.x, 0.9, mom.pos.z], dur: 3, text: "Faris's cot is empty." },
         ]); }
-      await say([['', 'The shop door is hanging open. Mom is on her knees by the counter.'], ['Mom', 'YUSUF! They took him! Two men in black suits. They took Faris out of his cot!'], ['Mom', 'He was crying your name. Yuyu. Yuyu. And they just CARRIED him out.']], mom);
+      await say([["Mom", "YUSUF! Two men took Faris from his cot!"]], mom);
       Sound.ring();
-      await call('Rayyan', [['Rayyan', 'Your brother is safe, Yusuf. He is with my family now. He likes the car.'], ['Rayyan', 'He stays safe for exactly as long as it takes you to bring me that deed. Sunrise.'], ['Yusuf', 'He is a BABY, Rayyan!'], ['Rayyan', 'And you are a businessman. So do business.']]);
-      await say([['', 'The deed is in the drawer where Mr. Paracha always kept it: PARACHA GROCERY, signed in his own hand.'], ['Mom', 'Give him the shop. Give him everything. Just bring Faris home.'], ['Muhammad', 'Or we go and get him. Rayyan\'s boys took the black SUV. They cannot be far.'], ['Muhammad', "Whatever you pick, bro, I'm with you. That's not a question."]], muhammad);
+      await call('Rayyan', [["Rayyan", "Your brother is safe. Until sunrise. Bring me the deed."], ["Yusuf", "He is a BABY!"], ["Rayyan", "And you are a businessman. So do business."]]);
+      await say([["Mom", "Give him the shop. Just bring Faris home."], ["Muhammad", "Or we go get him. Rayyan's boys took the black SUV. I'm with you, bro."]], muhammad);
       const c = await HUD.choose('Rayyan has Faris. What does Yusuf do?', ['Give Rayyan the deed', 'Get Faris back yourself'], ['', 'halal']);
       check();
       if (c === 0) {
-        await say([['Yusuf', "I'll bring him home, Mama. Rayyan gets the shop. We get Faris."], ['Mom', "Your father's shop. For the son who brought those men to our door."], ['Muhammad', "...I'll still save your spot at Fajr. I always do."]], mom);
+        await say([["Yusuf", "Rayyan gets the shop. We get Faris."], ["Mom", "Your father's shop..."]], mom);
         setSoul(100); Sound.sting();
         G.wanted = 3; HUD.toast("The police are raiding Rayyan's people tonight!", 'bad');
         HUD.setTimer(170, 'Sunrise'); G.onTimerOut = () => fail('The sun came up. Rayyan found someone else.');
@@ -614,16 +616,16 @@ const MISSIONS = [
         HUD.setTimer(null); G.onTimerOut = null; Actors.clearPolice();
         const r2 = npc('rayyan', LM.casino); guards(LM.casino);
         const fr = npc('faris', off(LM.casino, 2.6, -1)); fr.noTurn = true;
-        await say([['Faris', 'Yuyu!'], ['Rayyan', 'He has not stopped saying that all night. Take him. A deal is a deal.']], fr);
-        await say([['Rayyan', "The deed. Signed in Mr. Paracha's own ink."], ['Rayyan', 'Welcome to the top, Yusuf. Come here. Let me shake the hand of the man who—'], ['', 'Rayyan steps forward. His Italian shoes meet the wet marble. His sunglasses go one way. Rayyan goes the other.'], ['', 'He lands flat in a puddle. The whole casino entrance goes silent.']], r2);
+        await say([["Faris", "Yuyu!"], ["Rayyan", "A deal is a deal."]], fr);
+        await say([["Rayyan", "Welcome to the top, Yusuf. Let me shake your—"], ["", "Rayyan slips on the wet marble and lands flat in a puddle."]], r2);
         await aura(-1000000, 'Rayyan');
-        await say([['Rayyan', '...Nobody saw that.'], ['Bodyguard', 'Saw what, boss.'], ['Rayyan', 'The Old Quarter is yours now. Every dealer in that ledger works for you.'], ['Yusuf*', "I traded my father's shop for this guy?"], ['Yusuf*', 'Then why does the top feel so empty?']], r2);
+        await say([["Rayyan", "...Nobody saw that."], ["Yusuf*", "I traded my father's shop for this guy?"]], r2);
         earn(50000, '+$50,000');
         await HUD.phone('Muhammad', [], { decline: true });
-        await say([['', 'Mom takes Faris from Yusuf\'s arms at the shop door. She does not look at him.'], ['Mom', 'You will never hold him again.']]);
+        await say([["Mom", "You will never hold him again."]]);
         await ending('A');
       } else {
-        await say([['Yusuf', 'No more deals with Rayyan. I am bringing my brother home.'], ['Yusuf', "I'm sorry, Mama. For all of it. I'll fix this."], ['Muhammad', 'Took you long enough. GO. I will call the uncles.']], mom);
+        await say([["Yusuf", "No more deals. I am bringing my brother home."], ["Muhammad", "Took you long enough. GO."]], mom);
         setSoul(70); Sound.chime();
         mom.remove(); muhammad.remove();
         const suvSpot = curb(3, 8, 'n', 6), suv = storyCar('suv', '#111214', suvSpot);
@@ -649,36 +651,36 @@ const MISSIONS = [
         marker.hide(); G.objective = null;
         const fr = npc('faris', { x: suv.pos.x - suv.fz * 2.4, z: suv.pos.z + suv.fx * 2.4, h: suv.heading }); fr.noTurn = true;
         await talk(fr, 'Get Faris out of the SUV');
-        await say([['Faris', 'Yuyu!'], ['Yusuf', 'I know, little man. I know. I have got you.'], ['Yusuf', 'Nobody will ever hurt you. I promised. I forgot for a while. I will not forget again.'], ['Faris', 'Ba!']], fr);
+        await say([["Faris", "Yuyu!"], ["Yusuf", "I have got you, little man. I will not forget again."]], fr);
         thugs.forEach((t) => t.remove()); fr.remove();
         setSoul(55);
         setPhase('dawn');
         call('Rayyan', [['Rayyan', 'You took him back. You think that ends anything? I am coming to collect. Personally.'], ['Yusuf', 'Then come to the masjid.']]);
         const imam = npc('imam', LM.mosque);
         await talk(imam, 'Go to Masjid an-Noor for Fajr');
-        await say([['Imam Hamza', 'Yusuf.'], ['Yusuf', "I don't know if I'm allowed back in, Imam."], ['Imam Hamza', 'The door was always open, son. Muhammad saved your spot. Come. Make wudu.'], ['Yusuf', "Imam, I have Rayyan's ledger. Every route, every dealer. Every name."], ['Imam Hamza', 'Then after Fajr, we make a call. Together.']], imam);
+        await say([["Imam Hamza", "The door was always open, son. Come. Make wudu."], ["Yusuf", "Imam, I have Rayyan's ledger. Every name."], ["Imam Hamza", "Then after Fajr, we make a call."]], imam);
         await prayer('Yusuf prays Fajr next to Muhammad. Like before.');
         imam.remove();
         const M = LM.mosque;
         const ray3 = npc('rayyan', off(M, 0, -7)); npc('goon', off(M, -1.6, -9)); npc('goon', off(M, 1.6, -9));
         npc('imam', off(M, -0.6, 0.4));
-        await say([['', 'Yusuf steps out of the masjid. A black car idles at the curb. Rayyan leans on it, two bodyguards behind him.'], ['Rayyan', 'Sunrise came and went, Yusuf.'], ['Rayyan', 'Nobody walks away from me. I came myself so you would understand that.']], ray3);
+        await say([["Rayyan", "Nobody walks away from me, Yusuf."]], ray3);
         await aura(10000, 'Rayyan');
         await say([['Rayyan', 'The deed. Now.']], ray3);
         const bro = npc('muhammad', off(M, 0.9, 1.6));
         await say([['Muhammad', 'Nah.']], bro);
         npc('karim', off(M, 1.8, 3.2)); npc('omar', off(M, 0.3, 4.2)); npc('fatima', off(M, 1.5, 5.4)); npc('mom', off(M, 0.4, 6.4)); const ron2 = npc('ron', off(M, -1.2, 3.6));
-        await say([['', 'Muhammad steps out beside Yusuf. Then Uncle Karim. Then Brother Omar, Auntie Fatima, and finally Mom, still in her slippers.'], ['', 'And from down the street, still in his Sunday suit, Pastor Ron.']], bro);
-        await say([['Pastor Ron', 'Thirty years I have preached in this neighbourhood, Rayyan. I have buried too many boys your Velvet killed.'], ['Pastor Ron', 'This young man came home. Church and masjid, we stand with him. You want him, you go through all of us.']], ron2);
+        await say([["", "Muhammad steps out beside Yusuf. Then Karim, Omar, Auntie Fatima, Mom... and Pastor Ron."]], bro);
+        await say([["Pastor Ron", "Church and masjid, we stand with him. You want him, you go through all of us."]], ron2);
         await aura(1000000, 'Muhammad');
-        await say([['Muhammad', 'You came to a masjid at Fajr to fight the whole Old Quarter? Bro, these uncles have been awake since four.'], ['Bodyguard', 'Boss... that is Uncle Karim. He gives me free bread.'], ['Bodyguard', 'And that is Pastor Ron. He gave my mom Christmas dinner when we had nothing.'], ['Bodyguard', 'We are going to go.'], ['Rayyan', 'Fine. FINE. Yusuf, give me the keys to the Phantom.'], ['Yusuf', 'You gave it to me, Rayyan. Remember? Words matter.'], ['', 'Rayyan opens his mouth. Nothing comes out. He takes out his phone and books a taxi.'], ['Muhammad', 'Bro is waiting for a taxi. At Fajr. In front of everyone.']], ray3);
+        await say([["Bodyguard", "Boss... that is Uncle Karim. He gives me free bread."], ["Bodyguard", "We are going to go."], ["", "Rayyan takes out his phone and books a taxi."]], ray3);
         Sound.beep(true);
         storyCar('police', '#14161a', off(M, 5, -12));
         const cop = npc('cop', off(M, 2.6, -9));
-        await say([['', 'A car finally pulls up. It is not a taxi.'], ['Officer Noor', 'Rayyan? We read a very interesting ledger this morning. Every route. Every dealer. Every name.'], ['Officer Noor', 'You are under arrest.'], ['Rayyan', '...I booked a TAXI.'], ['Muhammad', 'He ordered a taxi and got a police car. Bro got the premium ride.']], cop);
+        await say([["Officer Noor", "Rayyan? We read a very interesting ledger this morning. You are under arrest."], ["Rayyan", "...I booked a TAXI."]], cop);
         await aura(-1000000, 'Rayyan');
         const fb = npc('faris', off(M, -0.6, 6.6)); fb.noTurn = true;
-        await say([['Faris', 'Yuyu! Mmm... Mu-mad!'], ['Muhammad', 'DID YOU HEAR THAT? His second word is MY NAME. Fan favourite. Confirmed.'], ['Mom', 'Come home, habibi. Both of you. Breakfast.'], ['Muhammad', "I'm coming too. Auntie makes the good parathas."]], fb);
+        await say([["Faris", "Yuyu! Mu-mad!"], ["Muhammad", "His second word is MY NAME!"], ["Mom", "Come home, habibi. Both of you."]], fb);
         setSoul(20);
         await ending('B');
       }
@@ -797,7 +799,7 @@ export const Story = {
     G.canSteal = () => true;
     const TIERS = ['', 'SUS', 'HARAM', 'VERY HARAM', 'ASTAGHFIRULLAH', 'RAYYAN MODE'];
     // Haram level (the stars) comes from "heat"; the meter (soul) moves with every sin and every good deed.
-    const HEAT = [0, 0.7, 2, 4, 7, 11];
+    const HEAT = [0, 0.7, 2.5, 6, 12, 22]; // 5 stars takes a real rampage, not a few bumps
     const CRIMES = {
       punch: { soul: 0.6, heat: 0.35, label: 'Assault' },
       ko: { soul: 1.5, heat: 1, label: 'Knockout' },
@@ -832,7 +834,9 @@ export const Story = {
     G.crime = (type) => {
       const c = CRIMES[type]; if (!c) return;
       if (type === 'cop') { if (G.t < copCd) return; copCd = G.t + 3; }
-      soulChange(c.soul, c.label);
+      // street crimes push the meter less the further it has gone: the last stretch to 100% is a long road.
+      // Only the story's big choices move it at full strength.
+      soulChange(c.soul * 0.4 * (1 - S.soul / 100) ** 2, c.label);
       G.lastCrime = { runover: 'a hit and run', ko: 'an assault', punch: 'a fight', steal: 'a car theft', carjack: 'a carjacking', copcar: 'a stolen police car', explode: 'an explosion', copwreck: 'a wrecked police unit', copHit: 'an assault on an officer', copDown: 'an officer down', shoplift: 'a shoplifter', rob: 'a robbery', smash: 'a smash and grab', vandal: 'vandalism' }[type] || G.lastCrime;
       heat = Math.max(heat, HEAT[G.wanted]) + c.heat;
       raise(levelOf(heat));

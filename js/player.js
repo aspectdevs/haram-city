@@ -58,7 +58,7 @@ export const Player = {
     if (ml > 0.05 && !(F && F.move)) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); if (!aimFace && !this.fp()) this.heading = dampAngle(this.heading, Math.atan2(mx, mz), 12, dt); }
     // aiming a gun or looking in first person: the body faces where the camera looks
     if ((aimFace || this.fp()) && !(F && F.move)) this.heading = dampAngle(this.heading, this.camYaw + Math.PI, 16, dt);
-    if (G.downed || G.praying) { mx = mz = 0; }
+    if (G.downed || G.praying || G.hiding) { mx = mz = 0; }
     // jumping
     if (!lock && hit('Space') && this.jy <= 0.001 && !busy && !G.downed && !G.praying) { this.jv = 5.4; Sound.whoosh(); People.act(this.human, 'Jump_Start', { speed: 2.3 }); }
     if (this.jy > 0 || this.jv > 0) { this.jv -= 17 * dt; this.jy += this.jv * dt; if (this.jy <= 0) { this.jy = 0; this.jv = 0; if (!this.car) People.act(this.human, 'Jump_Land', { speed: 2.4 }); Sound.tone(90, 0.08, 'sine', 0.12); if (G.fx) G.fx.emit('dust', this.pos.x, 0.3, this.pos.z, 2, 0.6); } }
@@ -104,7 +104,9 @@ export const Player = {
     }
     if (!best && !inCar) {
       for (const v of G.vehicles) {
-        if (v.wreck || v.kind === 'racer') continue;
+        if (v.wreck) continue;
+        // someone else is driving it in a mission: say so instead of showing nothing
+        if (v.kind === 'racer') { if (hyp(v.pos.x, v.pos.z, this.pos.x, this.pos.z) < 3.4 && !best) best = { label: "Not your car. Get in yours (the blue mark)", act: () => {} }; continue; }
         const mine = v.owned || v.storyAllow || v === G.ownedCar;
         // your own car wins over a stranger's parked right next to it
         const d = hyp(v.pos.x, v.pos.z, this.pos.x, this.pos.z) - (mine ? 2 : 0);
@@ -134,18 +136,18 @@ export const Player = {
     if (G.fight) G.fight.startJack(v); else this.enterCar(v);
   },
   enterCar(v) {
-    v.ai = null; v.kind = 'player'; v.stun = 0;
+    v.ai = null; v.kind = 'player'; v.stun = 0; v.openDoor(-1, 0.55);
     this.car = v; this.human.root.visible = false; this.vx = this.vz = 0;
     Sound.blip();
   },
   leaveCar(silent) {
     const c = this.car; if (!c) return;
-    this.car = null; c.kind = 'parked';
+    this.car = null; c.kind = 'parked'; c.openDoor(-1, 0.85);
     this.human.root.visible = true; this.vx = this.vz = 0;
     if (silent) return;
     const lx = Math.cos(c.heading), lz = -Math.sin(c.heading);
-    let ex = c.pos.x + lx * 2.1, ez = c.pos.z + lz * 2.1;
-    if (pointBlocked(ex, ez, 0.4)) { ex = c.pos.x - lx * 2.1; ez = c.pos.z - lz * 2.1; }
+    let ex = c.pos.x - lx * 2.1, ez = c.pos.z - lz * 2.1;
+    if (pointBlocked(ex, ez, 0.4)) { ex = c.pos.x + lx * 2.1; ez = c.pos.z + lz * 2.1; }
     if (pointBlocked(ex, ez, 0.4)) { ex = c.pos.x - c.fx * 3.4; ez = c.pos.z - c.fz * 3.4; }
     this.pos.set(ex, groundY(ex, ez), ez); this.heading = c.heading;
     if (Math.abs(c.speed) > 4) { this.vx = c.vx * 0.5; this.vz = c.vz * 0.5; this.jv = 2.5; Sound.thud && Sound.thud(); if (G.fx) G.fx.emit('dust', ex, 0.3, ez, 4, 1.2); }

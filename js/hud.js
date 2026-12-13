@@ -232,6 +232,7 @@ export const HUD = {
     const fl = Math.floor(G.t * 6) % 2;
     for (const v of G.vehicles) if (v.kind === 'police') b.push({ x: v.pos.x, z: v.pos.z, c: fl ? '#ff3344' : '#3355ff', r: 4.5, edge: true });
     for (const w of G.wallets || []) if (!w.found && hyp(w.x, w.z, G.player.pos.x, G.player.pos.z) < 70) b.push({ x: w.x, z: w.z, c: '#f2c14e', r: 3 });
+    if (G.wanted > 0 && G.hideouts) for (const s of G.hideouts.spots) b.push({ x: s.x, z: s.z, c: '#9fb6ff', r: 4, sq: true, edge: hyp(s.x, s.z, G.player.pos.x, G.player.pos.z) < 260 });
     for (const r of G.racers || []) b.push({ x: r.pos.x, z: r.pos.z, c: '#ff8a3d', r: 4 });
     for (const r of G.crewDots || []) b.push({ x: r.x, z: r.z, c: '#3fd8ff', r: 4.5, edge: true });
     return b;

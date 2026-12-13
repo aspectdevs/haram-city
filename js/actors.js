@@ -372,6 +372,15 @@ function carGeos(type) {
   const mz = P.cab[0][0] - 0.12, my = P.cab[0][1] + 0.12;
   for (const sx of [-1, 1]) parts.push(new THREE.SphereGeometry(0.1, 10, 6).scale(1.1, 0.7, 0.8).translate(sx * (W / 2 + 0.07), my, mz));
   if (type === 'gt' || type === 'phantom') parts.push(new THREE.BoxGeometry(W - 0.1, 0.06, 0.4).translate(0, 1.15, -L / 2 + 0.2), new THREE.BoxGeometry(0.08, 0.28, 0.12).translate(-0.6, 1.0, -L / 2 + 0.25), new THREE.BoxGeometry(0.08, 0.28, 0.12).translate(0.6, 1.0, -L / 2 + 0.25));
+  // roof pillars (A, B, C) so the glass reads as windows, not a bubble
+  const pillar = (a, b, x, t = 0.07) => { const A = new THREE.Vector3(x, a[1], a[0]), B = new THREE.Vector3(x, b[1], b[0]), d = B.clone().sub(A), g = new THREE.BoxGeometry(t, t, d.length() + 0.04); g.lookAt(d); g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); return g; };
+  for (const sx of [-1, 1]) {
+    const x = sx * (W / 2 - 0.15), cb = P.cab;
+    parts.push(pillar(cb[0], cb[1], x), pillar(cb[cb.length - 2], cb[cb.length - 1], x, 0.12));
+    const bz = (cb[0][0] + cb[cb.length - 1][0]) / 2 + (BASE[type] === 'van' ? 0 : 0.1), topY = Math.min(c1[1], c2[1]) - 0.02;
+    if (BASE[type] !== 'van') parts.push(new THREE.BoxGeometry(0.07, topY - P.cab[0][1] + 0.04, 0.12).translate(x, (topY + P.cab[0][1]) / 2, bz));
+    parts.push(new THREE.BoxGeometry(0.07, 0.07, roofLen + 0.05).translate(x, roofY - 0.02, (c1[0] + c2[0]) / 2)); // roof rail
+  }
   // paint carries a white vertex colour, so dents can scuff the metal of one car only
   const paint = mergeGeometries(parts.map((p) => tint(flat(p), '#ffffff')));
   const cab = extrude(P.cab, W - 0.28, 0.12, 0.05);
@@ -442,7 +451,7 @@ const beamGeo = new THREE.PlaneGeometry(4.2, 11).rotateX(-Math.PI / 2).rotateY(M
 const paintCache = {};
 const paintMat = (c) => paintCache[c] || (paintCache[c] = new THREE.MeshPhysicalMaterial({ color: c, vertexColors: true, metalness: 0.45, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12 }));
 const burntMat = new THREE.MeshStandardMaterial({ color: '#2a2622', vertexColors: true, roughness: 0.95, metalness: 0.2 });
-const glassMat = new THREE.MeshPhysicalMaterial({ color: '#0b1016', metalness: 0.9, roughness: 0.06 });
+const glassMat = new THREE.MeshPhysicalMaterial({ color: '#16202a', metalness: 0.3, roughness: 0.04, transparent: true, opacity: 0.66, depthWrite: false, clearcoat: 1, envMapIntensity: 1.6 });
 // shattered safety glass: a web of white cracks over the dark pane
 const crackTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
@@ -454,7 +463,7 @@ const crackTex = (() => {
   }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.6, 0.6); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
-const brokenGlassMat = new THREE.MeshPhysicalMaterial({ map: crackTex, metalness: 0.5, roughness: 0.35 });
+const brokenGlassMat = new THREE.MeshPhysicalMaterial({ map: crackTex, metalness: 0.5, roughness: 0.35, transparent: true, opacity: 0.8, depthWrite: false });
 const burntGlassMat = new THREE.MeshStandardMaterial({ color: '#0a0908', roughness: 1 });
 const trimMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 });
 const wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.4 });
@@ -463,6 +472,63 @@ const sirenR = new THREE.MeshBasicMaterial({ color: '#ff2030' }), sirenB = new T
 const sirenGeo = new THREE.BoxGeometry(0.5, 0.14, 0.3);
 const hash = (i) => { const s = Math.sin(i * 12.9898) * 43758.5453; return s - Math.floor(s); };
 
+// ---------- What you see through the glass: seats, dashboard, wheel and the driver ----------
+const cabinMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 });
+const cabinCache = {}, driverCache = {};
+// where the driver sits, from each car's own profile (matches the first-person driver-seat camera)
+function seatOf(P) {
+  const c1 = P.cab[1], c2 = P.cab[2], roofY = Math.max(c1[1], c2[1]);
+  return { x: -0.36, z: (c1[0] + c2[0]) / 2 + 0.1, headY: roofY - 0.3, belt: P.cab[0][1] };
+}
+function cabinGeo(type) {
+  if (cabinCache[type]) return cabinCache[type];
+  const P = PROF[BASE[type]], S = seatOf(P), W = P.W, dashZ = P.cab[0][0] - 0.12, parts = [];
+  parts.push(tint(new THREE.BoxGeometry(W - 0.36, 0.16, 0.45).translate(0, S.belt + 0.02, dashZ - 0.1), '#1b1b1d')); // dashboard
+  for (const x of [S.x, -S.x]) { // front seat backs + headrests
+    parts.push(tint(new THREE.BoxGeometry(0.48, 0.5, 0.12).translate(x, S.belt + 0.1, S.z - 0.32), '#2a2522'));
+    parts.push(tint(new THREE.BoxGeometry(0.26, 0.2, 0.1).translate(x, S.headY - 0.02, S.z - 0.36), '#2a2522'));
+  }
+  if (BASE[type] !== 'sports') parts.push(tint(new THREE.BoxGeometry(W - 0.4, 0.45, 0.12).translate(0, S.belt + 0.08, S.z - 1.15), '#2a2522')); // back bench
+  const wz = S.z + 0.42, wy = S.headY - 0.36;
+  parts.push(tint(new THREE.TorusGeometry(0.17, 0.022, 6, 18).rotateX(-0.35).translate(S.x, wy, wz), '#151515'));
+  parts.push(tint(new THREE.CylinderGeometry(0.025, 0.025, 0.3, 6).rotateX(Math.PI / 2 - 0.35).translate(S.x, wy - 0.04, wz + 0.14), '#151515'));
+  return (cabinCache[type] = { geo: mergeGeometries(parts.map(flat)), S, wz, wy });
+}
+const DRIVER_LOOKS = [
+  { skin: '#c68c5e', top: '#f3f0e8', kufi: '#ffffff', hair: '#1a120c' }, { skin: '#e0b08a', top: '#2f5d8c', hair: '#3a2a1a' },
+  { skin: '#8d5524', top: '#c0392b', hair: '#0d0d0d' }, { skin: '#d5a27c', top: '#3a3a3a', hair: '#1a120c', cap: '#111' },
+  { skin: '#b9825a', top: '#e8e8e8', hair: '#0d0d0d', scarf: '#5a2a6a' }, { skin: '#f1c9a5', top: '#5a7a3a', hair: '#7a5a2a' },
+];
+const COP_LOOK = { skin: '#b07a52', top: '#1e2a44', hair: '#111', cap: '#141c30' };
+function driverGeo(type, look) {
+  const key = type + JSON.stringify(look);
+  if (driverCache[key]) return driverCache[key];
+  const { S, wz, wy } = cabinGeo(type), hy = S.headY, ty = hy - 0.34, parts = [];
+  parts.push(tint(new THREE.CapsuleGeometry(0.16, 0.24, 3, 8).scale(1.3, 1, 0.8).translate(S.x, ty, S.z - 0.12), look.top)); // torso
+  parts.push(tint(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 8).translate(S.x, hy - 0.13, S.z - 0.06), look.skin));
+  parts.push(tint(new THREE.SphereGeometry(0.105, 12, 10).scale(0.95, 1.08, 1).translate(S.x, hy, S.z - 0.04), look.skin)); // head
+  if (look.kufi) parts.push(tint(new THREE.CylinderGeometry(0.1, 0.105, 0.07, 12).translate(S.x, hy + 0.08, S.z - 0.05), look.kufi));
+  else if (look.scarf) parts.push(tint(new THREE.SphereGeometry(0.125, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62).scale(1, 1.1, 1.05).translate(S.x, hy + 0.01, S.z - 0.06), look.scarf));
+  else if (look.cap) parts.push(tint(new THREE.SphereGeometry(0.11, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(S.x, hy + 0.03, S.z - 0.05), look.cap), tint(new THREE.BoxGeometry(0.16, 0.015, 0.1).translate(S.x, hy + 0.04, S.z + 0.07), look.cap));
+  else parts.push(tint(new THREE.SphereGeometry(0.11, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.45).translate(S.x, hy + 0.015, S.z - 0.06), look.hair));
+  if (look.beard) parts.push(tint(new THREE.SphereGeometry(0.085, 10, 8, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.5).translate(S.x, hy - 0.02, S.z - 0.01), look.hair));
+  // arms reaching to the wheel at ten-to-two
+  for (const sx of [-1, 1]) {
+    const sh = new THREE.Vector3(S.x + sx * 0.2, ty + 0.14, S.z - 0.12), hd = new THREE.Vector3(S.x + sx * 0.14, wy + 0.06, wz - 0.02);
+    const d = hd.clone().sub(sh), len = d.length(), arm = new THREE.CapsuleGeometry(0.05, len - 0.08, 3, 6);
+    arm.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); arm.translate((sh.x + hd.x) / 2, (sh.y + hd.y) / 2, (sh.z + hd.z) / 2);
+    parts.push(tint(arm, look.top), tint(new THREE.SphereGeometry(0.045, 8, 6).translate(hd.x, hd.y, hd.z), look.skin));
+  }
+  return (driverCache[key] = mergeGeometries(parts.map(flat)));
+}
+// a door panel that swings out on a hinge at its front edge; sits a hair proud of the body
+function doorGeo(type) {
+  const k = 'door' + type; if (cabinCache[k]) return cabinCache[k];
+  const P = PROF[BASE[type]], low = P.body[0][1] + 0.08, belt = P.cab[0][1] - 0.04, len = BASE[type] === 'sports' ? 1.25 : 1.05;
+  const g = new THREE.BoxGeometry(0.05, belt - low, len).translate(0, (belt + low) / 2, -len / 2);
+  const h = new THREE.BoxGeometry(0.035, 0.04, 0.16).translate(0.03, belt - 0.12, -len + 0.25);
+  return (cabinCache[k] = { panel: tint(flat(g), '#ffffff'), handle: tint(flat(h), '#c9ccd1'), hingeZ: P.cab[0][0] - 0.05 });
+}
 // ---------- Flying wreckage: panels, bumpers and wheels that come off in a crash ----------
 const debris = [];
 const DG = { panel: new THREE.BoxGeometry(0.62, 0.04, 0.42), bit: new THREE.BoxGeometry(0.55, 0.13, 0.12), hood: new THREE.BoxGeometry(1.35, 0.05, 1.05), door: new THREE.BoxGeometry(0.06, 0.66, 1.0) };
@@ -546,6 +612,17 @@ export class Vehicle {
     // body physics: springy suspension, and flight + tumbling when something throws the car
     this.susp = { p: 0, pv: 0, r: 0, rv: 0 }; this.air = 0; this.vy = 0; this.tilt = { x: 0, z: 0, vx: 0, vz: 0 }; this.accS = 0; this._ls = 0;
     this.dentMeshes = [pm, this.cab, trim];
+    // interior, a driver (shown whenever someone is at the wheel) and two doors that can swing open
+    const cg = cabinGeo(type); this.cabin = new THREE.Mesh(cg.geo, cabinMat); body.add(this.cabin);
+    this.driverLook = type === 'police' ? COP_LOOK : DRIVER_LOOKS[Math.floor(Math.random() * DRIVER_LOOKS.length)];
+    this.driver = new THREE.Mesh(driverGeo(type, this.driverLook), cabinMat); this.driver.visible = false; body.add(this.driver);
+    const dg = doorGeo(type); this.doors = [];
+    for (const sx of [-1, 1]) {
+      const piv = new THREE.Group(); piv.position.set(sx * (P.W / 2 + 0.01), 0, dg.hingeZ);
+      const panel = new THREE.Mesh(dg.panel, pm.material); panel.castShadow = true; piv.add(panel);
+      const hd = new THREE.Mesh(dg.handle, trimMat); hd.position.x = sx * 0.0; piv.add(hd);
+      body.add(piv); this.doors.push({ piv, panel, sx, a: 0, t: 0 });
+    }
     G.vehicles.push(this);
   }
   place(x, z, h) { this.pos.set(x, groundY(x, z), z); this.y = this.pos.y; this.heading = h; this.vx = this.vz = this.speed = 0; this.air = 0; this.vy = 0; this.sync(0); return this; }
@@ -729,8 +806,30 @@ export class Vehicle {
     for (const x of [-P.W / 2, P.W / 2]) for (const y of [0.2, H]) for (const z of [-P.L / 2, P.L / 2]) { const y1 = x * sb + y * cb, y2 = y1 * ca - z * sa; if (y2 < lo) lo = y2; }
     return -lo;
   }
+  // open a door for a moment (getting in or out). side: -1 driver's side, +1 passenger side
+  openDoor(side = -1, hold = 0.7) { const dr = this.doors && this.doors.find((q) => q.sx === side); if (dr) dr.t = hold; }
+  cabinSync(d) {
+    if (!this.doors) return;
+    for (const dr of this.doors) {
+      dr.t -= d; const want = dr.t > 0 && !this.wreck ? 1.05 : 0;
+      dr.a = d ? damp(dr.a, want, want ? 9 : 7, d) : want;
+      dr.piv.rotation.y = -dr.sx * dr.a; // swings outward, rear edge first
+      if (dr.panel.material !== this.paint.material) dr.panel.material = this.paint.material;
+    }
+    // somebody at the wheel? (the player in first person is drawn by the cockpit instead)
+    const pl = G.player, mine = pl && pl.car === this;
+    if (mine) this.driverOut = false;
+    let on = !this.wreck && !this.driverOut && (this.kind === 'traffic' || this.kind === 'police' || this.kind === 'racer' || this.remote || mine);
+    if (mine && pl.view && /Driver seat|Hood/.test(pl.view())) on = false;
+    if (mine) {
+      const L = LOOKS['yusuf' + Math.max(0, pl.outfit)] || {}, key = pl.outfit;
+      if (this._dk !== key) { this._dk = key; this.driver.geometry = driverGeo(this.type, { skin: L.skin, top: L.jacket || L.top, hair: L.hair, beard: L.beard, kufi: L.kufi }); }
+    } else if (this._dk !== undefined && this._dk !== 'npc') { this._dk = 'npc'; this.driver.geometry = driverGeo(this.type, this.driverLook); }
+    this.driver.visible = on && this._near !== false;
+  }
   sync(dt) {
     const d = dt || 0;
+    this.cabinSync(d);
     if (d) {
       this.dentT -= d;
       // flying and tumbling
@@ -1131,7 +1230,7 @@ export const Actors = {
     const cp = G.camera.position;
     for (const v of G.vehicles) {
       const near = hyp(v.pos.x, v.pos.z, cp.x, cp.z) < 125;
-      if (v._near !== near) { v._near = near; for (const w of v.wheels) w.piv.visible = near && !w.off; for (const o of [v.blob, v.trim, v.beam, ...(v.glows || [])]) if (o) o.visible = near && !o.userData.broken; }
+      if (v._near !== near) { v._near = near; for (const w of v.wheels) w.piv.visible = near && !w.off; for (const o of [v.blob, v.trim, v.beam, v.cabin, ...(v.glows || []), ...(v.doors || []).map((d) => d.piv)]) if (o) o.visible = near && !o.userData.broken; }
     }
     const pc = G.player.car;
     if (pc && Math.abs(pc.speed) > 4 && G.fight) {

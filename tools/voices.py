@@ -1,8 +1,8 @@
 """Voices every story line with Kokoro TTS (kokoro-onnx) into voice/<key>.mp3 + voice/manifest.json.
 
-  python tools/voices.py <kokoro dir with py/ and models/> [--style south|american] [--only Speaker]
+  python tools/voices.py <kokoro dir with py/ and models/> [--only Speaker]
 
-<kokoro dir>/py holds kokoro-onnx, soundfile and lameenc (pip install --target), and
+<kokoro dir>/py holds kokoro-onnx, misaki[en] + en_core_web_sm, soundfile and lameenc (pip install --target), and
 <kokoro dir>/models holds kokoro-v1.0.onnx and voices-v1.0.bin. Clips already made are kept,
 so after a script change only new or edited lines are voiced.
 """
@@ -11,59 +11,39 @@ import sys, json, pathlib, subprocess, re
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 args = sys.argv[1:]
 KDIR = args[0]
-STYLE = args[args.index('--style') + 1] if '--style' in args else 'south'
+STYLE = 'south'
 ONLY = args[args.index('--only') + 1] if '--only' in args else None
 sys.path.insert(0, KDIR + '/py')
 from kokoro_onnx import Kokoro  # noqa: E402
 import numpy as np, lameenc  # noqa: E402
+import espeakng_loader  # noqa: E402
+from phonemizer.backend.espeak.wrapper import EspeakWrapper  # noqa: E402
+EspeakWrapper.set_library(espeakng_loader.get_library_path()); EspeakWrapper.set_data_path(espeakng_loader.get_data_path())
+from misaki import en as m_en, espeak as m_espeak  # noqa: E402
+G2P = m_en.G2P(trf=False, british=False, fallback=m_espeak.EspeakFallback(british=False))
 
 # voice: a Kokoro voice name, or {name: weight} to blend two into a new one. speed: 1 = normal.
+# Only Kokoro's best-rated voices, unblended (blends sound muddier). A touch faster than 1.0 sounds less robotic.
 STREET = {  # characters outside the family's community, same in both styles
-    'Rami': ({'am_fenrir': 0.7, 'am_puck': 0.3}, 1.04),
-    'Viper': ({'am_onyx': 0.55, 'am_fenrir': 0.45}, 0.9),
-    'Bodyguard': ({'am_onyx': 0.7, 'am_adam': 0.3}, 0.88),
-    'Jinx': ({'am_puck': 0.6, 'am_echo': 0.4}, 1.1),
-    'Bully': ('am_echo', 1.08),
-    'Pickpocket': ({'am_puck': 0.7, 'am_liam': 0.3}, 1.15),
-    'Pastor Ron': ({'am_santa': 0.5, 'am_eric': 0.5}, 0.95),
-    'Dispatch': ('af_nicole', 1.3),  # police radio
+    'Rami': ('am_fenrir', 1.08),
+    'Viper': ('am_fenrir', 0.95),
+    'Bodyguard': ('am_onyx', 0.92),
+    'Jinx': ('am_puck', 1.1),
+    'Bully': ('am_michael', 1.1),
+    'Pickpocket': ('am_puck', 1.12),
+    "Viper's boy": ('am_puck', 1.05),
+    'Pastor Ron': ('am_michael', 0.96),
+    'Dispatch': ('af_bella', 1.25),  # police radio
 }
 CAST = {
     'south': {
-        'Yusuf': ('hm_psi', 1.0),
-        'Yusuf*': ('hm_psi', 0.94),
-        'Mom': ('hf_alpha', 1.0),
-        'Faris': ('hf_beta', 1.2),
-        'Imam Hamza': ('hm_omega', 0.88),
-        'Karim': ({'hm_omega': 0.6, 'am_adam': 0.4}, 0.95),
-        'Fatima': ('hf_beta', 0.96),
-        'Omar': ({'hm_psi': 0.6, 'am_echo': 0.4}, 1.0),
-        'Muhammad': ({'hm_psi': 0.45, 'am_liam': 0.55}, 1.05),
-        'Rayyan': ({'hm_omega': 0.4, 'am_puck': 0.6}, 1.02),
-        'Tariq': ({'hm_omega': 0.5, 'am_eric': 0.5}, 1.0),
-        'Leila': ({'hf_alpha': 0.5, 'af_jessica': 0.5}, 1.0),
-        'Officer Noor': ({'hf_beta': 0.5, 'af_kore': 0.5}, 1.0),
-        'Dr. Saba': ({'hf_alpha': 0.5, 'af_aoede': 0.5}, 1.0),
-        'Zaid': ({'hm_psi': 0.4, 'am_eric': 0.6}, 1.02),
-        '': ({'hm_omega': 0.5, 'am_onyx': 0.5}, 0.92),  # narrator
-    },
-    'american': {
-        'Yusuf': ('am_michael', 1.0),
-        'Yusuf*': ('am_michael', 0.94),
-        'Mom': ('af_heart', 1.0),
-        'Faris': ('af_sky', 1.2),
-        'Imam Hamza': ('am_onyx', 0.88),
-        'Karim': ('am_adam', 0.95),
-        'Fatima': ('af_kore', 0.96),
-        'Omar': ('am_echo', 1.0),
-        'Muhammad': ('am_liam', 1.05),
-        'Rayyan': ('am_puck', 1.02),
-        'Tariq': ('am_eric', 1.0),
-        'Leila': ('af_jessica', 1.0),
-        'Officer Noor': ('af_river', 1.0),
-        'Dr. Saba': ('af_aoede', 1.0),
-        'Zaid': ({'am_eric': 0.5, 'am_echo': 0.5}, 1.02),
-        '': ({'am_adam': 0.5, 'am_onyx': 0.5}, 0.92),
+        'Yusuf': ('hm_psi', 1.05), 'Yusuf*': ('hm_psi', 1.0),
+        'Mom': ('hf_alpha', 1.05), 'Faris': ('hf_beta', 1.15), 'Fatima': ('hf_beta', 1.0),
+        'Imam Hamza': ('hm_omega', 0.95), 'Karim': ('hm_omega', 1.0),
+        'Omar': ('am_michael', 1.05), 'Muhammad': ('am_puck', 1.08), 'Rayyan': ('am_michael', 0.98),
+        'Tariq': ('am_fenrir', 0.95), 'Leila': ('af_bella', 1.0), 'Officer Noor': ('af_nicole', 1.0),
+        'Dr. Saba': ('af_aoede', 1.0), 'Zaid': ('am_puck', 1.05),
+        '': ('af_heart', 0.98),  # narrator
     },
 }
 CAST = {**STREET, **CAST[STYLE]}
@@ -113,7 +93,8 @@ for l in lines:
     kk = key(l['sp'], l['text']); f = out / (kk + '.mp3')
     if f.exists() and kk in manifest and not ONLY: continue
     v, spd = CAST[l['sp']]
-    a, sr = k.create(spoken(l['text']), voice=style(v), speed=spd, lang='en-us')
+    ph, _ = G2P(spoken(l['text']))
+    a, sr = k.create(ph, voice=style(v), speed=spd, is_phonemes=True)
     # trim the silence Kokoro leaves around a line, then keep a short, even pad
     on = np.flatnonzero(np.abs(a) > 0.02 * float(np.max(np.abs(a)) or 1))
     if len(on): a = a[max(0, on[0] - int(sr * 0.02)):on[-1] + int(sr * 0.06)]
