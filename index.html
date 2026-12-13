@@ -66,7 +66,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #stars.flash i.on{animation:fl .5s steps(2) infinite}
 #stars.search i.on{background:#c9ced6;opacity:calc(1 - var(--lose,0) * .6);animation:srch 1.4s ease-in-out infinite}
 @keyframes srch{50%{opacity:.35}}
-#scanner{position:fixed;z-index:6;left:16px;top:58px;max-width:min(430px,60vw);padding:8px 12px 8px 44px;background:rgba(8,14,28,.82);border-left:3px solid #4aa3ff;border-radius:6px;color:#dfe9ff;font:600 13px/1.35 system-ui,sans-serif;pointer-events:none;transition:opacity .3s}
+#scanner{position:fixed;z-index:6;left:16px;top:58px;max-width:min(430px,60vw);padding:8px 12px 8px 44px;background:rgba(8,14,28,.82);border:1px solid rgba(74,163,255,.55);border-radius:6px;color:#dfe9ff;font:600 13px/1.35 system-ui,sans-serif;pointer-events:none;transition:opacity .3s}
 #scanner::before{content:'';position:absolute;left:11px;top:11px;width:12px;height:12px;border-radius:50%;background:#ff4a5a;box-shadow:16px 0 0 -2px #4aa3ff;animation:fl .6s steps(2) infinite}
 #scanner small{display:block;font:700 10px/1 system-ui,sans-serif;letter-spacing:.14em;color:#7fb4ff;margin-bottom:3px}
 #scanner.hide{opacity:0}
