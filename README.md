@@ -23,6 +23,7 @@ Over seven chapters Yusuf slides from halal to haram: a shady delivery that turn
 - Day-to-night lighting: noon, sunset, night and a rainy midnight, with lit windows, street lamps, neon and bloom
 - Seven chapters and ten missions, voiced through dialogue, phone calls and choices, plus a free-roam mode with lost wallets to find (return them or keep the cash)
 - Minimap, full city map, autosave, and touch controls for phones
+- Title-screen music: a slow night-drive groove in a Hijaz scale, with hand drums and an oud-like melody
 - All sound is synthesised in the browser, with no audio files
 
 ## Controls

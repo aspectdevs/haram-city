@@ -294,6 +294,9 @@ async function boot() {
     introT = 0;
     $('loading').classList.add('out'); setTimeout(() => $('loading').classList.add('hide'), 900);
     $('title').classList.remove('hide'); $('title').classList.add('intro');
+    // browsers only allow sound after the player interacts, so the menu music starts on the first click or key
+    const wake = () => { if (G.mode === 'title') Sound.init(); removeEventListener('pointerdown', wake); removeEventListener('keydown', wake); };
+    addEventListener('pointerdown', wake); addEventListener('keydown', wake);
     const qs = new URLSearchParams(location.search), jc = qs.get('join');
     if (jc || qs.has('online')) Online.open(jc ? jc.toUpperCase().slice(0, 5) : '');
     requestAnimationFrame(loop);

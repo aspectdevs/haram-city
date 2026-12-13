@@ -1,5 +1,6 @@
 import { G, clamp } from './core.js';
 import { Radio } from './radio.js';
+import { MenuMusic } from './menumusic.js';
 
 // All sound is synthesised with WebAudio, so the page ships no audio files.
 export const Sound = {
@@ -43,6 +44,7 @@ export const Sound = {
       this.hornGain = ctx.createGain(); this.hornGain.gain.value = 0; this.hornGain.connect(this.master);
       for (const f of [392, 494]) { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f; const hf = ctx.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 1400; o.connect(hf); hf.connect(this.hornGain); o.start(); }
       Radio.setup(this);
+      MenuMusic.setup(this);
       this.ok = true;
     } catch (e) { this.ok = false; }
   },
@@ -87,6 +89,7 @@ export const Sound = {
   update(dt) {
     if (!this.ok) return;
     const t = this.ctx.currentTime, P = G.player;
+    MenuMusic.update(G.mode === 'title');
     const car = P && (P.car || P.plane) && G.mode === 'play' ? (P.car || P.plane) : null;
     if (car) {
       const s = Math.abs(car.speed), gear = Math.min(5, Math.floor(s / 10)), rpm = clamp((s - gear * 10) / 12 + 0.25 + (G.keys.KeyW ? 0.12 : 0), 0.2, 1.2);
