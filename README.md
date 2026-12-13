@@ -4,6 +4,8 @@ A 3D open-world story game that runs in the browser. No install, no build step.
 
 **Play:** https://aspectdevs.github.io/haram-city/
 
+**Trailer:** [watch the 1-minute trailer](https://aspectdevs.github.io/haram-city/trailer.mp4) (made with in-game footage, plus AI shots, voices and music from Higgsfield)
+
 Yusuf Paracha is the most honest young man in the Old Quarter. He prays on time, runs deliveries for his mother's grocery and has never told a lie. Then an old friend rolls up in a red sports car and offers him five hundred dollars to drop off one package. Just this once.
 
 Over seven chapters Yusuf slides from halal to haram: a shady delivery that turns out to be drugs, a street race, lying to his mother, stealing a car, a Velvet shipment and a car chase for a mob boss, collecting debts. A soul meter tracks how far he has fallen, and the city's colours drain and turn red as it climbs. The last chapter ends in a choice, with two endings.
