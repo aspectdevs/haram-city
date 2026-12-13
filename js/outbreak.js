@@ -304,9 +304,10 @@ export const Outbreak = {
     this.setBoss(m.b);
     // Muhammad, as the host sees him
     if (m.g) {
-      const [x, z, h, sp, shotN, shotId] = m.g;
+      const [x, z, h, sp, shotN, shotId, lx, lz] = m.g;
       if (!this.guide) this.spawnGuide(x / 10, z / 10);
-      const g = this.guide; g.tpos = { x: x / 10, z: z / 10 }; g.th = h / 100; g.speed = sp / 10;
+      const g = this.guide;
+      if (lx !== undefined && g.mode !== 'leave') { g.mode = 'leave'; g.leaveTo = { x: lx, z: lz }; g.leaveT = 0; } g.tpos = { x: x / 10, z: z / 10 }; g.th = h / 100; g.speed = sp / 10;
       if (shotN !== g.shotN) { g.shotN = shotN; const e = this.ents.get(shotId); if (e) this.guideShot(e); }
     } else if (this.guide && !this.guide.local) this.removeGuide();
   },
@@ -349,7 +350,7 @@ export const Outbreak = {
   crewTargets() {
     const out = [];
     if (!this.downed && !G.cutCam) out.push({ id: Net.id, pos: Player.car ? Player.car.pos : Player.pos, car: Player.car || Player.rideCar });
-    for (const r of Object.values(G.remotes || {})) if (r.tgt && !r.tgt.dn) out.push({ id: r.id, pos: r.pos, car: r.car, remote: r });
+    for (const r of Object.values(G.remotes || {})) if (r.tgt && !r.tgt.dn && !r.tgt.ct) out.push({ id: r.id, pos: r.pos, car: r.car, remote: r });
     return out;
   },
   spawnOne(kind, x, z) {
@@ -433,7 +434,7 @@ export const Outbreak = {
       this.sendT = 0.1;
       const l = []; for (const e of this.ents.values()) l.push([e.id, Math.round(e.pos.x * 10), Math.round(e.pos.z * 10), Math.round(e.heading * 100), e.st, e.kind]);
       const boss = this.boss && this.ents.has(this.boss.id) ? [Math.max(0, Math.round(this.boss.hp)), Math.round(this.boss.maxHp)] : null;
-      const g = this.guide, gp = g ? [Math.round(g.pos.x * 10), Math.round(g.pos.z * 10), Math.round(g.heading * 100), Math.round(g.speed * 10), g.shotN, g.shotId] : null;
+      const g = this.guide, gp = g ? [Math.round(g.pos.x * 10), Math.round(g.pos.z * 10), Math.round(g.heading * 100), Math.round(g.speed * 10), g.shotN, g.shotId, ...(g.mode === 'leave' ? [Math.round(g.leaveTo.x), Math.round(g.leaveTo.z)] : [])] : null;
       Net.send('z', { l, b: boss, g: gp }); this.setBoss(boss);
     }
   },

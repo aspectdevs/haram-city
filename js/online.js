@@ -201,6 +201,8 @@ export const Online = {
   // ---- the end screen ----
   async crewEnd(r) {
     const st = $('ceSave');
+    if (/[?&](debug|silent)\b/.test(location.search)) { st.textContent = 'Test run · not saved to the leaderboard.'; return; }
+    if (r.secs < 900) { st.textContent = 'Too quick to count for the leaderboard.'; return; }
     if (!r.host) { st.textContent = 'Your host is saving the run to the leaderboard.'; return; }
     st.textContent = 'Saving to the crew leaderboard…';
     try { await Net.submitRun(r.names, r.secs); st.textContent = 'Saved to the crew leaderboard.'; } catch (e) { st.textContent = 'Could not save this run to the leaderboard.'; }

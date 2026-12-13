@@ -259,7 +259,7 @@ const CUTS = {
         onStart: () => { mu.h.root.position.set(C.x + 2, groundY(C.x + 2, C.z), C.z + 1); mist(C.x, C.z, 50, 14); Sound.explode(); Sound.chime(); },
         onUpdate: (k) => { const f = Math.min(1, k * 1.5); ring.forEach((p) => { p.root.rotation.x = -Math.PI / 2 * f; p.root.position.y = groundY(p.root.position.x, p.root.position.z) + 0.25 * f; }); if (Math.random() < 0.3) mist(C.x, C.z, 3, 16); } },
       { from: at(C, 7, 3.5, 7), to: at(C, 5, 2.5, 5), look: at(C, 0, 0.6, 0), dur: 5, text: 'The infected wake up as themselves, one by one. The crew gets back on its feet.',
-        onStart: () => { Outbreak.cureNear(C.x, C.z, 90); for (const e of Outbreak.ents.values()) e.h.root.visible = e.st === 3; ring.forEach((p, i) => { p.root.visible = false; const q = prop(LOOKS[CURE_LOOKS[i % CURE_LOOKS.length]], p.root.position.x, p.root.position.z, p.root.rotation.y); q.armL.rotation.x = -0.4; }); } },
+        onStart: () => { Outbreak.cureNear(C.x, C.z, 130); for (const e of Outbreak.ents.values()) e.h.root.visible = e.st === 3; ring.forEach((p, i) => { p.root.visible = false; const q = prop(LOOKS[CURE_LOOKS[i % CURE_LOOKS.length]], p.root.position.x, p.root.position.z, p.root.rotation.y); q.armL.rotation.x = -0.4; }); } },
       { from: at(C, 4.6, 1.7, 0.9), to: at(C, 3.9, 1.35, 0.5), look: at(C, 2, 0.3, 0.2), dur: 5.5, fov: 40, text: 'Muhammad does not get up. He gave the only dose to the people around him.',
         onStart: () => { const x = C.x + 2, z = C.z + 1; mu.h.root.position.set(x, groundY(x, z) + 0.25, z); mu.h.root.rotation.set(-Math.PI / 2, 0, 0); mu.h.anim(0, 0.016); mu.h.armR.rotation.set(0, 0, -0.1); mu.h.armL.rotation.set(0, 0, 0.1); } },
       { from: at(C, 0, 3, 12), to: at(C, 0, 16, 18), look: at(C, 0, 1, 0), dur: 6.5, text: 'Inna lillahi wa inna ilayhi raji’un. To Allah we belong, and to Him we return.' },
@@ -368,16 +368,19 @@ export const Crew = {
     Net.on('obj', (m) => this.applyObj(m));
     Net.on('radio', (m) => this.radio(m.lines));
     Net.on('cut', (m) => this.playCut(m.id, m.a));
-    Net.on('wp', (m) => { const c = this.cur; if (Net.isHost() && c && c.type === 'route' && m.i === c.wi) this.hostWaypoint(); });
-    Net.on('got', (m) => { const c = this.cur; if (Net.isHost() && c && c.type === 'collect' && !c.got.has(m.k)) this.hostGot(m.k, m.f); });
+    // messages about an objective carry its part number (s), so a late one never counts toward the next part
+    const now = (m) => m.s === undefined || m.s === this.step;
+    Net.on('wp', (m) => { const c = this.cur; if (Net.isHost() && c && now(m) && !c.done && c.type === 'route' && m.i === c.wi) this.hostWaypoint(); });
+    Net.on('got', (m) => { const c = this.cur; if (Net.isHost() && c && now(m) && !c.done && c.type === 'collect' && c.items && c.items[m.k] && !c.got.has(m.k)) this.hostGot(m.k, m.f); });
     Net.on('prog', (m) => {
+      if (m.s !== undefined && m.s !== this.step) return;
       this.prog = m; const c = this.cur; if (!c) return;
       if (m.wi !== undefined && c.route && m.wi !== c.wi) { c.wi = m.wi; this.applyWaypoint(); Sound.coin(); HUD.toast(`Checkpoint ${c.wi}/${c.route.length}`, 'good'); }
       if (m.got) { c.got = new Set(m.got); this.syncGot(m.by); }
     });
     Net.on('fail', (m) => this.showFail(m.reason));
     Net.on('end', (m) => this.finish(m.secs));
-    Net.on('here', (m) => { if (Net.isHost() && this.cur) this.cur.hereIds.add(m.f); });
+    Net.on('here', (m) => { if (Net.isHost() && this.cur && now(m)) this.cur.hereIds.add(m.f); });
     Net.on('z', (m) => Outbreak.onPacket(m));
     Net.on('zd', (m) => { if (Net.isHost()) Outbreak.hurtEnt(Outbreak.ents.get(m.id), m.d, m.kx, m.kz, m.f); });
     Net.on('zhit', (m) => { if (m.to === Net.id) Outbreak.hurtMe(m.d, { x: m.x, z: m.z }); });
@@ -386,7 +389,7 @@ export const Crew = {
     Net.on('bomb', (m) => this.setBomb(m));
     Net.on('take', (m) => { if (Net.isHost() && this.bomb && this.bomb.st === 'item') this.hostBomb({ st: 'held', by: m.f }); });
     Net.on('drop', (m) => { if (Net.isHost() && this.bomb && this.bomb.by === m.f) this.hostBomb({ st: 'item', x: m.x, z: m.z }); });
-    Net.on('armed', () => { if (Net.isHost() && this.cur && this.cur.type === 'arm') this.stepDone(); });
+    Net.on('armed', (m) => { if (Net.isHost() && this.cur && now(m) && this.cur.type === 'arm') this.stepDone(); });
     Outbreak.onKill = () => {};
     Outbreak.onBossDown = () => { if (this.cur && this.cur.type === 'boss') this.stepDone(); };
   },
@@ -423,7 +426,7 @@ export const Crew = {
     this.step = i;
     if (st.cut && !o.noCut) { Net.send('cut', { id: st.cut }); await this.playCut(st.cut); }
     const n = Net.list().length || 1, where = PL[st.where];
-    const msg = { force: true, i, title: st.title, phase: st.phase, text: st.text, type: st.type, mark: where && st.type !== 'horde' && st.type !== 'boss' ? { x: where.x, z: where.z, r: st.r || 8 } : null, need: st.need ? st.need(n) : 0, time: st.time || 0 };
+    const msg = { force: true, sac: this.sacDone ? 1 : 0, i, title: st.title, phase: st.phase, text: st.text, type: st.type, mark: where && st.type !== 'horde' && st.type !== 'boss' ? { x: where.x, z: where.z, r: st.r || 8 } : null, need: st.need ? st.need(n) : 0, time: st.time || 0 };
     if (st.type === 'route') { msg.route = PL[st.route].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); msg.r = st.r; msg.mark = null; }
     if (st.type === 'collect') { msg.items = areaItems(st.area, st.count(n), 786 + i); msg.item = st.item; }
     const keepGot = o.noCut && this.cur && this.cur.i === i && this.cur.got ? [...this.cur.got] : [];
@@ -443,13 +446,13 @@ export const Crew = {
   hostWaypoint() {
     const c = this.cur; c.wi++;
     if (c.wi >= c.route.length) { this.stepDone(); return; }
-    Net.send('prog', { wi: c.wi }); this.prog = { wi: c.wi }; this.applyWaypoint();
+    Net.send('prog', { wi: c.wi, s: this.step }); this.prog = { wi: c.wi }; this.applyWaypoint();
     Sound.coin(); HUD.toast(`Checkpoint ${c.wi}/${c.route.length}`, 'good');
   },
   applyWaypoint() { const c = this.cur, w = c.route[c.wi]; if (!w) return; c.mark = { x: w[0], z: w[1], r: c.r }; this.marker.set(w[0], w[1], c.r, '#ffd23f'); G.objective = c.mark; },
   hostGot(k, by) {
     const c = this.cur; c.got.add(k);
-    Net.send('prog', { got: [...c.got], by }); this.syncGot(by);
+    Net.send('prog', { got: [...c.got], by, s: this.step }); this.syncGot(by);
     if (c.got.size >= c.items.length) this.stepDone();
   },
   syncGot(by) {
@@ -505,7 +508,9 @@ export const Crew = {
   async hostSacrifice() {
     if (this.sacDone || this.sacBusy) return; this.sacBusy = true;
     const pts = [Player.pos, ...Object.values(remotes).filter((r) => r.tgt).map((r) => r.pos)];
-    const a = { x: +(pts.reduce((s, p) => s + p.x, 0) / pts.length).toFixed(1), z: +(pts.reduce((s, p) => s + p.z, 0) / pts.length).toFixed(1) };
+    const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cz = pts.reduce((s, p) => s + p.z, 0) / pts.length;
+    let at = pts[0]; for (const p of pts) if (hyp(p.x, p.z, cx, cz) < hyp(at.x, at.z, cx, cz)) at = p;
+    const a = { x: +at.x.toFixed(1), z: +at.z.toFixed(1) };
     Outbreak.setDirector(null);
     Net.send('cut', { id: 'sacrifice', a }); await this.playCut('sacrifice', a);
     const i = this.step, st = STEPS[i];
@@ -513,7 +518,11 @@ export const Crew = {
     const zl = [['Zaid', "This is Zaid. I'm a paramedic. I heard all of it on the radio."], ['Zaid', "Muhammad told me about you. I'll talk you through the rest. Keep going."]];
     if (st.type !== 'last') { Net.send('radio', { lines: zl }); this.radio(zl); }
     if (st.type === 'last') { this.cur.done = false; this.stepDone(); }
-    else { const d = st.dir && { ...st.dir, at: st.dir.at ? PL[st.dir.at] : null }; Outbreak.setDirector(d); }
+    else {
+      // a breather before the next wave: they just watched him die
+      const d = st.dir && { ...st.dir, at: st.dir.at ? PL[st.dir.at] : null };
+      setTimeout(() => { if (this.step === i && this.cur && !this.cur.done) Outbreak.setDirector(d); }, 12000);
+    }
     this.sacBusy = false;
   },
   hostFail(reason) {
@@ -521,7 +530,9 @@ export const Crew = {
     if (this.sacBusy) return;
     if (this.sacOpen()) { this.hostSacrifice(); return; }
     this.cur.failed = true; Net.send('fail', { reason }); this.showFail(reason);
-    const i = this.step, st = STEPS[i], cp = PL[st.where] || PL.mosque;
+    const i = this.step, st = STEPS[i], c = this.cur;
+    const left = c.items && c.items.find((it) => !it.got), wpt = c.route && c.route[Math.min(c.wi, c.route.length - 1)];
+    const cp = PL[st.where] || (wpt && { x: wpt[0] - 10, z: wpt[1] - 10 }) || (left && { x: left.x - 8, z: left.z - 8 }) || PL.mosque;
     setTimeout(() => {
       Outbreak.clearEnts();
       const m = { x: cp.x + 6, z: cp.z + 6 };
@@ -535,6 +546,7 @@ export const Crew = {
   applyObj(m) {
     if (this.cur && m.i === this.step && !m.force) return;
     this.lastObj = m;
+    if (m.sac && !this.sacDone) { this.sacDone = true; if (Outbreak.guide) Outbreak.removeGuide(); }
     this.marker.hide(); G.objective = null; HUD.setTimer(null);
     this.clearItems();
     this.step = m.i; this.prog = null;
@@ -753,13 +765,14 @@ export const Crew = {
       c.low = worst ? (c.low || 0) + dt : 0;
       if (c.low > 1.2) this.hostSacrifice();
     }
-    const sendProg = (p) => { this.progT = (this.progT || 0) - dt; if (this.progT <= 0 || p.done) { this.progT = 0.4; Net.send('prog', p); } this.prog = p; };
+    if (G.cutCam) return;
+    const sendProg = (p) => { this.progT = (this.progT || 0) - dt; if (this.progT <= 0 || p.done) { this.progT = 0.4; Net.send('prog', { ...p, s: this.step }); } this.prog = p; };
     if (c.type === 'horde') {
       if (host) { const k = Outbreak.kills - c.k0; sendProg({ n: k, need: c.need }); if (k >= c.need) this.stepDone(); }
       const p = this.prog; HUD.setObjective(`${c.text} · ${p ? Math.min(p.n, p.need) : 0}/${c.need}`);
     } else if (c.type === 'reach') {
       const inside = hyp(me.x, me.z, c.mark.x, c.mark.z) < c.mark.r * (Player.car ? 1.6 : 1) && !Outbreak.downed;
-      if (inside && !c.sentHere) { c.sentHere = true; Net.send('here', {}); if (host) c.hereIds.add(Net.id); }
+      if (inside && (!c.sentHere || c.t - c.sentHere > 2)) { c.sentHere = c.t || 0.01; Net.send('here', { s: this.step }); if (host) c.hereIds.add(Net.id); }
       if (host && c.hereIds.size > 0) this.stepDone();
       HUD.setObjective(`${c.text} · ${Math.round(hyp(me.x, me.z, c.mark.x, c.mark.z))} m`);
     } else if (c.type === 'hold') {
@@ -779,13 +792,13 @@ export const Crew = {
       if (w) {
         const d = hyp(me.x, me.z, w[0], w[1]);
         HUD.setObjective(`${c.text} · checkpoint ${c.wi + 1}/${c.route.length} · ${Math.round(d)} m`);
-        if (d < c.r * (Player.car ? 1.6 : 1) && !Outbreak.downed && c.sentWp !== c.wi) { c.sentWp = c.wi; if (host) this.hostWaypoint(); else Net.send('wp', { i: c.wi }); }
+        if (d < c.r * (Player.car ? 1.6 : 1) && !Outbreak.downed && (c.sentWp !== c.wi || c.t - c.sentWpT > 2)) { c.sentWp = c.wi; c.sentWpT = c.t; if (host) this.hostWaypoint(); else Net.send('wp', { i: c.wi, s: this.step }); }
       }
     } else if (c.type === 'collect') {
       if (c.items && !Outbreak.downed && !Player.rideTrunk) c.items.forEach((it, k) => {
         if (it.got || c.sent === k + '@' + Math.floor(c.t) || hyp(it.x, it.z, me.x, me.z) > (Player.car ? 3.2 : 1.9)) return;
         c.sent = k + '@' + Math.floor(c.t);
-        if (host) this.hostGot(k, Net.id); else Net.send('got', { k });
+        if (host) this.hostGot(k, Net.id); else Net.send('got', { k, s: this.step });
       });
       let near = null, nd = 1e9; if (c.items) for (const it of c.items) { if (it.got) continue; const d = hyp(it.x, it.z, me.x, me.z); if (d < nd) { nd = d; near = it; } }
       G.objective = near ? { x: near.x, z: near.z } : null;
@@ -811,7 +824,7 @@ export const Crew = {
       if (near && (key('KeyE') || G.tbtn.use) && !G.lock) {
         c.arm = Math.min(1, c.arm + dt / c.time); G.praying = false; HUD.prompt(`Arming the mist bomb · ${Math.round(c.arm * 100)}%`);
         Player.human.armL.rotation.x = Player.human.armR.rotation.x = -1.1; Player.human.body.rotation.x = 0.5;
-        if (c.arm >= 1 && !c.sentArm) { c.sentArm = true; if (host) this.stepDone(); else Net.send('armed', {}); }
+        if (c.arm >= 1 && !c.sentArm) { c.sentArm = true; if (host) this.stepDone(); else Net.send('armed', { s: this.step }); }
       } else if (near && !prompted) HUD.prompt('Hold E · Arm the mist bomb');
       const others = Object.values(remotes).filter((r) => r.tgt && r.tgt.ar > 0).map((r) => `${this.nameOf(r.id)} ${Math.round(r.tgt.ar * 100)}%`);
       HUD.setObjective(`${c.text}${c.arm > 0 ? ` · you ${Math.round(c.arm * 100)}%` : ''}${others.length ? ' · ' + others.join(', ') : ''}`);
@@ -825,6 +838,7 @@ export const Crew = {
     m.hp = Math.max(0, Math.round(Fight.hp)); if (Outbreak.downed) m.dn = 1;
     if (G.armed && Outbreak.cur) m.wp = Outbreak.cur;
     if (Pl.rideCar) { m.rd = Pl.rideId; if (Pl.rideTrunk) m.tk = Pl.rideTrunk; }
+    if (G.cutCam) m.ct = 1;
     if (G.praying) m.pr = +Math.min(1, (this.prayT || 0) / 5).toFixed(2);
     if (this.cur && this.cur.arm > 0 && !this.cur.done) m.ar = +this.cur.arm.toFixed(2);
     Net.send('s', m);
@@ -910,7 +924,11 @@ export const Crew = {
     const ids = Net.list().map((p) => p.id), seen = this.seen || (this.seen = new Set(ids));
     for (const id of ids) if (!seen.has(id)) {
       seen.add(id); this.addChat('', `${this.nameOf(id)} joined the crew`, 'sys');
-      if (nowHost) { Net.send('start', { to: id, slot: ids.indexOf(id) }); setTimeout(() => { if (this.lastObj) Net.send('obj', { ...this.lastObj, force: false }); if (this.bomb) Net.send('bomb', this.bomb); }, 2500); }
+      if (nowHost) { Net.send('start', { to: id, slot: ids.indexOf(id) }); setTimeout(() => {
+          if (this.lastObj) Net.send('obj', { ...this.lastObj, force: false, sac: this.sacDone ? 1 : 0 });
+          if (this.bomb) Net.send('bomb', this.bomb);
+          const c = this.cur; if (c && !c.done) setTimeout(() => { if (c.route) Net.send('prog', { wi: c.wi, s: this.step }); if (c.items) Net.send('prog', { got: [...c.got], s: this.step }); }, 600);
+        }, 2500); }
     }
     for (const id of [...seen]) if (!ids.includes(id)) { seen.delete(id); this.addChat('', 'A crewmate left', 'sys'); if (nowHost && this.bomb && this.bomb.by === id) { const r = remotes[id]; this.hostBomb({ st: 'item', x: r ? r.pos.x : PL.boss.x, z: r ? r.pos.z : PL.boss.z }); } }
   },
@@ -991,7 +1009,7 @@ export const Crew = {
   },
   // ---- the end ----
   finish(secs) {
-    this.marker.hide(); G.objective = null; this.cur = null; Outbreak.setDirector(null);
+    this.marker.hide(); G.objective = null; this.cur = null; Outbreak.setDirector(null); HUD.setObjective(''); HUD.setTimer(null);
     const names = Net.list().map((p) => p.name);
     const mm = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
     const el = document.getElementById('crewEnd'); el.classList.remove('hide');
