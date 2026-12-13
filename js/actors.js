@@ -41,12 +41,12 @@ const HG = {
   curl: new THREE.SphereGeometry(0.05, 8, 6),
   sclera: new THREE.SphereGeometry(0.02, 10, 8),
   pupil: new THREE.SphereGeometry(0.0115, 8, 6),
-  brow: new THREE.BoxGeometry(0.05, 0.011, 0.012),
-  nose: new THREE.ConeGeometry(0.02, 0.05, 6).rotateX(Math.PI / 2),
-  ear: new THREE.SphereGeometry(0.03, 8, 6),
-  mouth: new THREE.BoxGeometry(0.046, 0.009, 0.01),
+  brow: new THREE.CapsuleGeometry(0.0065, 0.038, 3, 6).rotateZ(Math.PI / 2).scale(1, 1, 0.9),
+  nose: new THREE.CapsuleGeometry(0.017, 0.03, 4, 10).rotateX(1.25).scale(1, 1, 0.85),
+  ear: new THREE.SphereGeometry(0.03, 12, 10),
+  mouth: new THREE.CapsuleGeometry(0.005, 0.038, 3, 6).rotateZ(Math.PI / 2),
   skirt: new THREE.CylinderGeometry(0.2, 0.3, 0.86, 14),
-  kufi: new THREE.CylinderGeometry(0.108, 0.116, 0.075, 16),
+  kufi: new THREE.SphereGeometry(0.128, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.42).translate(0, -0.075, 0).scale(1, 1.15, 1),
   beard: new THREE.SphereGeometry(0.137, 16, 8, -Math.PI * 0.08, Math.PI * 1.16, Math.PI * 0.56, Math.PI * 0.34),
   stache: new THREE.CapsuleGeometry(0.012, 0.05, 2, 6).rotateZ(Math.PI / 2),
   neck: new THREE.CylinderGeometry(0.054, 0.064, 0.13, 14),
@@ -72,6 +72,47 @@ const HG = {
 };
 // shade a hex colour lighter (k > 0) or darker (k < 0)
 function shade(hex, k) { const c = new THREE.Color(hex); if (k >= 0) c.lerp(new THREE.Color('#ffffff'), k); else c.multiplyScalar(1 + k); return '#' + c.getHexString(); }
+// ---------- Flowing robes (thobe, abaya) ----------
+// A draped robe turned on a lathe: snug at the hips, flaring to the ankles, with soft folds that
+// deepen toward the hem. It is a separate mesh whose vertices are re-shaped every frame so the
+// cloth follows each leg, trails behind when walking, swings out on turns and flutters at the hem.
+function robeGeometry(color) {
+  const prof = [[0.165, 1.08], [0.178, 1.0], [0.19, 0.9], [0.205, 0.78], [0.22, 0.66], [0.235, 0.54], [0.248, 0.42], [0.26, 0.3], [0.272, 0.2], [0.282, 0.12], [0.276, 0.095], [0.25, 0.1]];
+  const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 32);
+  const p = g.attributes.position, n = p.count, base = new Float32Array(n * 3), th = new Float32Array(n), hh = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const a = Math.atan2(x, z), h = clamp((1.0 - y) / 0.88, 0, 1);
+    // folds: a few broad pleats plus finer creases, deeper lower down; flatter front and back
+    const fold = 1 + h * (0.045 * Math.sin(a * 7 + 0.6) + 0.02 * Math.sin(a * 13 + 1.7));
+    x *= fold; z *= fold * 0.86;
+    base[i * 3] = x; base[i * 3 + 1] = y; base[i * 3 + 2] = z; th[i] = a; hh[i] = h;
+  }
+  tint(g, color);
+  // a slightly darker inside of the hem
+  const c = g.attributes.color; for (let i = 0; i < n; i++) if (p.getY(i) < 0.11 && Math.hypot(base[i * 3], base[i * 3 + 2]) < 0.26) c.setXYZ(i, c.getX(i) * 0.6, c.getY(i) * 0.6, c.getZ(i) * 0.6);
+  g.userData = { base, th, hh };
+  return g;
+}
+const robeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
+function updateRobe(h) {
+  const r = h.robe, g = r.geometry, { base, th, hh } = g.userData, p = g.attributes.position.array, n = th.length;
+  const aL = clamp(h.legL.rotation.x + 0.55 * h.kneeL.rotation.x, -1.2, 1.2), aR = clamp(h.legR.rotation.x + 0.55 * h.kneeR.rotation.x, -1.2, 1.2), sw = h.sway, t = G.t * 6 + h.t0, mv = h.move;
+  const spread = Math.abs(aL - aR) * 0.12;
+  for (let i = 0; i < n; i++) {
+    const bx = base[i * 3], by = base[i * 3 + 1], bz = base[i * 3 + 2], k = hh[i];
+    // which leg this part of the cloth hangs over (blended softly across the middle)
+    const sL = clamp(0.5 - bx / 0.16, 0, 1), side = sL * sL * (3 - 2 * sL), a = aL * side + aR * (1 - side);
+    const f = k * k * (3 - 2 * k) * Math.min(1, k * 2.2); // the waist stays put, the skirt follows the legs
+    const dy = by - 0.95, ca = Math.cos(a * f), sa = Math.sin(a * f);
+    let y = 0.95 + dy * ca - bz * sa, z = dy * sa + bz * ca, x = bx * (1 + spread * k);
+    const k2 = k * k, fl = 0.012 * k2 * mv * Math.sin(t + th[i] * 3);
+    x += sw.x * k2 + fl * Math.cos(th[i]); z += sw.z * k2 + fl * Math.sin(th[i]); y += Math.abs(sw.z) * 0.25 * k2;
+    p[i * 3] = x; p[i * 3 + 1] = Math.max(y, by > 0.5 ? y : 0.06); p[i * 3 + 2] = z;
+  }
+  g.attributes.position.needsUpdate = true; g.computeVertexNormals();
+}
+
 export function makeHuman(o) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const skin = o.skin || '#c68a5e', top = o.top || '#dddddd', bot = o.bottom || '#333333', shoe = o.shoes || '#1d1d1d', hair = o.hair || '#1a120c';
@@ -86,7 +127,6 @@ export function makeHuman(o) {
     bp.push(part(HG.panel, top, 0, 1.25, 0.118));
     bp.push(part(HG.lapel, shade(o.jacket, -0.25), -0.075, 1.31, 0.122, { rz: -0.12 }), part(HG.lapel, shade(o.jacket, -0.25), 0.075, 1.31, 0.122, { rz: 0.12 }));
   }
-  if (o.long) bp.push(part(HG.skirt, o.long, 0, 0.55, 0));
   if (o.hood) bp.push(part(HG.hood, o.hood, 0, 1.53, -0.09, { rx: -0.35 }));
   if (o.pack) bp.push(part(HG.pack, o.pack, 0, 1.25, -0.17));
   // head and face
@@ -148,9 +188,15 @@ export function makeHuman(o) {
   const elbowL = seg(armL, foreGeo, 0, -0.28), elbowR = seg(armR, foreGeo, 0, -0.28);
   armL.rotation.z = 0.1; armR.rotation.z = -0.1;
   const limbs = [armL, armR, legL, legR], joints = [elbowL, elbowR, kneeL, kneeR];
-  return {
+  let robe = null;
+  if (o.long) {
+    robe = new THREE.Mesh(robeGeometry(o.long), robeMat); robe.castShadow = true; robe.frustumCulled = false; body.add(robe);
+    // the legs are under the robe: only the feet show, so nothing pokes through the cloth
+    for (const L of [legL, legR, kneeL, kneeR]) L.children[0].visible = false;
+  }
+  const H = {
     root, body, legL, legR, armL, armR, kneeL, kneeR, ankleL, ankleR, elbowL, elbowR, phase: Math.random() * 6, t0: Math.random() * 50,
-    spd: 0, move: 0, _w: [1, 1, 1, 1], _held: [0, 0, 0, 0], _heldJ: [0, 0, 0, 0], _set: null, _yaw: null, lean: 0,
+    robe, sway: { x: 0, z: 0, vx: 0, vz: 0 }, _ps: 0, spd: 0, move: 0, _w: [1, 1, 1, 1], _held: [0, 0, 0, 0], _heldJ: [0, 0, 0, 0], _set: null, _yaw: null, lean: 0,
     // Procedural gait. Every frame it builds an idle pose and a walk/run pose and blends them by
     // how much the person is moving, so starting, stopping and speeding up never snap.
     // Hips swing, knees fold through the swing phase, ankles roll heel-to-toe, the pelvis bobs
@@ -174,8 +220,8 @@ export function makeHuman(o) {
       for (let k = 0; k < 2; k++) {
         const p = ph + k * Math.PI, sn = Math.sin(p), cs = Math.cos(p), swing = Math.max(0, -cs);
         // legs: walk/run values, then idle values, blended
-        const hip = A * sn - 0.12 * run;
-        const knee = Math.pow(swing, 1.3) * (0.7 + 1.3 * run) * Math.min(1, v) + Math.max(0, cs) * 0.1 * wf + 0.05 + 0.22 * run;
+        const hip = (A * sn - 0.12 * run) * (robe ? 0.78 : 1);
+        const knee = (Math.pow(swing, 1.3) * (0.7 + 1.3 * run) * Math.min(1, v) + Math.max(0, cs) * 0.1 * wf + 0.05 + 0.22 * run) * (robe ? 0.55 : 1);
         const ankle = -(hip + knee) * 0.75 + Math.max(0, Math.sin(p - 0.5)) * 0.3 * (1 - 0.4 * run) - 0.1 * swing;
         const ik = 0.04 + 0.09 * Math.max(0, k ? -shift : shift), ih = -ik * 0.45;
         out[k * 3] = ih + (hip - ih) * mv; out[k * 3 + 1] = ik + (knee - ik) * mv; out[k * 3 + 2] = (-(ih + ik) * 0.9) + (ankle + (ih + ik) * 0.9) * mv;
@@ -203,10 +249,20 @@ export function makeHuman(o) {
       b.rotation.x = damp(b.rotation.x, (0.03 + 0.17 * run) * mv, 8, dt);
       b.rotation.y = damp(b.rotation.y, -0.07 * Math.sin(ph) * (0.6 + run) * mv, 12, dt);
       b.rotation.z = damp(b.rotation.z, 0.03 * Math.cos(ph) * wf * mv - 0.018 * shift * (1 - mv) + this.lean, 10, dt);
+      if (robe) {
+        // the hem trails behind when speeding up, swings out on turns, and settles with a little bounce
+        const acc = (this.spd - this._ps) / Math.max(dt, 1e-3); this._ps = this.spd;
+        const sw = this.sway, tz = -0.05 * Math.min(1, v / 5) - clamp(acc, -8, 8) * 0.006, tx = clamp(turn * 0.03 * Math.min(1, v / 3), -0.08, 0.08);
+        sw.vz += ((tz - sw.z) * 70 - sw.vz * 7) * dt; sw.vx += ((tx - sw.x) * 70 - sw.vx * 7) * dt;
+        sw.z += sw.vz * dt; sw.x += sw.vx * dt;
+      }
       const s = set || (this._set = new Float32Array(8));
       for (let i = 0; i < 4; i++) { s[i] = limbs[i].rotation.x; s[i + 4] = joints[i].rotation.x; }
     },
   };
+  // reshape the cloth once per frame, right before it is drawn, so it follows any pose set after anim()
+  if (robe) robe.onBeforeRender = () => { if (H._rt !== G.t) { H._rt = G.t; updateRobe(H); } };
+  return H;
 }
 export const LOOKS = {
   // Yusuf's four stages: the good son, the drift, the dealer, the boss
