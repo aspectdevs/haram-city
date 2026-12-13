@@ -3,6 +3,7 @@ import { makeHuman, LOOKS, pushFromCar } from './actors.js';
 import { groundY, roadPos, HALF, CELL, N, PARK } from './world.js';
 import { HUD } from './hud.js';
 import { Sound } from './audio.js';
+import { People } from './people.js';
 
 export const Player = {
   pos: new THREE.Vector3(), heading: 0, vx: 0, vz: 0, speed: 0, human: null, root: null, car: null, plane: null, outfit: -1, jy: 0, jv: 0, wave: 0, lean: 0,
@@ -116,7 +117,12 @@ export const Player = {
     }
     if (!best && inCar && (Math.abs(this.car.speed) < 4 || (this.car.fireT !== null && Math.abs(this.car.speed) < 16))) best = { label: this.car.fireT !== null ? 'Bail out!' : 'Get out', act: () => this.leaveCar() };
     HUD.prompt(best ? best.label : null);
-    if (best && hit('KeyE')) { G.pressed.KeyE = false; best.act(); }
+    if (best && hit('KeyE')) {
+      G.pressed.KeyE = false;
+      // reach out for whatever you're using: pick things up, press or open the rest
+      if (best.getPos && !inCar) People.act(this.human, /pick up|grab|take|collect|wallet|loot|ammo/i.test(best.label) ? 'PickUp_Table' : 'Interact', { speed: 1.2 });
+      best.act();
+    }
   },
   tryEnter(v) {
     if (v.owned || v.storyAllow) return this.enterCar(v);

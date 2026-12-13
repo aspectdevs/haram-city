@@ -89,7 +89,7 @@ export const Radio = {
   update(on) {
     if (!this.out) return;
     const c = this.S.ctx, t = c.currentTime, live = on && this.st > 0;
-    this.out.gain.setTargetAtTime(live ? 0.55 : 0, t, 0.08);
+    this.out.gain.setTargetAtTime(live ? (this.duckUntil > t ? 0.14 : 0.55) : 0, t, 0.08);
     if (!live) { this.next = t + 0.05; return; }
     const S = STATIONS[this.st], s16 = 60 / S.bpm / 4, fn = ['', 'pop', 'nasheed', 'prayer', 'velvet'][this.st];
     if (this.next < t) this.next = t + 0.02;

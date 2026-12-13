@@ -18,7 +18,11 @@ Over seven chapters Yusuf slides from halal to haram: a shady delivery that turn
 - Jointed characters with bending knees and elbows and a smooth walk-to-run gait, on streets with worn asphalt, paving, kerbs, weathered buildings and leafy trees
 - Traffic that follows the roads, and pedestrians you can fight: punch with F or a click, knock people down, and some of them hit back
 - Carjacking with an animation: Yusuf pulls the driver out onto the road, or smashes the window of a parked car, then drives off
-- A haram level instead of plain wanted stars, from SUS up to RAYYAN MODE, with more and faster police at each level
+- A haram level instead of plain wanted stars, from SUS up to RAYYAN MODE. Police respond after a delay, one car with a cop or two at one star, more cars and drawn guns higher up. They search where you were last seen, so breaking line of sight and switching cars gets you away
+- Cops pull over, get out and chase on foot: cuffs at one star, pistols from two
+- A police scanner that describes your car on the radio (colour, model, damage and plate)
+- Walk-in stores: Quick Mart, Gold Souq jewellers and Phone Plus. Buy things the halal way, or shoplift, rob the till and smash the cases
+- Carjacking with a smashed window and the driver dragged out
 - Four radio stations, all generated live: Hits 101.7 (pop), Noor FM (nasheeds with voice and daf), Salah 99.1 (calm reflection with dhikr on screen) and Velvet FM (Strip beats). Press R while driving
 - Day-to-night lighting: noon, sunset, night and a rainy midnight, with lit windows, street lamps, neon and bloom
 - Seven chapters and ten missions, voiced through dialogue, phone calls and choices, plus a free-roam mode with lost wallets to find (return them or keep the cash)

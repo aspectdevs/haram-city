@@ -82,6 +82,18 @@ export const Sound = {
     else if (kind === 'rifle') { this.noiseBurst(0.09, 0.3, 2200); this.tone(110, 0.08, 'square', 0.08, 0, 50); }
     else { this.noiseBurst(0.14, 0.38, 1600); this.tone(150, 0.1, 'square', 0.1, 0, 60); }
   },
+  // a police pistol, quieter the further away it is
+  copShot(d = 10) {
+    if (!this.ctx) return; const v = Math.max(0.06, 1 - d / 90);
+    this.noiseBurst(0.12, 0.34 * v, 1500); this.tone(140, 0.09, 'square', 0.09 * v, 0, 55);
+  },
+  // the squelch before and after a police radio message
+  radioChirp() {
+    if (!this.ctx) return;
+    this.tone(1650, 0.05, 'square', 0.035); this.tone(2100, 0.05, 'square', 0.03, 0.06); this.noiseBurst(0.22, 0.05, 2800);
+  },
+  // a shop alarm bell
+  alarm(dur = 2) { if (!this.ctx) return; for (let i = 0; i < dur * 8; i++) this.tone(i % 2 ? 980 : 1240, 0.1, 'square', 0.035, i * 0.125); },
   groan() { const f = 70 + Math.random() * 40; this.tone(f, 0.9, 'sawtooth', 0.025, 0, f * 0.7); },
   block() { this.tone(520, 0.06, 'square', 0.06); this.noiseBurst(0.05, 0.12, 2400); },
   explode() { this.noiseBurst(1.4, 0.7, 500); this.tone(55, 1.2, 'sine', 0.5, 0, 28); this.noiseBurst(0.5, 0.35, 2600); },

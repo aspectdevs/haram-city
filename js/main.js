@@ -6,6 +6,8 @@ import { HUD } from './hud.js';
 import { Sound } from './audio.js';
 import { Story, loadSave } from './story.js';
 import { Fight } from './fight.js';
+import { Police } from './police.js';
+import { Shops } from './shops.js';
 import { Radio, STATIONS, DHIKR } from './radio.js';
 import { FX } from './fx.js';
 import { Plane } from './plane.js';
@@ -229,7 +231,7 @@ function step(dt) {
   } else if (G.mode === 'play' && (!G.paused || G.crewMode)) {
     // online, the world keeps running while the pause menu is open
     G.t += dt;
-    Player.update(dt); Plane.update(dt); Fight.update(dt); Actors.update(dt); Story.update(dt); Outbreak.update(dt); Crew.update(dt); FX.update(dt); Player.updateCamera(dt);
+    Player.update(dt); Plane.update(dt); Fight.update(dt); Actors.update(dt); Shops.update(dt); Story.update(dt); Outbreak.update(dt); Crew.update(dt); FX.update(dt); Player.updateCamera(dt);
     if (blend.t > 0) {
       blend.t = Math.max(0, blend.t - dt); const k = ease(blend.t / blend.dur);
       camera.position.lerp(blend.pos, k); camera.quaternion.slerp(blend.q, k);
@@ -268,7 +270,7 @@ async function boot() {
     if (document.fonts) await Promise.race([document.fonts.load('40px Anton').then(() => document.fonts.ready), sleep(2500)]).catch(() => {});
     progress(0.15, 'Laying out the streets…'); await nextFrame();
     buildWorld(scene, progress); await nextFrame();
-    Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene); FX.init(scene); Plane.init(scene); Outbreak.init(scene); Crew.init(scene);
+    Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene); FX.init(scene); Plane.init(scene); Outbreak.init(scene); Crew.init(scene); Police.init(scene); Shops.init(scene);
     G.lockPointer = lockPointer; G.sound = Sound; G.toastCar = (m) => HUD.toast(m, 'good');
     Online.init({ startCrew, back: () => $('title').classList.remove('hide') });
     G.focus = titleFocus; Actors.respawnAll(titleFocus);

@@ -69,7 +69,7 @@ export const HUD = {
   renderLine() {
     const [sp, text] = this.dq.lines[this.dq.i];
     const th = sp.endsWith('*'), name = th ? sp.slice(0, -1) : sp;
-    this.el.dName.textContent = th ? name + ', thinking' : name;
+    this.el.dName.textContent = th ? name + ', thinking' : name; G.speaker = th ? null : name;
     this.el.dName.style.color = SPEAKER[name] || '#ddd';
     this.el.dName.style.display = name ? '' : 'none';
     this.el.dText.className = th ? 'th' : name ? '' : 'na';
@@ -177,7 +177,10 @@ export const HUD = {
     const wl = ['', 'SUS', 'HARAM', 'VERY HARAM', 'ASTAGHFIRULLAH', 'RAYYAN MODE'][G.wanted] || '';
     if (wl !== this._wl) { this._wl = wl; document.getElementById('wantLab').textContent = wl; }
     const hp = Math.round(G.hp ?? 100); if (hp !== this._hp) { this._hp = hp; const hb = document.getElementById('hpBar'); hb.classList.toggle('hide', hp >= 100); hb.firstElementChild.style.width = hp + '%'; hb.firstElementChild.style.background = hp < 35 ? '#ff4a5a' : '#7fe07a'; }
-    el.stars.classList.toggle('flash', G.wanted > 0 && G.nearestCop < 70);
+    // flashing: the police can see you. Dimmed and pulsing: they're searching where you were last seen
+    el.stars.classList.toggle('flash', G.wanted > 0 && !!G.copSeen);
+    el.stars.classList.toggle('search', G.wanted > 0 && !!G.copSearch);
+    const lose = G.wanted > 0 && G.copSearch ? Math.min(1, G.copLose || 0) : 0; if (Math.abs(lose - (this._lose || 0)) > 0.01) { this._lose = lose; el.stars.style.setProperty('--lose', lose.toFixed(2)); }
     const car = G.player.car || (fly ? pl : null);
     el.speedo.classList.toggle('hide', !car);
     if (car) el.spd.textContent = Math.round(Math.abs(car.speed) * 3.6);

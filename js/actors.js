@@ -989,7 +989,12 @@ function carCollisions() {
           A.yawV += clamp((raz * Jx - rax * Jz) / ma * 0.07, -3, 3); Bv.yawV -= clamp((rbz * Jx - rbx * Jz) / mb * 0.07, -3, 3);
           const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (A.kind === 'player') Bv.hitT = G.t; if (Bv.kind === 'player') A.hitT = G.t; A.damage(-rv * 2 * mb / (ma + mb), mx, mz, dx, dz); Bv.damage(-rv * 2 * ma / (ma + mb), mx, mz, -dx, -dz); }
         for (const C of [A, Bv]) if (C.kind === 'traffic' && -rv > 3) { C.stun = 2; C.speed *= 0.3; }
-        if (-rv > 6 && ((A.kind === 'police' && Bv.kind === 'player') || (Bv.kind === 'police' && A.kind === 'player'))) G.crime && G.crime('cop');
+        // ramming the police is a crime; being rammed by them is not
+        if (-rv > 6 && ((A.kind === 'police' && Bv.kind === 'player') || (Bv.kind === 'police' && A.kind === 'player'))) {
+          const pl = A.kind === 'player' ? A : Bv, cop = pl === A ? Bv : A;
+          const into = (pl.vx * (cop.pos.x - pl.pos.x) + pl.vz * (cop.pos.z - pl.pos.z)) / (hyp(cop.pos.x, cop.pos.z, pl.pos.x, pl.pos.z) || 1);
+          if (into > 4 && Math.abs(pl.speed) > Math.abs(cop.speed)) G.crime && G.crime('cop');
+        }
         A.speed = A.vx * A.fx + A.vz * A.fz; Bv.speed = Bv.vx * Bv.fx + Bv.vz * Bv.fz;
       }
     }
@@ -1106,9 +1111,7 @@ export const Actors = {
     // wrecks nobody owns are towed away once out of sight
     for (const v of G.vehicles.slice()) if (v.wreck && !v.owned && !v.story && G.player.car !== v && !this.parked.includes(v) && !this.traffic.includes(v) && hyp(v.pos.x, v.pos.z, F.x, F.z) > 220) v.remove();
     // police
-    if (G.outbreak) { G.wanted = 0; if (this.police.length) this.clearPolice(); } else this.updateWanted(dt);
-    const P = G.player.car ? G.player.car.pos : G.player.pos;
-    for (const v of this.police) if (v.alive) updatePolice(v, dt, P);
+    if (G.outbreak) { G.wanted = 0; if (this.police.length) this.clearPolice(); } else if (G.policeAI) G.policeAI(dt); else this.updateWanted(dt);
     carCollisions();
     for (const v of G.vehicles) v.sync(dt);
     updateCarFX(dt);
@@ -1121,7 +1124,7 @@ export const Actors = {
     }
     const pc = G.player.car;
     if (pc && Math.abs(pc.speed) > 4 && G.fight) {
-      const bodies = [...this.peds.filter((p) => p.h.root.visible), ...G.fight.thugs, ...G.fight.runners];
+      const bodies = [...this.peds.filter((p) => p.h.root.visible), ...G.fight.thugs, ...G.fight.runners, ...(G.extraBodies || []).filter((b) => b.alive && b.h.root.visible)];
       for (const b of bodies) {
         if (b.mode === 'flung' || b.mode === 'down' || b.mode === 'thrown') continue;
         for (const s of [1, -1, 0]) {
@@ -1140,6 +1143,9 @@ export const Actors = {
     for (const n of G.npcs) {
       const d = hyp(n.pos.x, n.pos.z, G.player.pos.x, G.player.pos.z);
       if (d < 7 && !n.noTurn) n.heading = dampAngle(n.heading, Math.atan2(G.player.pos.x - n.pos.x, G.player.pos.z - n.pos.z), 5, dt);
+      // story characters talk with their hands while it's their line
+      const talking = G.lock && G.speaker && (G.speaker === n.name || G.speaker.toLowerCase() === n.key);
+      if (talking !== !!n._talk) { n._talk = talking; if (talking) People.act(n.h, 'Idle_Talking_Loop', { loop: true }); else People.stop(n.h); }
       n.h.root.position.copy(n.pos); n.h.root.rotation.y = n.heading; n.h.anim(0, dt);
     }
   },
@@ -1188,6 +1194,6 @@ export const Actors = {
     if (!far && G.t - v.wreckT < 30) return;
     v.repair(); G.toastCar && G.toastCar("Rami's crew towed your burnt-out car and fixed it up. Press C to call it.");
   },
-  clearPolice() { for (const v of this.police) v.remove(); this.police = []; G.wanted = 0; G.escapeT = 0; G.bustT = 0; },
+  clearPolice() { for (const v of this.police) { for (const b of v.crew || []) b.remove(); v.remove(); } this.police = []; G.policeClear && G.policeClear(); G.wanted = 0; G.escapeT = 0; G.bustT = 0; },
 };
 export { DIRS, valid };

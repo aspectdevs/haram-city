@@ -4,6 +4,7 @@ import { groundY } from './world.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
 import { Sound } from './audio.js';
+import { People } from './people.js';
 
 // ---------- Fighting, carjacking and how people on the street react ----------
 // Anything that can be hit is a "body": { h, pos, heading, hp, mode }.
@@ -49,6 +50,7 @@ export const Fight = {
     G.onExplode = (v) => this.explosion(v);
   },
   busy() { return !!(this.roll || this.jack); },
+  pose(h, type, k) { poseMove(h, type, k); },
   // ---- player ----
   update(dt) {
     const P = Player, h = P.human;
@@ -97,7 +99,7 @@ export const Fight = {
     if (this.idleT <= 0) {
       this.idleT = 0.6;
       const p = pick(G.peds);
-      if (p && !p.mode && p.h.root.visible && Math.random() < 0.35) { p.mode = Math.random() < 0.7 ? 'phone' : 'chat'; p.fightT = rand(2.5, 6); }
+      if (p && !p.mode && p.h.root.visible && Math.random() < 0.35) { p.mode = Math.random() < 0.7 ? 'phone' : 'chat'; p.fightT = rand(2.5, 6); if (p.mode === 'chat') People.act(p.h, 'Idle_Talking_Loop', { loop: true }); }
     }
   },
   attack(type) {
@@ -111,7 +113,7 @@ export const Fight = {
   nearestTarget(range, cone) {
     const P = Player, fx = Math.sin(P.heading), fz = Math.cos(P.heading);
     let best = null, bd = range;
-    const cand = [...G.peds.filter((p) => p.h.root.visible), ...this.thugs.filter((t) => t.alive), ...this.runners];
+    const cand = [...G.peds.filter((p) => p.h.root.visible), ...this.thugs.filter((t) => t.alive), ...this.runners, ...(G.extraBodies || []).filter((b) => b.alive && b.h.root.visible)];
     for (const b of cand) {
       if (b.mode === 'down' || b.mode === 'flung' || b.mode === 'thrown') continue;
       const dx = b.pos.x - P.pos.x, dz = b.pos.z - P.pos.z, d = Math.hypot(dx, dz);
@@ -131,16 +133,17 @@ export const Fight = {
     b.hp -= def.dmg; b.stagger = 0.35; b.hitDir = Math.atan2(b.pos.x - P.pos.x, b.pos.z - P.pos.z);
     const dx = b.pos.x - P.pos.x, dz = b.pos.z - P.pos.z, d = Math.hypot(dx, dz) || 1;
     if (G.fx) G.fx.emit('dust', b.pos.x, 1.3, b.pos.z, 2, 0.6);
+    if (b.onHit) b.onHit(b.hp <= 0);
     if (b.hp <= 0) {
       if (def.launch) this.fling(b, { vx: (dx / d) * 6, vz: (dz / d) * 6, speed: 4 }, 3.2, false);
       else { b.pos.x += (dx / d) * def.push; b.pos.z += (dz / d) * def.push; b.ko = b.thug ? 1e9 : 6; b.mode = 'down'; Sound.thud(); }
       if (b.thug) b.ko = 1e9;
-      G.crime && G.crime('ko', b.pos);
+      if (!b.cop) G.crime && G.crime('ko', b.pos);
     } else {
       b.pos.x += (dx / d) * def.push; b.pos.z += (dz / d) * def.push;
-      if (!b.thug && (!b.mode || ['phone', 'chat', 'talk', 'film'].includes(b.mode))) b.mode = Math.random() < 0.38 ? 'fight' : 'flee';
+      if (!b.thug && !b.cop && !b.clerk && (!b.mode || ['phone', 'chat', 'talk', 'film'].includes(b.mode))) b.mode = Math.random() < 0.38 ? 'fight' : 'flee';
       b.fightT = 14; if (b.mode === 'fight' || b.thug) b.atkCd = Math.max(b.atkCd || 0, 0.7);
-      G.crime && G.crime('punch', b.pos);
+      if (!b.cop) G.crime && G.crime('punch', b.pos);
     }
     this.alarm(b.pos, 18);
   },
@@ -156,6 +159,7 @@ export const Fight = {
       Player.shake = Math.max(Player.shake, 0.35);
       if (G.fx) G.fx.emit('dust', b.pos.x, 0.6, b.pos.z, 4, 1.2);
       G.crime && G.crime('runover', b.pos);
+      if (b.onHit) b.onHit(true);
       this.alarm(b.pos, 25);
     }
   },
@@ -164,7 +168,7 @@ export const Fight = {
     Sound.explode(); P.shake = Math.max(P.shake, hyp(p.x, p.z, P.pos.x, P.pos.z) < 40 ? 1 : 0.3);
     if (P.car === v) { P.leaveCar(); this.hurt(45, p); }
     else if (!P.car && hyp(p.x, p.z, P.pos.x, P.pos.z) < 8) { const d = hyp(p.x, p.z, P.pos.x, P.pos.z); this.hurt(40 * (1 - d / 8) + 8, p); const nx = (P.pos.x - p.x) / (d || 1), nz = (P.pos.z - p.z) / (d || 1); P.vx += nx * 11 * (1 - d / 8); P.vz += nz * 11 * (1 - d / 8); if (P.jy <= 0) P.jv = 4.5 * (1 - d / 8) + 1; }
-    const bodies = [...G.peds.filter((q) => q.h.root.visible), ...this.thugs, ...this.runners];
+    const bodies = [...G.peds.filter((q) => q.h.root.visible), ...this.thugs, ...this.runners, ...(G.extraBodies || []).filter((q) => q.alive)];
     for (const b of bodies) {
       const dx = b.pos.x - p.x, dz = b.pos.z - p.z, d = Math.hypot(dx, dz);
       if (d < 9 && b.mode !== 'flung') this.fling(b, { vx: (dx / (d || 1)) * (13 - d), vz: (dz / (d || 1)) * (13 - d), speed: 8 }, 8 - d * 0.5, false);
@@ -194,7 +198,7 @@ export const Fight = {
   },
   hurt(n, from) {
     if (this.jack || this.roll) return;
-    if (this.blocking) { n *= 0.2; Sound.block(); } else Sound.punch();
+    if (this.blocking) { n *= 0.2; Sound.block(); } else { Sound.punch(); if (!Player.car) People.act(Player.human, Math.random() < 0.5 ? 'Hit_Chest' : 'Hit_Head', { speed: 1.3 }); }
     this.hp -= n; this.hurtT = 0; this.hurtJolt = 1; Player.shake = Math.max(Player.shake, 0.5); G.pulse = Math.max(G.pulse || 0, this.blocking ? 0.15 : 0.6);
     if (from && !Player.car) { const dx = Player.pos.x - from.x, dz = Player.pos.z - from.z, d = Math.hypot(dx, dz) || 1; Player.pos.x += (dx / d) * (this.blocking ? 0.15 : 0.5); Player.pos.z += (dz / d) * (this.blocking ? 0.15 : 0.5); }
     if (this.hp <= 0) { this.hp = 100; this.calm(); G.onKO && G.onKO(); }
@@ -229,6 +233,7 @@ export const Fight = {
   greet(p) {
     const scared = G.wanted >= 2 || G.state.soul > 75;
     p.mode = scared ? 'flee' : 'talk'; p.fightT = scared ? 5 : 3.5; p.wave = 1.2;
+    if (!scared) People.act(p.h, 'Idle_Talking_Loop', { loop: true });
     HUD.bubble(pick(scared ? GREET_SCARED : GREET_OK), p);
     Player.wave = 0.9;
     if (!p.greeted && !scared) { p.greeted = true; G.deed && G.deed(-0.5, 'salaam'); }
@@ -243,11 +248,12 @@ export const Fight = {
   // ---- one body. Returns false when it should go back to normal life ----
   updateBody(b, dt, own) {
     if (!b.mode && !b.thug) return false;
+    if (b.h.clipReq && b.h.clipReq.loop && b.mode !== 'chat' && b.mode !== 'talk') People.stop(b.h);
     const P = Player, pp = P.car ? P.car.pos : P.pos, h = b.h;
     const dx = pp.x - b.pos.x, dz = pp.z - b.pos.z, d = Math.hypot(dx, dz) || 1;
     b.fightT = (b.fightT ?? 10) - dt;
     const place = (sp) => { b.pos.y = damp(b.pos.y, groundY(b.pos.x, b.pos.z), 15, dt); h.root.position.copy(b.pos); h.root.rotation.y = b.heading; h.anim(sp, dt); };
-    const done = () => { standUp(b); b.mode = null; return false; };
+    const done = () => { standUp(b); b.mode = null; People.stop(b.h); return false; };
     switch (b.mode) {
       case 'down':
         layDown(b, dt); h.anim(0, dt); b.ko -= dt;
@@ -356,35 +362,57 @@ export const Fight = {
       P.pos.x = lerp(j.from.x, j.door.x, k); P.pos.z = lerp(j.from.z, j.door.z, k);
       P.heading = dampAngle(P.heading, face, 14, dt); h.anim(3, dt);
     } else if (j.occupied) {
+      // smash the driver's window with two elbows, reach in, drag the driver out, climb in
       P.heading = face; h.anim(0, dt);
-      const t = j.t - 0.4;
-      h.armR.rotation.x = t < 0.25 ? -1.3 * (t / 0.25) : -1.3 + Math.min(1, (t - 0.25) / 0.5) * 0.9;
-      h.armL.rotation.x = t > 0.25 ? -1.1 * S1((t - 0.25) / 0.6) : 0;
-      h.body.rotation.y = t > 0.3 ? -0.45 * S1((t - 0.3) / 0.6) : 0;
-      if (t > 0.18 && !j.click) { j.click = true; Sound.door(); }
-      const dr = j.driver;
-      if (t > 0.3 && !j.thrown) {
-        j.thrown = true; dr.h.root.visible = true; Sound.thud();
-        dr.from = { x: v.pos.x + j.lx * 0.5 * j.side, z: v.pos.z + j.lz * 0.5 * j.side };
-        const away = j.side * 2.6; dr.to = { x: j.door.x + j.lx * away * 0.6 - v.fx * 1.1, z: j.door.z + j.lz * away * 0.6 - v.fz * 1.1 };
-        if (pointBlocked(dr.to.x, dr.to.z, 0.3)) dr.to = { x: j.door.x - v.fx * 1.6, z: j.door.z - v.fz * 1.6 };
-        dr.heading = face + Math.PI; dr.mode = 'thrown'; dr.tt = 0; this.runners.push(dr);
-        HUD.bubble(pick(['HEY! That\'s my car!', 'Are you serious, bro?!', 'My groceries are in there!', 'I\'m calling the police!']), dr);
-        this.alarm(v.pos, 20);
-      }
-      if (t > 1.05) this.enterJacked(t - 1.05, 0.35);
+      const t = j.t - 0.4, dr = j.driver;
+      if (t < 0.75) this.smashWindow(j, h, t, v);
+      else if (t < 1.55) {
+        const u = (t - 0.75) / 0.8, reach = clamp(u / 0.3, 0, 1), pull = clamp((u - 0.3) / 0.7, 0, 1);
+        // arms into the cab, a grab, then a hard pull back with the whole body
+        h.armL.rotation.x = h.armR.rotation.x = -1.5 * reach + 0.75 * ease(pull);
+        h.armL.rotation.z = 0.15; h.armR.rotation.z = -0.15;
+        h.elbowL.rotation.x = h.elbowR.rotation.x = -0.25 - 0.9 * S1(pull);
+        h.body.rotation.x = 0.3 * reach - 0.45 * S1(pull);
+        h.body.rotation.y = -0.5 * j.side * S1(pull);
+        h.legL.rotation.x = -0.35 * S1(pull); h.legR.rotation.x = 0.3 * S1(pull); h.kneeR && (h.kneeR.rotation.x = 0.4 * S1(pull));
+        if (u > 0.3 && !j.grabbed) { j.grabbed = true; HUD.bubble(pick(['Get OUT!', 'Out of the car!', 'Move!']), { pos: P.pos, h: P.human }, 1.4); }
+        if (u > 0.45 && !j.thrown) {
+          j.thrown = true; dr.h.root.visible = true; Sound.thud();
+          dr.from = { x: v.pos.x + j.lx * 0.5 * j.side, z: v.pos.z + j.lz * 0.5 * j.side };
+          const away = j.side * 2.6; dr.to = { x: j.door.x + j.lx * away * 0.6 - v.fx * 1.1, z: j.door.z + j.lz * away * 0.6 - v.fz * 1.1 };
+          if (pointBlocked(dr.to.x, dr.to.z, 0.3)) dr.to = { x: j.door.x - v.fx * 1.6, z: j.door.z - v.fz * 1.6 };
+          dr.heading = face + Math.PI; dr.mode = 'thrown'; dr.tt = 0; this.runners.push(dr);
+          HUD.bubble(pick(['HEY! That\'s my car!', 'Are you serious, bro?!', 'My groceries are in there!', 'I\'m calling the police!']), dr);
+          this.alarm(v.pos, 20);
+        }
+      } else this.enterJacked(t - 1.55, 0.5);
     } else {
       P.heading = face; h.anim(0, dt);
       const t = j.t - 0.4;
-      if (t < 0.7) { const k = (t % 0.35) / 0.35; h.armR.rotation.x = -1.2 * S1(k); h.body.rotation.y = 0.4 * S1(k); if (t > 0.17 && !j.s1) { j.s1 = true; Sound.thud(); } if (t > 0.52 && !j.s2) { j.s2 = true; Sound.glass(); if (G.fx) G.fx.emit('glass', j.door.x, 1.2, j.door.z, 16, 2); } }
-      else this.enterJacked(t - 0.7, 0.35);
+      if (t < 0.75) this.smashWindow(j, h, t, v);
+      else this.enterJacked(t - 0.75, 0.5);
     }
     P.root.position.copy(P.pos); P.root.rotation.y = P.heading;
   },
+  // two elbow strikes on the side window: a crack, then it shatters
+  smashWindow(j, h, t, v) {
+    const k = (t % 0.375) / 0.375, hitK = S1(k);
+    h.armR.rotation.x = -1.1 - 0.5 * hitK; h.armR.rotation.z = -0.9 * hitK; h.elbowR.rotation.x = -2.1;
+    h.armL.rotation.x = -0.6; h.elbowL.rotation.x = -1.2;
+    h.body.rotation.y = 0.55 * j.side * hitK - 0.2 * j.side; h.body.rotation.x = 0.12;
+    const wx = j.door.x - j.lx * j.side * 0.9, wz = j.door.z - j.lz * j.side * 0.9;
+    if (t > 0.2 && !j.s1) { j.s1 = true; Sound.thud(); Player.shake = Math.max(Player.shake, 0.12); if (G.fx) G.fx.emit('glass', wx, 1.3, wz, 3, 0.6); }
+    if (t > 0.58 && !j.s2) { j.s2 = true; Sound.glass(); Player.shake = Math.max(Player.shake, 0.22); if (G.fx) G.fx.emit('glass', wx, 1.25, wz, 26, 2.4); v.smashed = true; }
+  },
   enterJacked(t, dur) {
-    const j = this.jack, P = Player, v = j.v, k = clamp(t / dur, 0, 1);
+    const j = this.jack, P = Player, v = j.v, k = clamp(t / dur, 0, 1), h = P.human;
+    // duck and slide in through the door, then the door slams
+    h.body.rotation.x = 0.5 * S1(Math.min(1, k * 1.3)); h.body.position.y = -0.25 * S1(k);
+    h.legL.rotation.x = -0.9 * S1(k); h.kneeL && (h.kneeL.rotation.x = 1.1 * S1(k));
+    h.armL.rotation.x = -0.8 * S1(k); h.armR.rotation.x = -0.5 * S1(k);
+    if (k > 0.85 && !j.slam) { j.slam = true; Sound.door(); }
     P.pos.x = lerp(j.door.x, v.pos.x, ease(k)); P.pos.z = lerp(j.door.z, v.pos.z, ease(k));
-    P.human.root.scale.setScalar(1 - 0.25 * k);
+    P.human.root.scale.setScalar(1 - 0.2 * k);
     if (k >= 1 && !j.done) {
       j.done = true; P.human.root.scale.setScalar(1); standUp({ h: P.human });
       this.jack = null; G.jack = false;

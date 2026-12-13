@@ -11,7 +11,7 @@
 //   - far away (or before the files load) the old low-detail body is shown instead.
 // Clothes are painted onto the body by region (torso, sleeves, legs, shoes...) in the shader; the
 // skin under the clothes is smoothed and pushed out a few millimetres so it reads as fabric.
-import { G, THREE, clamp } from './core.js';
+import { G, THREE, clamp, damp } from './core.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -22,7 +22,7 @@ const NREG = 14;
 // how far each kind of clothing stands off the skin (m)
 const THICK = [0, 0.016, 0.012, 0.009, 0.011, 0.011, 0.013, 0.013, 0.017, 0.016, 0.014, 0.018, 0.017, 0.01];
 const BASE = {}; // per gender: { scene, body, geo, pelvisRatio, headInv, hipR }
-let HAIR = {}, CLIPS = {}, GRIP = null, ready = false, failed = false;
+let HAIR = {}, CLIPS = {}, GRIP = null, ready = false, failed = false, clipSeq = 0;
 const list = [];
 const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _p = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion();
@@ -56,6 +56,10 @@ export const People = {
     H.people = P; list.push(P);
     if (ready) dress(P);
   },
+  // play a motion-capture clip on a person over their walk: a one-shot (opening a door, grabbing
+  // something, getting hit) or a loop (talking, sitting) until stop() or another clip
+  act(H, name, o = {}) { H.clipReq = { name, loop: !!o.loop, speed: o.speed || 1, id: ++clipSeq }; },
+  stop(H) { H.clipReq = null; },
   // drive one person directly (the lobby preview has its own scene and renderer)
   solo(H, dt) {
     const P = H.people; if (!P || !P.model) return;
@@ -421,7 +425,8 @@ function drive(P, dt) {
   const rate = (ww * clamp(v / SPEED.walk, 0.6, 2.2) / DUR.walk + wj * clamp(v / SPEED.jog, 0.5, 1.35) / DUR.jog + ws * clamp(v / SPEED.sprint, 0.6, 1.3) / DUR.sprint) / tot;
   if (mv > 0.01) P.phase = (P.phase + rate * dt) % 1;
   A.walk.time = P.phase * DUR.walk; A.jog.time = P.phase * DUR.jog; A.sprint.time = P.phase * DUR.sprint;
-  A.idle.setEffectiveWeight(wi); A.walk.setEffectiveWeight(ww); A.jog.setEffectiveWeight(wj); A.sprint.setEffectiveWeight(ws);
+  const wo = actionClip(P, dt), lk = 1 - wo;
+  A.idle.setEffectiveWeight(wi * lk); A.walk.setEffectiveWeight(ww * lk); A.jog.setEffectiveWeight(wj * lk); A.sprint.setEffectiveWeight(ws * lk);
   P.mixer.update(dt);
   // where the invisible rig has its joints this frame
   H.root.updateMatrixWorld(true);
@@ -447,6 +452,28 @@ function drive(P, dt) {
   }
   // the robe follows the real legs
   if (H.robe) H.legA = [legAngle(b.thigh_r, b.calf_r, H), legAngle(b.thigh_l, b.calf_l, H)];
+}
+
+// the requested action clip, faded in over the walk; returns how much of the body it owns
+function actionClip(P, dt) {
+  const H = P.H, req = H.clipReq, C = CLIPS[P.gender];
+  if (req && (!P.cur || P.cur.id !== req.id) && C[req.name]) {
+    if (P.cur) { P.old = P.cur; P.old.done = true; }
+    const clip = C[req.name], a = P.mixer.clipAction(clip);
+    a.reset(); a.setLoop(req.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true;
+    a.timeScale = req.speed; a.setEffectiveWeight(0); a.play();
+    P.cur = { id: req.id, a, w: 0, loop: req.loop, dur: clip.duration, done: false };
+  }
+  let wo = 0;
+  for (const k of ['old', 'cur']) {
+    const c = P[k]; if (!c) continue;
+    if (k === 'cur' && (!req || req.id !== c.id)) c.done = true;
+    if (!c.loop && c.a.time >= c.dur - 0.22) { c.done = true; if (req && req.id === c.id) H.clipReq = null; }
+    c.w = damp(c.w, c.done ? 0 : 1, c.done ? 8 : 12, dt);
+    if (c.done && c.w < 0.02) { c.a.stop(); P[k] = null; continue; }
+    c.a.setEffectiveWeight(c.w); wo = Math.max(wo, c.w);
+  }
+  return Math.min(1, wo);
 }
 
 // rotate a bone so its child sits in the direction of target (world space), blended by w

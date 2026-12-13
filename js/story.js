@@ -632,6 +632,12 @@ export const Story = {
       cop: { soul: 1, heat: 1.2, label: 'Rammed the police' },
       explode: { soul: 4, heat: 2.4, label: 'Blew up a car' },
       copwreck: { soul: 5, heat: 4, label: 'Wrecked a police car' },
+      copHit: { soul: 2, heat: 1.6, label: 'Assaulted an officer' },
+      copDown: { soul: 4, heat: 3, label: 'Officer down' },
+      shoplift: { soul: 1.5, heat: 0.9, label: 'Shoplifting' },
+      rob: { soul: 5, heat: 2.4, label: 'Armed robbery' },
+      smash: { soul: 3, heat: 2.2, label: 'Smash and grab' },
+      vandal: { soul: 1, heat: 0.5, label: 'Vandalism' },
     };
     let heat = 0, copCd = 0, popT = {};
     const levelOf = (h) => { let l = 0; for (let i = 1; i < HEAT.length; i++) if (h >= HEAT[i]) l = i; return l; };
@@ -651,6 +657,7 @@ export const Story = {
       const c = CRIMES[type]; if (!c) return;
       if (type === 'cop') { if (G.t < copCd) return; copCd = G.t + 3; }
       soulChange(c.soul, c.label);
+      G.lastCrime = { runover: 'a hit and run', ko: 'an assault', punch: 'a fight', steal: 'a car theft', carjack: 'a carjacking', copcar: 'a stolen police car', explode: 'an explosion', copwreck: 'a wrecked police unit', copHit: 'an assault on an officer', copDown: 'an officer down', shoplift: 'a shoplifter', rob: 'a robbery', smash: 'a smash and grab', vandal: 'vandalism' }[type] || G.lastCrime;
       heat = Math.max(heat, HEAT[G.wanted]) + c.heat;
       raise(levelOf(heat));
     };

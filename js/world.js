@@ -1,4 +1,4 @@
-import { G, THREE, mat, canvasTex, colliders, clamp, lerp, rng, pick, angDiff } from './core.js';
+import { G, THREE, mat, canvasTex, colliders, clamp, lerp, rng, pick, angDiff, tint } from './core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------- City layout ----------
@@ -586,6 +586,103 @@ function buildShop(k, name, opts) {
   for (const [dx, c] of opts.crates) { box(1.3, 0.8, 1.0, '#8a6a43', x + dx, 0.25, fz - 1.6); box(1.15, 0.25, 0.85, c, x + dx, 1.05, fz - 1.6, { mo: { roughness: 0.9 } }); }
   return b;
 }
+// ---------- Stores you can walk into ----------
+// A real room: four walls with a doorway and shop windows, a roof, lit shelves, a counter and a
+// till. shops.js puts a clerk behind the counter and makes the shelves, till and cases usable.
+export const STORES = [];
+const storeGlass = new THREE.MeshStandardMaterial({ color: '#9fc4d8', transparent: true, opacity: 0.28, roughness: 0.05, metalness: 0.6, side: THREE.DoubleSide, depthWrite: false });
+const glowM = (c, k = 0.35) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: k, roughness: 0.75 });
+function buildStore(k, name, kind, o) {
+  const cx = k.x, cz = k.z - 18, W = 14.4, D = 12, H = 4.6, T = 0.3, y0 = 0.25, fz = cz - D / 2, bz = cz + D / 2;
+  const wm = mat(o.wall, { roughness: 0.85 }), inner = glowM(o.inner || '#e6dcc6', 0.07);
+  const wall = (w, h, d, x, y, z, m = wm, col = true) => { box(w, h, d, '', x, y, z, { mat: m }); if (col) colliders.add({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y + h }); };
+  wall(W, H, T, cx, y0, bz - T / 2); wall(T, H, D, cx - W / 2 + T / 2, y0, cz); wall(T, H, D, cx + W / 2 - T / 2, y0, cz);
+  // inner faces a lighter, lit colour so the room never reads as a dark box
+  box(W - 0.7, H - 0.1, 0.02, '', cx, y0, bz - T - 0.02, { mat: inner, cast: false });
+  for (const s of [-1, 1]) box(0.02, H - 0.1, D - 0.7, '', cx + s * (W / 2 - T - 0.02), y0, cz, { mat: inner, cast: false });
+  const DW = 2.4, side = (W - DW) / 2;
+  for (const s of [-1, 1]) {
+    const x = cx + s * (DW / 2 + side / 2);
+    wall(side, 0.9, T, x, y0, fz + T / 2, wm, false); wall(side, H - 2.9, T, x, y0 + 2.9, fz + T / 2, wm, false);
+    wall(0.35, 2, T, cx + s * (W / 2 - 0.17), y0 + 0.9, fz + T / 2, wm, false); wall(0.25, 2, T, cx + s * (DW / 2 + 0.12), y0 + 0.9, fz + T / 2, wm, false);
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(side - 0.6, 2), storeGlass); g.position.set(x, y0 + 1.9, fz + T / 2); scene.add(g);
+    colliders.add({ x0: x - side / 2, x1: x + side / 2, z0: fz, z1: fz + T, h: y0 + H });
+  }
+  wall(DW, H - 2.75, T, cx, y0 + 2.75, fz + T / 2, wm, false);
+  box(W + 0.8, 0.35, D + 0.8, o.roof || '#8b8478', cx, y0 + H, cz);
+  box(W - 0.6, 0.04, D - 0.6, '', cx, y0 + H - 0.05, cz, { mat: glowM('#d8d4cc', 0.12), cast: false });
+  // floor tiles, ceiling light panels, a door frame and a mat
+  const tiles = canvasTex(128, 128, (c, w, h) => { c.fillStyle = '#7d786e'; c.fillRect(0, 0, w, h); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? o.tile || '#d9d0bc' : '#b3a990'; c.fillRect(i * 64 + 2, j * 64 + 2, 60, 60); } }, { repeat: [W / 1.6, D / 1.6] });
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.6, D - 0.6), new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.4, emissive: '#ffffff', emissiveMap: tiles, emissiveIntensity: 0.04 }));
+  fl.rotation.x = -Math.PI / 2; fl.position.set(cx, y0 + 0.012, cz); fl.receiveShadow = true; scene.add(fl);
+  const lamp = new THREE.MeshBasicMaterial({ color: '#fff6e0' }); glowMats.push({ m: lamp, base: [1, 0.96, 0.88], day: 0.9, night: 1.3 });
+  for (const lx of [-3.6, 0, 3.6]) for (const lz of [-2.5, 2]) box(1.6, 0.05, 0.5, '', cx + lx, y0 + H - 0.12, cz + lz, { mat: lamp, cast: false });
+  for (const s of [-1, 1]) box(0.12, 2.75, 0.4, '#2a2a2a', cx + s * (DW / 2 + 0.02), y0, fz + T / 2);
+  box(2, 0.02, 1.1, '#4a2f22', cx, y0, fz - 0.7, { cast: false });
+  // sign and awning over the door
+  const aw = new THREE.MeshStandardMaterial({ map: canvasTex(256, 64, (c, w, h) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? o.aw1 : o.aw2; c.fillRect(i * 32, 0, 32, h); } }), roughness: 0.8, side: THREE.DoubleSide });
+  const awn = new THREE.Mesh(new THREE.BoxGeometry(W - 1.5, 0.1, 1.8), aw); awn.position.set(cx, y0 + 3.05, fz - 0.85); awn.rotation.x = 0.25; awn.castShadow = true; scene.add(awn);
+  const sm = new THREE.MeshStandardMaterial({ map: signTex(name, { bg: o.bg, fg: o.fg, border: o.fg }), roughness: 0.6, emissive: '#ffffff', emissiveIntensity: 0 });
+  sm.emissiveMap = sm.map; billMats.push(sm);
+  plane(9, 1.25, sm, cx, y0 + 3.95, fz - 0.02, Math.PI);
+  // the counter and till, back left; the clerk stands behind it facing the door
+  const st = { name, kind, cx, cz, fz, bz, W, D, y0, shelves: [], cases: [], door: { x: cx, z: fz - 1.4 } };
+  const ctrX = cx - 3.6, ctrZ = cz + 2.6;
+  box(4.2, 1.02, 0.9, o.counter || '#6b4a32', ctrX, y0, ctrZ, { col: true }); box(4.3, 0.06, 1, '#2b2b2b', ctrX, y0 + 1.02, ctrZ);
+  box(0.9, 1.02, 2.2, o.counter || '#6b4a32', ctrX + 2.55, y0, ctrZ + 0.7, { col: true });
+  box(0.5, 0.22, 0.4, '#1d1d1f', ctrX + 0.6, y0 + 1.08, ctrZ); box(0.42, 0.28, 0.04, '', ctrX + 0.6, y0 + 1.3, ctrZ + 0.12, { mat: glowM('#3fd07a', 0.9), cast: false, ry: 0.3 });
+  st.register = { x: ctrX + 0.6, z: ctrZ - 0.9 }; st.clerkPos = { x: ctrX, z: ctrZ + 1.1, h: Math.PI };
+  box(3.4, 2.1, 0.45, '#4b3a2c', ctrX, y0, bz - T - 0.3, { col: true }); // shelf of cigarettes and cards behind the till, coloured packs
+  const packs = []; for (let i = 0; i < 18; i++) for (let r = 0; r < 3; r++) packs.push(tint(new THREE.BoxGeometry(0.15, 0.22, 0.1).translate(ctrX - 1.5 + i * 0.175, y0 + 0.95 + r * 0.42, bz - T - 0.55), pick(['#d93a2b', '#f2d03b', '#2a6fb8', '#f4efe4', '#3a8a4a'], R)));
+  const pm = new THREE.Mesh(mergeGeometries(packs), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: '#222', emissiveIntensity: 0.4 })); scene.add(pm);
+  const prod = (x0, z0, len, rows, along) => { // a shelving unit full of products
+    const g = [];
+    for (let r = 0; r < rows; r++) for (let i = 0; i < Math.floor(len / 0.28); i++) {
+      const w = 0.16 + R() * 0.1, hh = 0.18 + R() * 0.2, off = -len / 2 + 0.14 + i * 0.28;
+      for (const sd of [-1, 1]) g.push(tint(new THREE.BoxGeometry(along ? 0.24 : w, hh, along ? w : 0.24).translate(x0 + (along ? sd * 0.27 : off), y0 + 0.2 + r * 0.48 + hh / 2, z0 + (along ? off : sd * 0.27)), pick(o.goods, R)));
+    }
+    const m = new THREE.Mesh(mergeGeometries(g), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, emissive: '#1a1a1a', emissiveIntensity: 0.4 })); m.castShadow = true; scene.add(m);
+    return m;
+  };
+  if (kind === 'gold') {
+    // glass display cases of gold, with velvet inside
+    const gold = new THREE.MeshStandardMaterial({ color: '#e8b84a', metalness: 1, roughness: 0.25, emissive: '#5a3c08', emissiveIntensity: 0.6 });
+    for (const [x, z] of [[-0.2, -2.6], [3.4, -2.6], [-0.2, 0.2], [3.4, 0.2]]) {
+      const X = cx + x, Z = cz + z;
+      box(2.6, 0.85, 1, '#3a2418', X, y0, Z, { col: true }); box(2.5, 0.04, 0.9, '#5a1424', X, y0 + 0.85, Z, { cast: false });
+      const gl = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.38, 1), storeGlass); gl.position.set(X, y0 + 1.06, Z); scene.add(gl);
+      const it = []; for (let i = 0; i < 6; i++) { const gx = X - 1 + i * 0.4; it.push(i % 2 ? new THREE.TorusGeometry(0.08, 0.025, 8, 16).rotateX(-1.2).translate(gx, y0 + 0.93, Z + (R() - 0.5) * 0.4) : new THREE.BoxGeometry(0.16, 0.05, 0.1).translate(gx, y0 + 0.9, Z + (R() - 0.5) * 0.4)); }
+      const items = new THREE.Mesh(mergeGeometries(it), gold); scene.add(items);
+      st.cases.push({ x: X, z: Z, glass: gl, items, value: 120 + Math.floor(R() * 120) });
+    }
+    box(0.8, 1.6, 0.8, '#2b2d31', cx + 6.2, y0, cz + 4.6, { col: true }); // a safe
+  } else {
+    // aisles of shelving with goods both sides, and a lit drinks fridge along the right wall
+    const aisles = kind === 'tech' ? [[0.6, -1.2]] : [[0.4, -1.4], [3.2, -1.4]];
+    for (const [x, z] of aisles) {
+      box(0.1, 1.75, 4.4, o.shelf || '#c9c3b6', cx + x, y0, cz + z);
+      colliders.add({ x0: cx + x - 0.5, x1: cx + x + 0.5, z0: cz + z - 2.25, z1: cz + z + 2.25, h: y0 + 1.75 });
+      for (let r = 0; r < 4; r++) box(0.95, 0.04, 4.5, '#8f897c', cx + x, y0 + 0.16 + r * 0.48, cz + z, { cast: false });
+      for (const e of [-1, 1]) box(0.95, 1.8, 0.06, o.shelf || '#c9c3b6', cx + x, y0, cz + z + e * 2.22);
+      prod(cx + x, cz + z, 4.2, 3, true);
+      st.shelves.push({ x: cx + x - 0.75, z: cz + z }, { x: cx + x + 0.75, z: cz + z });
+    }
+    const fx = cx + W / 2 - T - 0.5;
+    box(0.9, 2.2, 5.5, '#c8ccd0', fx, y0, cz - 0.5, { col: true });
+    box(0.04, 1.9, 5.2, '', fx - 0.47, y0 + 0.15, cz - 0.5, { mat: glowM(o.fridge || '#bfe6ff', 0.9), cast: false });
+    const bottles = []; for (let r = 0; r < 4; r++) for (let i = 0; i < 16; i++) bottles.push(tint(new THREE.CylinderGeometry(0.04, 0.045, 0.24, 6).translate(fx - 0.6, y0 + 0.4 + r * 0.45, cz - 3 + i * 0.32), pick(['#d93a2b', '#2a6fb8', '#f2d03b', '#3a8a4a', '#e8e8e8', '#6b3fa0'], R)));
+    scene.add(new THREE.Mesh(mergeGeometries(bottles), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: '#333', emissiveIntensity: 0.6 })));
+    st.shelves.push({ x: fx - 1, z: cz - 0.5, fridge: true });
+    if (kind === 'tech') { // phones on a display table
+      box(3, 0.9, 1.2, '#f4f4f4', cx + 3.4, y0, cz - 2.4, { col: true });
+      const ph = []; for (let i = 0; i < 6; i++) ph.push(new THREE.BoxGeometry(0.08, 0.16, 0.012).rotateX(-0.5).translate(cx + 2.2 + i * 0.48, y0 + 1, cz - 2.4));
+      const phones = new THREE.Mesh(mergeGeometries(ph), glowM('#2a3a5a', 0.8)); scene.add(phones);
+      st.cases.push({ x: cx + 3.4, z: cz - 2.4, items: phones, value: 90, open: true });
+    }
+  }
+  mapData.landmarks.push({ x: cx, z: fz, label: name.split(' ')[0], c: '#4aa3ff' });
+  STORES.push(st);
+}
 function buildCasino(k) {
   box(58, 0.06, 58, '#2a1a20', k.x, 0.25, k.z, { cast: false });
   const pod = box(46, 12, 38, '#1c1418', k.x, 0.25, k.z - 5, { col: true });
@@ -1000,6 +1097,9 @@ const CUSTOM = {
   [K(9, 7)]: { whole: true, build: buildCasino },
   [K(11, 2)]: { whole: true, build: buildGarage },
   [K(2, 8)]: { skip: (i, j) => i === 1 && j === 0, build: (k) => buildShop(k, 'PARACHA GROCERY', { wall: '#eddcb6', aw1: '#c8302e', aw2: '#f4efe4', bg: '#1f5f4a', fg: '#f6d77a', crates: [[-3.5, '#f08a24'], [-1.8, '#6aa83a'], [1.8, '#d93a2b'], [3.5, '#f2d03b']] }) },
+  [K(2, 9)]: { skip: (i, j) => i === 1 && j === 0, build: (k) => buildStore(k, 'QUICK MART 24/7', 'mart', { wall: '#e4ddd0', aw1: '#1f6fd1', aw2: '#f4f4f4', bg: '#1f6fd1', fg: '#ffffff', counter: '#7a2f24', goods: ['#d93a2b', '#f2d03b', '#2a6fb8', '#f08a24', '#3a8a4a', '#f4efe4', '#8a2b6a'] }) },
+  [K(0, 10)]: { skip: (i, j) => i === 1 && j === 0, build: (k) => buildStore(k, 'GOLD SOUQ JEWELLERS', 'gold', { wall: '#d8c3a0', aw1: '#5a1424', aw2: '#e8b84a', bg: '#1a1410', fg: '#e8b84a', counter: '#3a2418', inner: '#efe2c6', tile: '#f2ead6' }) },
+  [K(3, 7)]: { skip: (i, j) => i === 1 && j === 0, build: (k) => buildStore(k, 'PHONE PLUS', 'tech', { wall: '#d6dbe0', aw1: '#e0322a', aw2: '#ffffff', bg: '#e0322a', fg: '#ffffff', counter: '#2b2d31', shelf: '#f4f4f4', goods: ['#1d1d1f', '#e8e8e8', '#2a6fb8', '#d93a2b', '#9aa3ab'], fridge: '#e6f2ff' }) },
   [K(3, 10)]: { skip: (i, j) => i === 1 && j === 0, build: (k) => buildShop(k, "KARIM'S BAKERY", { wall: '#e6cfa3', aw1: '#6b3f22', aw2: '#efe2c4', bg: '#5a3418', fg: '#fbe6b8', crates: [[-3, '#d9a35a'], [3, '#c98a3e']] }) },
 };
 

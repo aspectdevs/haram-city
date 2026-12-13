@@ -64,6 +64,15 @@ button{font:inherit;color:inherit;cursor:pointer}
 #radio span{font:600 13px/1.3 Barlow;color:#d9cbbb}
 #radio.hide{display:block;opacity:0}
 #stars.flash i.on{animation:fl .5s steps(2) infinite}
+#stars.search i.on{background:#c9ced6;opacity:calc(1 - var(--lose,0) * .6);animation:srch 1.4s ease-in-out infinite}
+@keyframes srch{50%{opacity:.35}}
+#scanner{position:fixed;z-index:6;left:16px;top:58px;max-width:min(430px,60vw);padding:8px 12px 8px 44px;background:rgba(8,14,28,.82);border-left:3px solid #4aa3ff;border-radius:6px;color:#dfe9ff;font:600 13px/1.35 system-ui,sans-serif;pointer-events:none;transition:opacity .3s}
+#scanner::before{content:'';position:absolute;left:11px;top:11px;width:12px;height:12px;border-radius:50%;background:#ff4a5a;box-shadow:16px 0 0 -2px #4aa3ff;animation:fl .6s steps(2) infinite}
+#scanner small{display:block;font:700 10px/1 system-ui,sans-serif;letter-spacing:.14em;color:#7fb4ff;margin-bottom:3px}
+#scanner.hide{opacity:0}
+#scanner.pop{animation:scn .25s ease-out}
+@keyframes scn{from{transform:translateX(-12px);opacity:0}}
+body.outbreak #scanner{display:none}
 #want.bump{animation:wb .5s cubic-bezier(.2,1.6,.4,1)}@keyframes wb{0%{transform:scale(1.5)}100%{transform:scale(1)}}
 #soulPops{position:relative;width:230px;height:0;pointer-events:none;margin-top:-4px}
 .sp{position:absolute;right:0;top:0;font:800 15px/1 Barlow;letter-spacing:.04em;text-shadow:0 2px 6px rgba(0,0,0,.8);white-space:nowrap;animation:spu 1.9s ease-out forwards}
@@ -330,6 +339,7 @@ body.touch #hpBar{bottom:auto;top:8px;width:40vw}
     <div id="clock">12:40</div>
     <div id="money">$0</div>
     <div id="want"><span id="wantLab"></span><div id="stars"><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div id="scanner" class="hide"><small>POLICE SCANNER</small><b></b></div>
     <div id="hpBar" class="hide"><i></i></div>
     <div id="soul" class="panel"><div class="lab"><span>HALAL</span><b id="soulWord">Halal</b><span>HARAM</span></div><div id="soulBar"><div id="soulMark"></div></div></div>
     <div id="soulPops"></div>
@@ -355,7 +365,7 @@ body.touch #hpBar{bottom:auto;top:8px;width:40vw}
   <button class="btn" id="bNew">STORY MODE<small>New story · seven chapters · two endings</small></button>
   <button class="btn alt hide" id="bCont">CONTINUE STORY<small id="contSub"></small></button>
   <button class="btn gold" id="bOnline">CREW ONLINE<small>Up to 6 friends · Velvet Outbreak</small></button>
-  <div id="keys"><b>W A S D</b> walk / drive &nbsp; <b>Mouse</b> look &nbsp; <b>E</b> talk, get in/out &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> jump / handbrake &nbsp; <b>H</b> horn &nbsp; <b>C</b> call your car &nbsp; <b>Left-click</b> / <b>F</b> punch combo (or shoot) &nbsp; <b>Right-click</b> aim a gun (block with fists) &nbsp; <b>V</b> kick &nbsp; <b>Q</b> dodge roll &nbsp; <b>B</b> block &nbsp; <b>G</b> give sadaqah &nbsp; <b>R</b> radio &nbsp; <b>M</b> map &nbsp; <b>Esc</b> pause</div>
+  <div id="keys"><b>W A S D</b> walk / drive &nbsp; <b>Mouse</b> look &nbsp; <b>E</b> talk, get in/out, buy, rob &nbsp; <b>G</b> steal from a shelf &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> jump / handbrake &nbsp; <b>H</b> horn &nbsp; <b>C</b> call your car &nbsp; <b>Left-click</b> / <b>F</b> punch combo (or shoot) &nbsp; <b>Right-click</b> aim a gun (block with fists) &nbsp; <b>V</b> kick &nbsp; <b>Q</b> dodge roll &nbsp; <b>B</b> block &nbsp; <b>G</b> give sadaqah &nbsp; <b>R</b> radio &nbsp; <b>M</b> map &nbsp; <b>Esc</b> pause</div>
 </div></div>
 
 <div id="online" class="hide"><div class="oin">
