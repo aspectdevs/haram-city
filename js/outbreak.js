@@ -128,7 +128,9 @@ export const Outbreak = {
     const d = GUNS[kind];
     if (!this.inv[kind]) { this.inv[kind] = { mag: d.mag, res: Math.min(d.max, ammo) }; this.equip(kind); return true; }
     const s = this.inv[kind]; if (s.res >= d.max) return false;
-    s.res = Math.min(d.max, s.res + ammo); return true;
+    s.res = Math.min(d.max, s.res + ammo);
+    if (!this.cur && !this.fistsByChoice) this.equip(kind); // fists only because the guns ran dry: pick the gun back up
+    return true;
   },
   equip(kind) {
     if (!this.inv[kind]) return;
@@ -147,7 +149,7 @@ export const Outbreak = {
     const el = $('wpn'); if (!el) return;
     const c = this.cur && this.inv[this.cur];
     $('wName').textContent = this.cur ? GUNS[this.cur].name : 'Fists';
-    $('wAmmo').textContent = c ? `${c.mag} / ${c.res}` : 'F punch · V kick';
+    $('wAmmo').textContent = c ? `${c.mag} / ${c.res}` : 'Click punch · V kick';
     $('wSlots').innerHTML = ORDER.map((k) => `<span class="${this.inv[k] ? (k === this.cur ? 'on' : 'has') : ''}">${GUNS[k].slot}</span>`).join('');
     $('wReload').classList.toggle('hide', !(this.reloadT > 0));
   },
@@ -163,10 +165,11 @@ export const Outbreak = {
       h.holdOff = !!(Player.car || this.downed || G.praying || Fight.move || Fight.roll);
       this.heldGun.visible = !h.holdOff;
       // shouldered when walking, standing or shooting; low ready when sprinting
-      h.aimWant = Player.speed > 4.2 && !shooting ? 0 : 1;
+      h.aimWant = G.aiming || shooting ? 1 : 0; // low ready, shouldered when aiming
       h.aimPitch = clamp(-Player.camPitch * 0.9 + 0.12, -0.7, 0.7);
     }
     G.armed = !!this.cur && !Player.car && !Player.plane && !this.downed && !G.praying;
+    G.aiming = G.armed && !busy && !Fight.move && !Fight.roll && !!G.mouse.rdown;
     this.updateShooting(dt, busy);
     this.updateMelee();
     this.updatePickups(dt);
@@ -177,16 +180,18 @@ export const Outbreak = {
     // hp bar
     const hp = Math.max(0, Fight.hp), bar = $('hpFill'); bar.style.width = hp + '%'; bar.classList.toggle('low', hp < 30);
     $('xhair').classList.toggle('hide', !G.armed || busy || (Player.car && !Player.rideCar));
+    $('xhair').classList.toggle('aim', !!G.aiming);
     if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) $('xhair').classList.remove('hit'); }
     if (this.pad) this.pad.material.opacity = this.padOn ? 0.5 + Math.sin(G.t * 5) * 0.3 : 0;
   },
   // ---- guns ----
   updateShooting(dt, busy) {
     this.cd -= dt;
+    // number keys work with fists up too: take a gun out, or press the held gun's key again to put it away
+    if (!busy) for (const k of ORDER) if (hit('Digit' + GUNS[k].slot) && this.inv[k]) { if (k === this.cur) { this.holster(true); return; } this.equip(k); this.fistsByChoice = false; }
     if (!this.cur) return;
     const d = GUNS[this.cur], s = this.inv[this.cur];
     if (!busy) {
-      for (const k of ORDER) if (hit('Digit' + GUNS[k].slot) && this.inv[k] && k !== this.cur) this.equip(k);
       if (hit('KeyQ') && Player.rideCar) this.cycleGun();
       if (G.pressed.Swap) this.cycleGun();
       if ((hit('KeyR') && !Player.car) || G.pressed.Reload) this.startReload();
@@ -199,9 +204,25 @@ export const Outbreak = {
     if (!G.armed || busy) return;
     const trig = d.auto ? (G.mouse.down && document.pointerLockElement) || G.tbtn.shoot : G.pressed.Click && document.pointerLockElement || G.pressed.Shoot || (G.tbtn.shoot && d.auto);
     if (!trig || this.cd > 0) return;
-    if (s.mag <= 0) { if (s.res > 0) this.startReload(); else { Sound.tone(220, 0.05, 'square', 0.05); this.cd = 0.3; HUD.toast('Out of ammo. Find an ammo box or switch weapons.', ''); } return; }
+    if (s.mag <= 0) { if (s.res > 0) this.startReload(); else { Sound.tone(220, 0.05, 'square', 0.05); this.cd = 0.3; this.outOfAmmo(); } return; }
     this.cd = d.rate; s.mag--; this.fire(d); this.updateWeaponHud();
     if (s.mag === 0 && s.res > 0) setTimeout(() => this.startReload(), 250);
+    else if (s.mag === 0) { const k = this.cur; setTimeout(() => { if (this.cur === k && !this.loaded(k)) this.outOfAmmo(); }, 350); }
+  },
+  loaded(k) { const s = this.inv[k]; return !!s && (s.mag > 0 || s.res > 0); },
+  // the gun is empty: switch to another gun that has bullets, or put it away and fight with fists
+  outOfAmmo() {
+    const next = ORDER.find((k) => k !== this.cur && this.loaded(k));
+    if (next) { this.equip(next); HUD.toast(`Out of ammo. Switched to the ${GUNS[next].name.toLowerCase()}.`, ''); return; }
+    this.holster(false); HUD.toast('Out of ammo. Fists up! Click to punch, V to kick. Grab an ammo box to reload.', '');
+  },
+  // put the gun away (kept in the inventory) and fight with fists
+  holster(byChoice) {
+    if (!this.cur) return;
+    this.cur = null; this.reloadT = 0; G.armed = G.aiming = false; this.fistsByChoice = !!byChoice;
+    if (this.heldOn) disarm(this.heldOn);
+    this.heldGun = null; this.heldOn = null; Sound.tone(380, 0.05, 'square', 0.05);
+    this.updateWeaponHud();
   },
   cycleGun() { const owned = ORDER.filter((k) => this.inv[k]); if (owned.length > 1) this.equip(owned[(owned.indexOf(this.cur) + 1) % owned.length]); },
   startReload() { const d = GUNS[this.cur], s = this.cur && this.inv[this.cur]; if (!s || this.reloadT > 0 || s.mag >= d.mag || s.res <= 0) return; this.reloadT = d.reload; Sound.tone(300, 0.08, 'square', 0.04); this.updateWeaponHud(); },
@@ -210,7 +231,7 @@ export const Outbreak = {
     Sound.shot(this.cur); Player.shake = Math.max(Player.shake, this.cur === 'shotgun' ? 0.5 : 0.18);
     // muzzle
     const mz = new THREE.Vector3(); if (this.heldGun) muzzlePos(this.heldGun, mz); else mz.copy(Player.pos).setY(1.4).addScaledVector(dir, 0.45);
-    this.lastShot = G.t; if (this.heldOn) recoil(this.heldOn, this.cur === 'shotgun' ? 1.4 : this.cur === 'rifle' ? 0.45 : 0.8);
+    this.lastShot = G.lastShotT = G.t; if (this.heldOn) recoil(this.heldOn, this.cur === 'shotgun' ? 1.4 : this.cur === 'rifle' ? 0.45 : 0.8);
     G.fx && G.fx.emit('flash', mz.x, mz.y, mz.z, 1, 0.05, 0);
     // aim assist toward the nearest infected in a small cone (bigger on touch screens)
     const cone = G.touch ? 0.12 : 0.045; let best = null, bd = cone;

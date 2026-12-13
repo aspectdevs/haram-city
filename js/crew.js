@@ -65,7 +65,7 @@ const STEPS = [
     text: 'Hold the masjid with Muhammad · knock down the infected', dir: { max: 14, rate: 1.3, runners: 0.08, at: 'mosque', rMin: 30, rMax: 55 },
     tips: [
       [1.5, [['Muhammad', "Salaam! You made it. I'm Muhammad, Karim's son. From the bakery."], ['Muhammad', "Stick with me tonight. I'll show you how this works."]]],
-      [13, [['Muhammad', 'Left click shoots. 1, 2 and 3 switch guns, R reloads. No bullets? F punches, V kicks.']]],
+      [13, [['Muhammad', 'Hold right click to aim, left click to shoot. 1, 2 and 3 switch guns, R reloads. Out of bullets? Your fists still work: click to punch, V to kick.']]],
       [28, [['Muhammad', "And remember: they're not monsters. They're our neighbours. Knock them down. Don't give up on them."]]],
     ],
     after: [['Muhammad', 'Alhamdulillah. The doors held.'], ['Muhammad', 'We need supplies before we go anywhere. The shops in the Old Quarter left crates out on the street.']],

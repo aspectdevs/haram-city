@@ -271,6 +271,7 @@ body.touch #chatLog .cm{font-size:13px}
 #xhair i:nth-child(1){left:12px;top:0;width:2px;height:8px}#xhair i:nth-child(2){left:12px;bottom:0;width:2px;height:8px}
 #xhair i:nth-child(3){top:12px;left:0;height:2px;width:8px}#xhair i:nth-child(4){top:12px;right:0;height:2px;width:8px}
 #xhair.hit i{background:#c04dff}
+#xhair{transition:width .12s,height .12s}#xhair.aim{width:18px;height:18px}#xhair.aim i:nth-child(1),#xhair.aim i:nth-child(2){left:8px;height:6px}#xhair.aim i:nth-child(3),#xhair.aim i:nth-child(4){top:8px;width:6px}
 #wpn{position:absolute;right:20px;bottom:20px;z-index:5;text-align:right;padding:10px 14px;border-radius:8px;background:rgba(14,10,14,.66);min-width:170px}
 #wpn b{display:block;font:400 26px/1 Anton,sans-serif;letter-spacing:.03em}
 #wpn span{display:block;font:800 22px/1.2 Barlow;color:var(--gold)}
@@ -354,7 +355,7 @@ body.touch #hpBar{bottom:auto;top:8px;width:40vw}
   <button class="btn" id="bNew">STORY MODE<small>New story · seven chapters · two endings</small></button>
   <button class="btn alt hide" id="bCont">CONTINUE STORY<small id="contSub"></small></button>
   <button class="btn gold" id="bOnline">CREW ONLINE<small>Up to 6 friends · Velvet Outbreak</small></button>
-  <div id="keys"><b>W A S D</b> walk / drive &nbsp; <b>Mouse</b> look &nbsp; <b>E</b> talk, get in/out &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> jump / handbrake &nbsp; <b>H</b> horn &nbsp; <b>C</b> call your car &nbsp; <b>F</b> / <b>Click</b> punch combo &nbsp; <b>V</b> kick &nbsp; <b>Q</b> dodge roll &nbsp; <b>B</b> / <b>Right-click</b> block &nbsp; <b>G</b> give sadaqah &nbsp; <b>R</b> radio &nbsp; <b>M</b> map &nbsp; <b>Esc</b> pause</div>
+  <div id="keys"><b>W A S D</b> walk / drive &nbsp; <b>Mouse</b> look &nbsp; <b>E</b> talk, get in/out &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> jump / handbrake &nbsp; <b>H</b> horn &nbsp; <b>C</b> call your car &nbsp; <b>Left-click</b> / <b>F</b> punch combo (or shoot) &nbsp; <b>Right-click</b> aim a gun (block with fists) &nbsp; <b>V</b> kick &nbsp; <b>Q</b> dodge roll &nbsp; <b>B</b> block &nbsp; <b>G</b> give sadaqah &nbsp; <b>R</b> radio &nbsp; <b>M</b> map &nbsp; <b>Esc</b> pause</div>
 </div></div>
 
 <div id="online" class="hide"><div class="oin">

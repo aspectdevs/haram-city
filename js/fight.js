@@ -57,7 +57,7 @@ export const Fight = {
     if (!G.noRegen && this.hurtT > 4 && this.hp < 100) this.hp = Math.min(100, this.hp + 12 * dt);
     G.hp = this.hp;
     const onFoot = !P.car && !P.plane && !P.rideCar && !G.lock && !this.jack && G.mode === 'play' && !G.cutCam && !G.downed && !G.praying;
-    this.blocking = onFoot && !this.roll && !this.move && (key('KeyB') || G.mouse.rdown);
+    this.blocking = onFoot && !this.roll && !this.move && (key('KeyB') || (G.mouse.rdown && !G.armed)); // with a gun, right button aims instead
     if (onFoot && !this.roll) {
       if ((hit('KeyF') || G.pressed.Punch || (G.pressed.Click && document.pointerLockElement && !G.armed)) && this.cd <= 0 && !G.downed) {
         const chain = G.t - this.lastAtk < 0.75; this.combo = chain ? (this.combo + 1) % 3 : 0;

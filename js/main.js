@@ -81,9 +81,12 @@ function lockPointer() { if (isTouch) return; try { const p = canvas.requestPoin
 
 function setupInput() {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  canvas.addEventListener('mousedown', (e) => { if (e.button === 2) { G.mouse.rdown = true; return; } G.mouse.down = true; canvas.focus(); if (G.mode === 'play' && !G.paused && !G.lock && !document.pointerLockElement) lockPointer(); });
+  // mouse like most third-person games (GTA, Ghost of Tsushima): moving the mouse turns the camera, hold right
+  // button to aim (or block with fists), left button shoots or punches. Either button captures the mouse.
+  canvas.addEventListener('mousedown', (e) => { if (e.button === 2) G.mouse.rdown = true; else G.mouse.down = true; canvas.focus(); if (G.mode === 'play' && !G.paused && !G.lock && !document.pointerLockElement) lockPointer(); });
   addEventListener('mouseup', (e) => { if (e.button === 2) G.mouse.rdown = false; else G.mouse.down = false; });
-  addEventListener('mousemove', (e) => { if (isTouch) return; if (document.pointerLockElement === canvas || G.mouse.down) { G.mouse.dx += e.movementX || 0; G.mouse.dy += e.movementY || 0; } });
+  // not captured (yet): drag with either button to look
+  addEventListener('mousemove', (e) => { if (isTouch) return; if (document.pointerLockElement === canvas || G.mouse.down || G.mouse.rdown) { G.mouse.dx += e.movementX || 0; G.mouse.dy += e.movementY || 0; } });
   canvas.addEventListener('click', () => { G.pressed.Click = true; });
   document.addEventListener('pointerlockchange', () => {
     const locked = !!document.pointerLockElement;

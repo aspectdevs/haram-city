@@ -31,7 +31,8 @@ export const Player = {
     const lock = G.lock;
     const ax = lock ? { x: 0, y: 0 } : axis();
     const ldx = G.mouse.dx + G.look.dx, ldy = G.mouse.dy + G.look.dy;
-    if (ldx || ldy) { this.camYaw -= ldx * 0.0028; this.camPitch = clamp(this.camPitch + ldy * 0.0022, this.fp() ? -1.2 : G.armed ? -0.6 : -0.2, 1.15); this.lastLook = G.t; }
+    const sens = G.aiming ? 0.6 : 1; // finer control while aiming down the sights
+    if (ldx || ldy) { this.camYaw -= ldx * 0.0028 * sens; this.camPitch = clamp(this.camPitch + ldy * 0.0022 * sens, this.fp() ? -1.2 : G.armed ? -0.6 : -0.2, 1.15); this.lastLook = G.t; }
     if (!lock && hit('Tab')) this.cycleView();
     G.lastAxis = ax;
     if (this.rideCar) { this.rideUpdate && this.rideUpdate(dt); return; }
@@ -48,11 +49,12 @@ export const Player = {
     const cy = this.camYaw, fx = -Math.sin(cy), fz = -Math.cos(cy), rx = Math.cos(cy), rz = -Math.sin(cy);
     let mx = fx * ax.y + rx * ax.x, mz = fz * ax.y + rz * ax.x;
     const busy = F && (F.move || F.blocking);
-    const ml = Math.hypot(mx, mz), vmax = busy ? 1.2 : run ? 6.4 : 2.5;
+    const aimFace = G.aiming || (G.armed && G.t - (G.lastShotT || -9) < 0.9); // aiming or just fired: face where the camera looks
+    const ml = Math.hypot(mx, mz), vmax = busy ? 1.2 : G.aiming ? 1.9 : run ? 6.4 : 2.5;
     const h0 = this.heading;
-    if (ml > 0.05 && !(F && F.move)) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); if (!G.armed && !this.fp()) this.heading = dampAngle(this.heading, Math.atan2(mx, mz), 12, dt); }
+    if (ml > 0.05 && !(F && F.move)) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); if (!aimFace && !this.fp()) this.heading = dampAngle(this.heading, Math.atan2(mx, mz), 12, dt); }
     // aiming a gun or looking in first person: the body faces where the camera looks
-    if ((G.armed || this.fp()) && !(F && F.move)) this.heading = dampAngle(this.heading, this.camYaw + Math.PI, 16, dt);
+    if ((aimFace || this.fp()) && !(F && F.move)) this.heading = dampAngle(this.heading, this.camYaw + Math.PI, 16, dt);
     if (G.downed || G.praying) { mx = mz = 0; }
     // jumping
     if (!lock && hit('Space') && this.jy <= 0.001 && !busy && !G.downed && !G.praying) { this.jv = 5.4; Sound.whoosh(); }
@@ -247,9 +249,9 @@ export const Player = {
       tx += c.vx * 0.06; tz += c.vz * 0.06; // look slightly ahead of where the car is going
     } else {
       const F = G.fight, fight = F && (F.move || F.blocking || F.hurtT < 1.5);
-      dist = view === 'Far' ? 8.5 : G.armed ? 3.1 : fight ? 5.2 : 4.4; fov = G.armed ? 55 : this.speed > 4 ? 63 : 58;
-      // over-the-shoulder offset (wider when aiming)
-      const so = G.armed ? 0.7 : 0.35, sx = Math.cos(this.camYaw) * so, sz = -Math.sin(this.camYaw) * so;
+      dist = G.aiming ? 2.1 : view === 'Far' ? 8.5 : G.armed ? 3.7 : fight ? 5.2 : 4.4; fov = G.aiming ? 44 : G.armed ? 57 : this.speed > 4 ? 63 : 58;
+      // over-the-shoulder offset (tight over the right shoulder when aiming)
+      const so = G.aiming ? 0.72 : G.armed ? 0.5 : 0.35, sx = Math.cos(this.camYaw) * so, sz = -Math.sin(this.camYaw) * so;
       tx = this.pos.x - sx; ty = this.pos.y + 1.55 + this.jy * 0.5; tz = this.pos.z - sz;
     }
     if (!this.camT) this.camT = new THREE.Vector3(tx, ty, tz);
