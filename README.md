@@ -4,7 +4,7 @@ A 3D open-world story game that runs in the browser. No install, no build step.
 
 **Play:** https://aspectdevs.github.io/haram-city/
 
-**Trailer:** [watch the 1-minute trailer](https://aspectdevs.github.io/haram-city/trailer.mp4) (made with in-game footage, plus AI shots, voices and music from Higgsfield)
+**Trailers:** [watch the 1-minute trailer](https://aspectdevs.github.io/haram-city/trailer.mp4) · [Velvet Outbreak co-op trailer (30 s)](https://aspectdevs.github.io/haram-city/coop-trailer.mp4) (made with in-game footage, plus AI shots, voices and music from Higgsfield)
 
 Yusuf Paracha is the most honest young man in the Old Quarter. He prays on time, runs deliveries for his mother's grocery and has never told a lie. Then an old friend rolls up in a red sports car and offers him five hundred dollars to drop off one package. Just this once.
 
