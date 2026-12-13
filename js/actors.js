@@ -21,12 +21,22 @@ function part(geo, color, x = 0, y = 0, z = 0, o = {}) {
   g.translate(x, y, z);
   return tint(g, color);
 }
+// a hand: palm, four slightly curled fingers and a thumb (symmetric, so one shape fits both arms)
+function makeHand() {
+  const ps = [new THREE.CapsuleGeometry(0.03, 0.03, 4, 10).scale(1.3, 1, 0.62)];
+  [[-0.025, 0.026], [-0.0085, 0.032], [0.0085, 0.03], [0.025, 0.022]].forEach(([x, l]) => {
+    const f = new THREE.CapsuleGeometry(0.0098, l, 3, 7).translate(0, -l / 2 - 0.006, 0).rotateX(0.42);
+    f.translate(x, -0.042, -0.002); ps.push(f);
+  });
+  ps.push(new THREE.CapsuleGeometry(0.0115, 0.028, 3, 7).translate(0, -0.02, 0).rotateX(-0.75).rotateZ(0.25).translate(-0.012, -0.004, 0.02));
+  return mergeGeometries(ps);
+}
 const HG = {
   thigh: new THREE.CapsuleGeometry(0.096, 0.3, 4, 12).scale(1, 1, 1.08),
   shin: new THREE.CapsuleGeometry(0.076, 0.3, 4, 12),
   upperArm: new THREE.CapsuleGeometry(0.067, 0.2, 4, 12),
   forearm: new THREE.CapsuleGeometry(0.056, 0.19, 4, 12),
-  hand: new THREE.CapsuleGeometry(0.042, 0.05, 4, 10).scale(1, 1, 0.75),
+  hand: makeHand(),
   shoe: new THREE.CapsuleGeometry(0.066, 0.17, 4, 12).rotateX(Math.PI / 2).scale(1, 0.85, 1),
   sole: new THREE.CapsuleGeometry(0.07, 0.17, 3, 10).rotateX(Math.PI / 2).scale(1.05, 0.3, 1.02),
   torso: new THREE.LatheGeometry([[0.001, 0.97], [0.15, 0.98], [0.168, 1.04], [0.158, 1.12], [0.165, 1.2], [0.188, 1.3], [0.196, 1.38], [0.18, 1.45], [0.12, 1.5], [0.06, 1.53], [0.001, 1.535]].map(([r, y]) => new THREE.Vector2(r, y - 1.27)), 20),
@@ -258,6 +268,9 @@ export function makeHuman(o) {
       }
       const s = set || (this._set = new Float32Array(8));
       for (let i = 0; i < 4; i++) { s[i] = limbs[i].rotation.x; s[i + 4] = joints[i].rotation.x; }
+      // limbs twisted by IK (a held gun) untwist once nothing holds them
+      if (!this.post || this.holdOff) for (let i = 0; i < 2; i++) { const r = limbs[i].rotation, z0 = i ? -0.1 : 0.1; if (Math.abs(r.y) > 1e-3 || Math.abs(r.z - z0) > 1e-3) { r.y = damp(r.y, 0, 10, dt); r.z = damp(r.z, z0, 10, dt); } }
+      if (this.post) this.post(dt);
     },
   };
   // reshape the cloth once per frame, right before it is drawn, so it follows any pose set after anim()

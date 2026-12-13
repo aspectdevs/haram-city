@@ -258,9 +258,11 @@ export const Player = {
     tx = this.camT.x; ty = this.camT.y; tz = this.camT.z;
     const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
     const dx = Math.sin(this.camYaw) * cp, dy = sp, dz = Math.cos(this.camYaw) * cp;
-    const t = rayHit(tx, ty, tz, dx, dy, dz, dist + 0.4);
+    // walls pull the camera in quickly but smoothly; poles and trunks are ignored, so running
+    // past them no longer makes the camera snap in and out
+    const t = rayHit(tx, ty, tz, dx, dy, dz, dist + 0.4, 1.0);
     const want = Math.max(1.0, Math.min(dist, t - 0.35));
-    this.camD = want < this.camD ? want : damp(this.camD, want, 3, dt);
+    this.camD = want < this.camD ? (this.camD - want > 2.5 ? damp(this.camD, want, 30, dt) : damp(this.camD, want, 18, dt)) : damp(this.camD, want, 3, dt);
     let px = tx + dx * this.camD, py = ty + dy * this.camD, pz = tz + dz * this.camD;
     py = Math.max(py, groundY(px, pz) + 0.4);
     if (this.shake > 0) { px += (Math.random() - 0.5) * this.shake * 0.4; py += (Math.random() - 0.5) * this.shake * 0.4; this.shake = Math.max(0, this.shake - dt * 2.5); }

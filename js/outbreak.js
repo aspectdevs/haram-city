@@ -6,6 +6,7 @@ import { HUD } from './hud.js';
 import { Sound } from './audio.js';
 import { Fight } from './fight.js';
 import { Net } from './net.js';
+import { gunMesh, crateMesh, lootIcon, lootBeam, arm, disarm, recoil, muzzlePos } from './gear.js';
 
 // ---------- Velvet Outbreak: zombies, guns, pickups, prayer mats and the water tower ----------
 // The host simulates every infected person and sends their positions ~10 times a second.
@@ -32,15 +33,6 @@ export const GUNS = {
   rifle: { name: 'Carbine', mag: 30, dmg: 0.75, rate: 0.1, spread: 0.022, range: 95, pellets: 1, max: 180, reload: 1.6, slot: 3, auto: true },
 };
 const ORDER = ['pistol', 'shotgun', 'rifle'];
-function gunMesh(kind, s = 1) {
-  const g = new THREE.Group(), dark = mat('#1d1f22', { roughness: 0.5, metalness: 0.6 }), wood = mat('#6b4426', { roughness: 0.8 });
-  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w * s, h * s, d * s), m); o.position.set(x * s, y * s, z * s); g.add(o); return o; };
-  if (kind === 'pistol') { box(0.05, 0.07, 0.22, dark, 0, 0.02, 0.06); box(0.045, 0.12, 0.06, dark, 0, -0.06, -0.02); }
-  else if (kind === 'shotgun') { box(0.06, 0.07, 0.62, dark, 0, 0.02, 0.22); box(0.06, 0.09, 0.26, wood, 0, -0.01, -0.18); box(0.05, 0.05, 0.2, wood, 0, -0.04, 0.3); }
-  else { box(0.06, 0.09, 0.5, dark, 0, 0.02, 0.16); box(0.05, 0.16, 0.06, dark, 0, -0.08, 0.1); box(0.05, 0.08, 0.2, dark, 0, 0, -0.17); box(0.03, 0.03, 0.18, dark, 0, 0.04, 0.48); }
-  return g;
-}
-
 export const Outbreak = {
   on: false, ents: new Map(), nextId: 1, inv: {}, cur: null, cd: 0, reloadT: 0, downed: false, spawnT: 0, dir: null, kills: 0,
   pickups: [], mats: [], bomb: null, sendT: 0, lastPacket: 0,
@@ -86,19 +78,19 @@ export const Outbreak = {
     if (this.pickups.length) return;
     const r = rng(786), icons = [];
     const ringMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
-    const medTex = canvasTex(64, 64, (c, w, h) => { c.fillStyle = '#f4f4f0'; c.fillRect(0, 0, w, h); c.fillStyle = '#d62839'; c.fillRect(24, 10, 16, 44); c.fillRect(10, 24, 44, 16); });
-    const ammoTex = canvasTex(64, 64, (c, w, h) => { c.fillStyle = '#5a5f33'; c.fillRect(0, 0, w, h); c.fillStyle = '#e8d27a'; c.font = '900 18px sans-serif'; c.fillText('AMMO', 6, 38); });
+    const rings = {};
     const make = (type, x, z) => {
-      const g = new THREE.Group(), y = groundY(x, z);
-      let item;
-      if (type === 'med') item = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.32, 0.36), new THREE.MeshStandardMaterial({ map: medTex }));
-      else if (type === 'ammo') item = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.32), new THREE.MeshStandardMaterial({ map: ammoTex }));
-      else item = gunMesh(type, 1.9);
-      item.position.y = 0.8; g.add(item);
+      const g = new THREE.Group(), y = groundY(x, z), gun = !(type === 'med' || type === 'ammo');
       const col = type === 'med' ? '#5dff8f' : type === 'ammo' ? '#ffd23f' : '#ff8a3d';
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.75, 32).rotateX(-Math.PI / 2), ringMat(col)); ring.position.y = 0.04; g.add(ring);
+      // ammo cans and med kits sit on the pavement; guns float over an open case
+      const base = crateMesh(gun ? 'case' : type); base.rotation.y = r() * Math.PI * 2; g.add(base);
+      let item = base;
+      if (gun) { item = gunMesh(type, 1.6); item.position.y = 0.75; g.add(item); }
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 40).rotateX(-Math.PI / 2), rings[col] || (rings[col] = ringMat(col))); ring.position.y = 0.04; g.add(ring);
+      g.add(lootBeam(col, 4.5));
+      const icon = lootIcon(type, col); icon.position.y = 2.1; g.add(icon);
       g.position.set(x, y, z); scene.add(g);
-      const p = { type, x, z, g, item, back: 0, icon: { x, z, c: col, r: 2.6 } };
+      const p = { type, x, z, g, item, gun, iconS: icon, back: 0, icon: { x, z, c: col, r: 2.6 } };
       this.pickups.push(p); icons.push(p.icon);
     };
     const types = ['pistol', 'shotgun', 'shotgun', 'rifle', 'rifle', 'ammo', 'ammo', 'ammo', 'ammo', 'med', 'med', 'med'];
@@ -142,14 +134,13 @@ export const Outbreak = {
     if (!this.inv[kind]) return;
     this.cur = kind; this.reloadT = 0; G.armed = true; Sound.tone(500, 0.05, 'square', 0.05);
     const h = Player.human;
-    if (this.heldGun) this.heldGun.parent && this.heldGun.parent.remove(this.heldGun);
-    this.heldGun = gunMesh(kind); this.heldGun.position.set(0, -0.56, 0.08); this.heldGun.rotation.x = -Math.PI / 2;
-    h.armR.add(this.heldGun); this.heldOn = h;
+    if (this.heldOn && this.heldOn !== h) disarm(this.heldOn);
+    this.heldGun = gunMesh(kind); arm(h, this.heldGun); this.heldOn = h;
     this.updateWeaponHud();
   },
   dropAll() {
     this.inv = {}; this.cur = null; G.armed = false;
-    if (this.heldGun && this.heldGun.parent) this.heldGun.parent.remove(this.heldGun);
+    if (this.heldOn) disarm(this.heldOn);
     this.heldGun = null; this.updateWeaponHud();
   },
   updateWeaponHud() {
@@ -166,7 +157,15 @@ export const Outbreak = {
     const busy = G.lock || G.cutCam || G.typing || G.paused;
     // keep the gun in the current body's hand (outfits can swap the model)
     if (this.heldGun && this.heldOn !== Player.human) this.equip(this.cur);
-    if (this.heldGun) this.heldGun.visible = !Player.car && !this.downed;
+    if (this.heldGun) {
+      // hands off the gun (slung) while praying, downed, driving or mid-punch
+      const h = this.heldOn, shooting = G.t - (this.lastShot || -9) < 1.2;
+      h.holdOff = !!(Player.car || this.downed || G.praying || Fight.move || Fight.roll);
+      this.heldGun.visible = !h.holdOff;
+      // shouldered when walking, standing or shooting; low ready when sprinting
+      h.aimWant = Player.speed > 4.2 && !shooting ? 0 : 1;
+      h.aimPitch = clamp(-Player.camPitch * 0.9 + 0.12, -0.7, 0.7);
+    }
     G.armed = !!this.cur && !Player.car && !Player.plane && !this.downed && !G.praying;
     this.updateShooting(dt, busy);
     this.updateMelee();
@@ -210,8 +209,8 @@ export const Outbreak = {
     const cam = G.camera, o = cam.position.clone(), dir = new THREE.Vector3(); cam.getWorldDirection(dir);
     Sound.shot(this.cur); Player.shake = Math.max(Player.shake, this.cur === 'shotgun' ? 0.5 : 0.18);
     // muzzle
-    const mz = new THREE.Vector3(); if (this.heldGun) this.heldGun.getWorldPosition(mz); else mz.copy(Player.pos).setY(1.4);
-    mz.addScaledVector(dir, 0.45);
+    const mz = new THREE.Vector3(); if (this.heldGun) muzzlePos(this.heldGun, mz); else mz.copy(Player.pos).setY(1.4).addScaledVector(dir, 0.45);
+    this.lastShot = G.t; if (this.heldOn) recoil(this.heldOn, this.cur === 'shotgun' ? 1.4 : this.cur === 'rifle' ? 0.45 : 0.8);
     G.fx && G.fx.emit('flash', mz.x, mz.y, mz.z, 1, 0.05, 0);
     // aim assist toward the nearest infected in a small cone (bigger on touch screens)
     const cone = G.touch ? 0.12 : 0.045; let best = null, bd = cone;
@@ -269,10 +268,14 @@ export const Outbreak = {
   updatePickups(dt) {
     const me = Player.pos, t = G.t;
     for (const p of this.pickups) {
-      if (p.back > 0) { if (t > p.back) { p.back = 0; p.g.visible = true; p.icon.r = 2.6; } else continue; }
-      if (hyp(me.x, me.z, p.x, p.z) > 90) continue;
-      p.item.rotation.y += dt * 1.6; p.item.position.y = 0.8 + Math.sin(t * 2.4 + p.x) * 0.1;
-      if (this.downed || Player.car || hyp(me.x, me.z, p.x, p.z) > 1.6) continue;
+      if (p.back > 0) { if (t > p.back) { p.back = 0; p.icon.r = 2.6; } else { if (p.g.visible) p.g.visible = false; continue; } }
+      // far loot is not drawn (keeps the draw calls down); the map still shows it
+      const d = hyp(me.x, me.z, p.x, p.z), show = d < 120;
+      if (p.g.visible !== show) p.g.visible = show;
+      if (!show) continue;
+      if (p.gun) { p.item.rotation.y += dt * 1.6; p.item.position.y = 0.75 + Math.sin(t * 2.4 + p.x) * 0.08; }
+      p.iconS.position.y = 2.1 + Math.sin(t * 2 + p.z) * 0.12;
+      if (this.downed || Player.car || d > 1.8) continue;
       let ok = false, msg = '';
       if (p.type === 'med') { if (Fight.hp < 100) { Fight.hp = Math.min(100, Fight.hp + 45); ok = true; msg = '+45 health'; } }
       else if (p.type === 'ammo') { for (const k of ORDER) if (this.inv[k]) ok = this.give(k, GUNS[k].mag * 2) || ok; msg = 'Ammo'; if (!Object.keys(this.inv).length) ok = false; }
@@ -457,16 +460,16 @@ export const Outbreak = {
   spawnGuide(x, z, local) {
     if (this.guide) return this.guide;
     const h = makeHuman(LOOKS.muhammad); scene.add(h.root);
-    const gun = gunMesh('rifle'); gun.position.set(0, -0.56, 0.08); gun.rotation.x = -Math.PI / 2; h.armR.add(gun);
+    const gun = gunMesh('rifle'); arm(h, gun);
     const g = this.guide = { h, gun, pos: new THREE.Vector3(x, groundY(x, z), z), heading: 0, th: 0, tpos: null, speed: 0, shotN: 0, shotId: 0, shotT: 1, aimT: 0, mode: 'follow', local: !!local, leaveT: 0 };
     h.root.position.copy(g.pos);
     return g;
   },
-  removeGuide() { const g = this.guide; if (!g) return; scene.remove(g.h.root); this.guide = null; },
+  removeGuide() { const g = this.guide; if (!g) return; scene.remove(g.h.root); if (g.tag) g.tag.remove(); this.guide = null; },
   guideLeave(to) { const g = this.guide; if (g) { g.mode = 'leave'; g.leaveTo = to; g.leaveT = 0; } },
   guideShot(e) {
     const g = this.guide; if (!g) return;
-    const a = new THREE.Vector3(); g.gun.getWorldPosition(a);
+    const a = new THREE.Vector3(); muzzlePos(g.gun, a); recoil(g.h, 0.5);
     this.tracer(a, new THREE.Vector3(e.pos.x, e.pos.y + 1.2, e.pos.z));
     g.aimT = 0.9; g.heading = Math.atan2(e.pos.x - g.pos.x, e.pos.z - g.pos.z);
     if (hyp(g.pos.x, g.pos.z, Player.pos.x, Player.pos.z) < 60) Sound.shot && Sound.shot('rifle');
@@ -513,8 +516,16 @@ export const Outbreak = {
     if (!Net.isHost() && g.tpos) { g.pos.x = damp(g.pos.x, g.tpos.x, 9, dt); g.pos.z = damp(g.pos.z, g.tpos.z, 9, dt); g.pos.y = groundY(g.pos.x, g.pos.z); if (g.aimT <= 0) g.heading = dampAngle(g.heading, g.th, 10, dt); }
     g.aimT -= dt;
     const h = g.h; h.root.position.copy(g.pos); h.root.rotation.y = g.heading;
+    h.aimWant = g.aimT > 0 || g.speed < 3.5 ? 1 : 0; h.aimPitch = g.aimT > 0 ? -0.05 : 0;
     h.anim(g.speed, dt);
-    if (g.aimT > 0 || g.speed < 0.5) { h.armR.rotation.x = -1.45; h.armL.rotation.x = -1.2; }
+    // his name over his head, like the crew's
+    if (!g.tag) { g.tag = document.createElement('div'); g.tag.className = 'ntag guide'; g.tag.textContent = 'Muhammad'; document.getElementById('bubbles').appendChild(g.tag); }
+    const v = this._tv || (this._tv = new THREE.Vector3()), cam = G.camera;
+    v.set(g.pos.x, g.pos.y + 2.3, g.pos.z).project(cam);
+    const far = hyp(g.pos.x, g.pos.z, cam.position.x, cam.position.z) > 140;
+    const vis = h.root.visible && !far && !G.cutCam && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+    g.tag.style.display = vis ? '' : 'none';
+    if (vis) { g.tag.style.left = ((v.x + 1) / 2 * innerWidth).toFixed(0) + 'px'; g.tag.style.top = ((1 - v.y) / 2 * innerHeight).toFixed(0) + 'px'; }
     G.guidePos = g.pos;
   },
   // ---- boss ----

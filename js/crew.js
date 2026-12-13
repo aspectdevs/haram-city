@@ -9,6 +9,7 @@ import { buildJet } from './plane.js';
 import { Net, cleanText } from './net.js';
 import { cutscene } from './cutscene.js';
 import { Outbreak, GUNS, TOWER, lookFor, KIND } from './outbreak.js';
+import { arm, disarm, holdGun, crateMesh, lootIcon, lootBeam } from './gear.js';
 
 // ---------- Crew mode: the online co-op story "Velvet Outbreak" ----------
 // The host runs the story and the infected; everyone else follows the host's messages.
@@ -252,7 +253,7 @@ const CUTS = {
         onStart: () => {
           mu.h.root.position.set(C.x - 4, groundY(C.x - 4, C.z), C.z); mu.h.root.rotation.y = Math.atan2(2.6, 2.8); mu.h.anim(0, 0.016);
           mu.h.armR.rotation.x = -2.2; mu.h.armR.rotation.z = -0.25;
-          const can = bombMesh(); can.scale.setScalar(0.55); can.position.set(0, -0.62, 0.04); mu.h.armR.add(can);
+          mu.h.elbowR.rotation.x = -0.1; const can = bombMesh(); can.scale.setScalar(0.55); can.position.set(0, -0.3, 0.04); mu.h.elbowR.add(can);
         } },
       { from: at(C, -2.0, 1.75, 1.6), to: at(C, -2.4, 1.75, 1.2), look: at(C, -4, 1.65, 0), dur: 4, fov: 32, text: '"Tell Baba... the bread was always his recipe."' },
       { from: at(C, 24, 16, 24), to: at(C, 17, 11, 17), look: at(C, 0, 1, 0), dur: 6, text: 'He runs into the crowd and opens it by hand. White mist pours over the street.',
@@ -304,7 +305,7 @@ function seatPose(h, holder, car, i, face, k, armed) {
   if (k >= 1) {
     holder.position.set(s.x, s.y - 0.93, s.z); holder.rotation.set(0, base + off, 0);
     h.legL.rotation.x = -1.45; h.legR.rotation.x = -1.35; h.kneeL.rotation.x = 1.35; h.kneeR.rotation.x = 1.25; h.body.rotation.x = -0.06; h.body.rotation.z = 0; h.body.position.y = 0;
-    if (armed) { h.armR.rotation.x = -1.5; h.armL.rotation.x = -1.25; } else { h.armR.rotation.x = -0.35; h.armL.rotation.x = -0.35; }
+    if (armed && h.gunHeld) holdGun(h, h.gunHeld, 1, 0); else { h.armR.rotation.x = -0.35; h.armL.rotation.x = -0.35; }
     return;
   }
   const a = clamp(k / 0.55, 0, 1), b = clamp((k - 0.4) / 0.6, 0, 1);
@@ -329,7 +330,7 @@ function remote(id) {
 }
 function dropRemote(id) {
   const r = remotes[id]; if (!r) return;
-  scene.remove(r.h.root); r.tag.remove(); if (r.car) r.car.remove(); if (r.jet) scene.remove(r.jet.g); if (r.bombMesh) r.bombMesh.parent && r.bombMesh.parent.remove(r.bombMesh);
+  scene.remove(r.h.root); r.tag.remove(); if (r.car) { const cv = r.car; cv.remote = false; cv.story = false; cv.kind = 'parked'; cv.speed = cv.vx = cv.vz = 0; } if (r.jet) scene.remove(r.jet.g); if (r.bombMesh) r.bombMesh.parent && r.bombMesh.parent.remove(r.bombMesh);
   delete remotes[id];
 }
 function bombMesh() {
@@ -406,8 +407,14 @@ export const Crew = {
     const s = off(LM.mosque, 4 + (n % 3) * 1.5, -3 + n * 1.5);
     Player.setOutfit(Net.look); Player.teleport(s.x, s.z, Math.PI / 2);
     // everyone gets a car outside; every car seats six (four inside, two strapped in the trunk)
-    const spot = curb(1, 7, 'e', -20 + n * 8), v = new Vehicle(['suv', 'van', 'sedan', 'suv', 'van', 'hatch'][n % 6], ['#2f5d8a', '#c3162b', '#e0a526', '#2f7a4a', '#6b3fa0', '#e8e8e8'][n % 6]);
-    Actors.clearNear(spot.x, spot.z, 6); v.place(spot.x, spot.z, spot.h); v.owned = true; v.kind = 'parked'; G.ownedCar = v;
+    // every player's car is created on every screen, in the same spots, so teammates see the
+    // same six cars (before, each player only had their own, and the others were invisible)
+    this.crewCars = [];
+    for (let k = 0; k < 6; k++) {
+      const spot = curb(1, 7, 'e', -20 + k * 8), v = new Vehicle(['suv', 'van', 'sedan', 'suv', 'van', 'hatch'][k], ['#2f5d8a', '#c3162b', '#e0a526', '#2f7a4a', '#6b3fa0', '#e8e8e8'][k]);
+      Actors.clearNear(spot.x, spot.z, 6); v.place(spot.x, spot.z, spot.h); v.kind = 'parked'; v.storyAllow = true; this.crewCars.push(v);
+      if (k === n % 6) { v.owned = true; G.ownedCar = v; }
+    }
     // abandoned traffic becomes parked cars
     for (const t of Actors.traffic) if (t.alive && t.kind === 'traffic') { t.kind = 'parked'; t.ai = null; t.vx = t.vz = t.speed = 0; }
     Outbreak.start();
@@ -576,10 +583,10 @@ export const Crew = {
       let item;
       if (kind === 'canister') { item = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.7, 14), new THREE.MeshStandardMaterial({ color: '#e9efe9', metalness: 0.4, roughness: 0.35 })); const band = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.1, 14), new THREE.MeshBasicMaterial({ color: '#2fd17a' })); item.add(band); }
       else if (kind === 'fuse') { item = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.5, 0.22), new THREE.MeshStandardMaterial({ color: '#30343a', metalness: 0.5, roughness: 0.4 })); const cap = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.26), new THREE.MeshBasicMaterial({ color: '#ffd23f' })); cap.position.y = 0.25; item.add(cap); }
-      else { item = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.5), new THREE.MeshStandardMaterial({ color: '#8a6a3e', roughness: 0.8 })); const lid = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.06, 0.52), new THREE.MeshStandardMaterial({ color: '#c0262f' })); lid.position.y = 0.25; item.add(lid); }
-      item.position.y = 0.75; g.add(item);
-      const r = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.95, 32).rotateX(-Math.PI / 2), ring); r.position.y = 0.05; g.add(r);
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 6, 6), ring); beam.position.y = 3; g.add(beam);
+      else { item = crateMesh('crate'); item.rotation.y = Math.random() * 6.28; item.userData.ground = true; }
+      item.position.y = item.userData.ground ? 0 : 0.75; g.add(item);
+      const r = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 40).rotateX(-Math.PI / 2), ring); r.position.y = 0.05; g.add(r);
+      g.add(lootBeam(col, 6)); const ic = lootIcon(kind === 'crate' || !kind ? 'crate' : kind, col); ic.position.y = 2.2; ic.scale.setScalar(1.1); g.add(ic);
       g.position.set(x, y, z); scene.add(g);
       const icon = { x, z, c: col, r: 3.2, edge: true }; (G.mapIcons || (G.mapIcons = [])).push(icon);
       return { x, z, mesh: g, item, icon, got: false };
@@ -752,7 +759,7 @@ export const Crew = {
     if (this.bombItem && this.bombItem.visible) this.bombItem.rotation.y += dt * 2;
     this.updateGates();
     if (this.mastLight) this.mastLight.visible = Math.sin(G.t * 4) > 0;
-    if (this.cur && this.cur.items) for (const it of this.cur.items) if (!it.got && hyp(it.x, it.z, Player.pos.x, Player.pos.z) < 120) { it.item.rotation.y += dt * 1.5; it.item.position.y = 0.75 + Math.sin(G.t * 2.5 + it.x) * 0.08; }
+    if (this.cur && this.cur.items) for (const it of this.cur.items) if (!it.got && hyp(it.x, it.z, Player.pos.x, Player.pos.z) < 120) { if (!it.item.userData.ground) { it.item.rotation.y += dt * 1.5; it.item.position.y = 0.75 + Math.sin(G.t * 2.5 + it.x) * 0.08; } }
     this.updateChatInput();
     this.updateCrewPanel(dt);
     if (Outbreak.downed) { Player.human.root.rotation.x = -Math.PI / 2; Player.human.root.position.y = 0.25; }
@@ -866,7 +873,17 @@ export const Crew = {
       r.pos.set(first ? m.x : damp(r.pos.x, m.x, 12, dt), first ? m.y : damp(r.pos.y, m.y, 12, dt), first ? m.z : damp(r.pos.z, m.z, 12, dt));
       // car
       const key = m.c ? m.c.ty + m.c.co : '';
-      if (key !== r.carKey) { if (r.car) { r.car.remove(); r.car = null; } if (m.c) { r.car = new Vehicle(m.c.ty, m.c.co); r.car.kind = 'racer'; r.car.story = true; r.car.remote = true; r.car.place(m.x, m.z, m.c.h); } r.carKey = key; }
+      if (key !== r.carKey) {
+        // they got out: the car stays where they left it (it used to vanish)
+        if (r.car) { const cv = r.car; cv.remote = false; cv.story = false; cv.kind = 'parked'; cv.speed = cv.vx = cv.vz = 0; r.car = null; }
+        if (m.c) {
+          // their car is one of the shared crew cars (or a copy we already have nearby): drive that one
+          const near = G.vehicles.find((v) => v.alive && v !== Player.car && v.kind === 'parked' && v.type === m.c.ty && v.color === m.c.co && hyp(v.pos.x, v.pos.z, m.x, m.z) < 25);
+          r.car = near || new Vehicle(m.c.ty, m.c.co);
+          r.car.kind = 'racer'; r.car.story = true; r.car.remote = true; if (!near) r.car.place(m.x, m.z, m.c.h);
+        }
+        r.carKey = key;
+      }
       if (r.car) { const cv = r.car; cv.pos.x = r.pos.x; cv.pos.z = r.pos.z; cv.heading = dampAngle(cv.heading, m.c.h, 12, dt); cv.speed = m.c.s; cv.vx = Math.sin(cv.heading) * m.c.s; cv.vz = Math.cos(cv.heading) * m.c.s; cv.sync(dt); }
       // someone is driving Muhammad's van: our parked copy goes away
       if (m.c && m.c.co === VAN_COL && this.van && Player.car !== this.van) { this.van.remove(); this.van = null; }
@@ -877,8 +894,8 @@ export const Crew = {
       // their gun
       const wk = m.wp && !m.dn ? m.wp : '';
       if (wk !== r.gunKind) {
-        if (r.gun) r.h.armR.remove(r.gun); r.gun = null; r.gunKind = wk;
-        if (wk) { r.gun = Outbreak.gunFor ? Outbreak.gunFor(wk) : null; if (r.gun) { r.gun.position.set(0, -0.56, 0.08); r.gun.rotation.x = -Math.PI / 2; r.h.armR.add(r.gun); } }
+        disarm(r.h); r.gun = null; r.gunKind = wk;
+        if (wk) { r.gun = Outbreak.gunFor(wk); arm(r.h, r.gun); }
       }
       // body
       const tCar = m.rd && m.tk ? (m.rd === Net.id ? Player.car : remotes[m.rd] && remotes[m.rd].car) : null;
@@ -893,13 +910,14 @@ export const Crew = {
         r.heading = dampAngle(r.heading, m.h, 14, dt);
         r.h.root.position.set(r.pos.x, r.pos.y + (m.jy || 0) + (m.dn ? 0.25 : 0), r.pos.z); r.h.root.rotation.y = r.heading;
         r.h.root.rotation.x = m.dn ? -Math.PI / 2 : 0;
+        r.h.aimWant = m.sp > 4.2 ? 0 : 1; r.h.aimPitch = 0.05;
         r.h.anim(m.jy > 0 || m.dn ? 0 : m.sp, dt);
-        if (r.h.body.position.y < -0.2) r.h.body.position.y = 0; r.h.armL.rotation.z = 0.08; r.h.armR.rotation.z = -0.08;
+        if (r.h.body.position.y < -0.2) r.h.body.position.y = 0;
         if (m.pr) prayPose(r.h, m.pr);
         else if (m.mv === 'jab' || m.mv === 'cross' || m.mv === 'upper') { r.h.armR.rotation.x = -1.6; r.h.armL.rotation.x = -0.9; }
         else if (m.mv === 'kick' || m.mv === 'flykick') r.h.legR.rotation.x = -1.4;
         else if (m.mv === 'roll') r.h.body.rotation.x = (G.t * 12) % (Math.PI * 2);
-        else { if (Math.abs(r.h.body.rotation.x) > 0.5) r.h.body.rotation.x = 0; if (wk) { r.h.armR.rotation.x = -1.45; r.h.armL.rotation.x = -1.2; } }
+        else if (Math.abs(r.h.body.rotation.x) > 0.5) r.h.body.rotation.x = 0;
       }
       // name tag (with health, or DOWN)
       const p = Net.players[r.id] || {}; const ty = (m.j ? m.j.py + 5 : r.pos.y + (m.c || m.rd ? 2.6 : m.dn ? 1 : 2.3));

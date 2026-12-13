@@ -121,11 +121,13 @@ export function pointBlocked(x, z, pad = 0) {
   return false;
 }
 // Ray vs boxes (3D, boxes from y=0 to b.h). Returns nearest t (<= maxT)
-export function rayHit(ox, oy, oz, dx, dy, dz, maxT) {
+// minW: skip colliders thinner than this (the camera ignores lamp posts and tree trunks)
+export function rayHit(ox, oy, oz, dx, dy, dz, maxT, minW = 0) {
   let best = maxT;
   const list = colliders.query(ox + dx * maxT * 0.5, oz + dz * maxT * 0.5, maxT * 0.5 + 1);
   for (const b of list) {
     if (!(b.h > 0)) continue;
+    if (minW && (b.x1 - b.x0 < minW || b.z1 - b.z0 < minW)) continue;
     let t0 = 0, t1 = best;
     const ax = [[ox, dx, b.x0, b.x1], [oy, dy, 0, b.h], [oz, dz, b.z0, b.z1]];
     let ok = true;
