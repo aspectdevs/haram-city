@@ -298,15 +298,18 @@ function buildingMaterial(style) {
           hVary = mix((0.3 + 0.7 * fract(rr * 17.13)) * mix(0.55, 1.0, smoothstep(wr.z, wr.w, cf.y)), 0.55, aa);
           hLit = mix(hLit, 0.45, aa);
           float near = 1.0 - aa;
+          // how many metres one pixel covers here: fine detail fades out before it gets small
+          // enough to shimmer as the camera moves
+          float px = length(fwidth(vWP)), fine = 1.0 - smoothstep(0.04, 0.16, px), mid = 1.0 - smoothstep(0.12, 0.5, px);
           // weathering: broad blotches, and dirt streaks washed down the wall by rain
           float blot = bfbm(vec2(hc * 0.12, y * 0.09) + vBld.xy * 0.01);
           float streak = bn(vec2(hc * 2.6, y * 0.11 + vBld.x)) * smoothstep(0.35, 0.9, bn(vec2(hc * 0.7, y * 0.05)));
-          diffuseColor.rgb *= (0.86 + 0.2 * blot) * (1.0 - 0.16 * streak * wall);
+          diffuseColor.rgb *= (0.86 + 0.2 * blot) * (1.0 - 0.16 * mix(0.3, streak, fine) * wall);
           // the parapet at the top has no windows; a lighter coping stone caps it, a shadowed cornice sits under it
           float fromTop = vTop - y;
           hWin *= step(0.7, fromTop);
-          diffuseColor.rgb *= 1.0 - 0.22 * step(0.32, fromTop) * step(fromTop, 0.62) * wall;
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.18 + 0.03, step(fromTop, 0.16) * wall);
+          diffuseColor.rgb *= 1.0 - 0.22 * mix(0.3 * 0.3, step(0.32, fromTop) * step(fromTop, 0.62), mid) * wall;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.18 + 0.03, step(fromTop, 0.16) * wall * mid);
           #if STYLE != 1
             // window frames, a stone sill with a shadow under it, and the lintel's shadow inside the opening
             float fw2 = 0.035, isW = inW * step(0.7, fromTop);
@@ -314,7 +317,7 @@ function buildingMaterial(style) {
             float sill = step(wr.x - fw2 * 2.2, cf.x) * step(cf.x, wr.y + fw2 * 2.2) * step(wr.z - 0.075, cf.y) * step(cf.y, wr.z - fw2 * 0.4);
             float under = step(wr.x - fw2 * 2.2, cf.x) * step(cf.x, wr.y + fw2 * 2.2) * step(wr.z - 0.13, cf.y) * step(cf.y, wr.z - 0.075);
             vec3 frameCol = STYLE == 3 ? vec3(0.08) : STYLE == 4 ? vec3(0.32, 0.34, 0.36) : vec3(0.9, 0.88, 0.83);
-            float fk = wall * near * step(0.7, fromTop);
+            float fk = wall * near * mid * step(0.7, fromTop);
             diffuseColor.rgb = mix(diffuseColor.rgb, frameCol, frame * 0.85 * fk);
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.2 + 0.05, sill * fk);
             diffuseColor.rgb *= 1.0 - 0.3 * under * fk;
@@ -326,7 +329,7 @@ function buildingMaterial(style) {
           diffuseColor.rgb = mix(diffuseColor.rgb, glassCol, hWin);
           // flat roofs: tar and gravel instead of painted wall
           float roof = step(0.6, nn.y);
-          vec3 roofCol = vec3(0.4, 0.39, 0.37) * (0.78 + 0.3 * bn(vWP.xz * 2.3)) * (0.85 + 0.3 * bfbm(vWP.xz * 0.15));
+          vec3 roofCol = vec3(0.4, 0.39, 0.37) * (0.78 + 0.3 * mix(0.5, bn(vWP.xz * 2.3), fine)) * (0.85 + 0.3 * bfbm(vWP.xz * 0.15));
           diffuseColor.rgb = mix(diffuseColor.rgb, roofCol, roof * 0.9);
           diffuseColor.rgb *= mix(0.6, 1.0, smoothstep(0.0, 5.0, y));
           diffuseColor.rgb *= mix(0.86, 1.0, wall);
@@ -892,7 +895,7 @@ function groundShader(m, kind) {
       vGW = (modelMatrix * gw).xyz;`);
     sh.fragmentShader = `#define GKIND ${kind}\nuniform sampler2D uAO; uniform vec3 uAOr; uniform float uWet; uniform float uDetail; varying vec3 vGW;\n${GROUND_GLSL}\n` + sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
-        vec2 wp = vGW.xz; float gLane = 0.0, gPud = 0.0;
+        vec2 wp = vGW.xz; float gLane = 0.0, gPud = 0.0, gpx = length(fwidth(vGW)), gfine = 1.0 - smoothstep(0.05, 0.2, gpx);
         float gAO = texture2D(uAO, (wp - uAOr.xy) / uAOr.z).r;
         diffuseColor.rgb *= 0.86 + 0.28 * (0.65 * gn(wp * 0.045) + 0.35 * gn(wp * 0.1));
         #if GKIND == 0
@@ -911,6 +914,7 @@ function groundShader(m, kind) {
           // cracks where the surface is old
           // (the crack web and puddles are only worked out where they can show)
           float ckM = smoothstep(0.56, 0.7, 0.65 * gn(wp * 0.021 + 3.0) + 0.35 * gn(wp * 0.05 + 7.0));
+          ckM *= gfine;
           if (ckM > 0.001) diffuseColor.rgb *= 1.0 - 0.38 * ckM * smoothstep(0.035, 0.0, gcrack(wp * 0.23) + 0.03 * gn(wp * 3.0));
           }
           if (uWet > 0.01) { gPud = smoothstep(0.6, 0.68, gfbm(wp * 0.09 + 5.0)) * uWet; diffuseColor.rgb *= 1.0 - 0.3 * gPud; }
