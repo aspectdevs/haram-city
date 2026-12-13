@@ -10,7 +10,7 @@ export const G = {
   state: { mission: 0, money: 0, soul: 0, ending: null, wallets: {}, roam: false },
   soulShown: 0, wanted: 0, timer: null, objective: null, ownedCar: null,
   quality: 'high', muted: false, dialogCam: null,
-  uni: { uNight: { value: 0 }, uTime: { value: 0 } },
+  uni: { uNight: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uDetail: { value: 1 } },
   focus: null, scene: null, camera: null, renderer: null,
 };
 

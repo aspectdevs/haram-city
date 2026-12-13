@@ -303,7 +303,7 @@ function seatPose(h, holder, car, i, face, k, armed) {
   const s = trunkSeat(car, i), base = car.heading + Math.PI, off = clamp(wrapA(face - base), -1.3, 1.3);
   if (k >= 1) {
     holder.position.set(s.x, s.y - 0.93, s.z); holder.rotation.set(0, base + off, 0);
-    h.legL.rotation.x = -1.45; h.legR.rotation.x = -1.35; h.body.rotation.x = -0.06; h.body.rotation.z = 0; h.body.position.y = 0;
+    h.legL.rotation.x = -1.45; h.legR.rotation.x = -1.35; h.kneeL.rotation.x = 1.35; h.kneeR.rotation.x = 1.25; h.body.rotation.x = -0.06; h.body.rotation.z = 0; h.body.position.y = 0;
     if (armed) { h.armR.rotation.x = -1.5; h.armL.rotation.x = -1.25; } else { h.armR.rotation.x = -0.35; h.armL.rotation.x = -0.35; }
     return;
   }
@@ -313,6 +313,7 @@ function seatPose(h, holder, car, i, face, k, armed) {
   holder.rotation.set(0, car.heading + Math.PI * b, 0);
   h.legL.rotation.x = -1.45 * b + Math.sin(k * 20) * 0.4 * (1 - b); h.legR.rotation.x = -1.35 * b - Math.sin(k * 20) * 0.4 * (1 - b);
   h.armL.rotation.x = h.armR.rotation.x = -1.3 * (1 - b); h.body.rotation.x = 0.3 * (1 - b); h.body.position.y = 0;
+  h.kneeL.rotation.x = 1.35 * b + 0.4 * (1 - b); h.kneeR.rotation.x = 1.25 * b + 0.4 * (1 - b);
 }
 
 // ---- remote players ----
@@ -343,6 +344,7 @@ function prayPose(h, p) {
   else if (p < 0.45) { h.armL.rotation.x = h.armR.rotation.x = -0.6; h.armL.rotation.z = h.armR.rotation.z = 0; h.body.rotation.x = 0.55; h.body.position.y = -0.1; }
   else if (p < 0.85) { h.body.rotation.x = 1.15; h.body.position.y = -0.62; h.legL.rotation.x = h.legR.rotation.x = 1.5; h.armL.rotation.x = h.armR.rotation.x = -1.2; }
   else { h.body.rotation.x = 0.1; h.body.position.y = -0.45; h.legL.rotation.x = h.legR.rotation.x = 1.5; h.armL.rotation.x = h.armR.rotation.x = -0.2; }
+  if (h.kneeL) { const kn = p < 0.45 || p >= 0.85 ? 0 : 1.2; h.kneeL.rotation.x = h.kneeR.rotation.x = kn; h.elbowL.rotation.x = h.elbowR.rotation.x = p < 0.25 ? -0.5 : 0; }
 }
 
 export const Crew = {
@@ -892,12 +894,12 @@ export const Crew = {
         r.h.root.position.set(r.pos.x, r.pos.y + (m.jy || 0) + (m.dn ? 0.25 : 0), r.pos.z); r.h.root.rotation.y = r.heading;
         r.h.root.rotation.x = m.dn ? -Math.PI / 2 : 0;
         r.h.anim(m.jy > 0 || m.dn ? 0 : m.sp, dt);
-        r.h.body.position.y = 0; r.h.armL.rotation.z = 0.08; r.h.armR.rotation.z = -0.08;
+        if (r.h.body.position.y < -0.2) r.h.body.position.y = 0; r.h.armL.rotation.z = 0.08; r.h.armR.rotation.z = -0.08;
         if (m.pr) prayPose(r.h, m.pr);
         else if (m.mv === 'jab' || m.mv === 'cross' || m.mv === 'upper') { r.h.armR.rotation.x = -1.6; r.h.armL.rotation.x = -0.9; }
         else if (m.mv === 'kick' || m.mv === 'flykick') r.h.legR.rotation.x = -1.4;
         else if (m.mv === 'roll') r.h.body.rotation.x = (G.t * 12) % (Math.PI * 2);
-        else { r.h.body.rotation.x = 0; if (wk) { r.h.armR.rotation.x = -1.45; r.h.armL.rotation.x = -1.2; } }
+        else { if (Math.abs(r.h.body.rotation.x) > 0.5) r.h.body.rotation.x = 0; if (wk) { r.h.armR.rotation.x = -1.45; r.h.armL.rotation.x = -1.2; } }
       }
       // name tag (with health, or DOWN)
       const p = Net.players[r.id] || {}; const ty = (m.j ? m.j.py + 5 : r.pos.y + (m.c || m.rd ? 2.6 : m.dn ? 1 : 2.3));

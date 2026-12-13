@@ -22,17 +22,19 @@ function part(geo, color, x = 0, y = 0, z = 0, o = {}) {
   return tint(g, color);
 }
 const HG = {
-  leg: new THREE.CapsuleGeometry(0.088, 0.6, 3, 8),
-  arm: new THREE.CapsuleGeometry(0.064, 0.42, 3, 8),
-  hand: new THREE.SphereGeometry(0.058, 8, 6),
-  shoe: new THREE.CapsuleGeometry(0.068, 0.16, 3, 8).rotateX(Math.PI / 2),
-  sole: new THREE.BoxGeometry(0.15, 0.04, 0.3),
-  torso: new THREE.CapsuleGeometry(0.19, 0.36, 4, 12),
-  shoulders: new THREE.CapsuleGeometry(0.1, 0.34, 3, 10).rotateZ(Math.PI / 2),
-  hips: new THREE.CapsuleGeometry(0.14, 0.14, 3, 10).rotateZ(Math.PI / 2),
+  thigh: new THREE.CapsuleGeometry(0.096, 0.3, 4, 12).scale(1, 1, 1.08),
+  shin: new THREE.CapsuleGeometry(0.076, 0.3, 4, 12),
+  upperArm: new THREE.CapsuleGeometry(0.067, 0.2, 4, 12),
+  forearm: new THREE.CapsuleGeometry(0.056, 0.19, 4, 12),
+  hand: new THREE.CapsuleGeometry(0.042, 0.05, 4, 10).scale(1, 1, 0.75),
+  shoe: new THREE.CapsuleGeometry(0.066, 0.17, 4, 12).rotateX(Math.PI / 2).scale(1, 0.85, 1),
+  sole: new THREE.CapsuleGeometry(0.07, 0.17, 3, 10).rotateX(Math.PI / 2).scale(1.05, 0.3, 1.02),
+  torso: new THREE.LatheGeometry([[0.001, 0.97], [0.15, 0.98], [0.168, 1.04], [0.158, 1.12], [0.165, 1.2], [0.188, 1.3], [0.196, 1.38], [0.18, 1.45], [0.12, 1.5], [0.06, 1.53], [0.001, 1.535]].map(([r, y]) => new THREE.Vector2(r, y - 1.27)), 20),
+  shoulders: new THREE.CapsuleGeometry(0.095, 0.36, 6, 14).rotateZ(Math.PI / 2),
+  hips: new THREE.CapsuleGeometry(0.14, 0.14, 6, 14).rotateZ(Math.PI / 2),
   belt: new THREE.CylinderGeometry(0.178, 0.178, 0.05, 16),
   buckle: new THREE.BoxGeometry(0.06, 0.04, 0.02),
-  head: new THREE.SphereGeometry(0.13, 18, 14),
+  head: new THREE.SphereGeometry(0.13, 26, 20).scale(0.95, 1.06, 1),
   jaw: new THREE.SphereGeometry(0.105, 14, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55),
   hair: new THREE.SphereGeometry(0.138, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
   quiff: new THREE.SphereGeometry(0.1, 12, 8),
@@ -47,7 +49,7 @@ const HG = {
   kufi: new THREE.CylinderGeometry(0.108, 0.116, 0.075, 16),
   beard: new THREE.SphereGeometry(0.137, 16, 8, -Math.PI * 0.08, Math.PI * 1.16, Math.PI * 0.56, Math.PI * 0.34),
   stache: new THREE.CapsuleGeometry(0.012, 0.05, 2, 6).rotateZ(Math.PI / 2),
-  neck: new THREE.CylinderGeometry(0.056, 0.062, 0.12, 8),
+  neck: new THREE.CylinderGeometry(0.054, 0.064, 0.13, 14),
   hijab: new THREE.SphereGeometry(0.162, 16, 12, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9),
   shawl: new THREE.CylinderGeometry(0.15, 0.27, 0.24, 14),
   lens: new THREE.BoxGeometry(0.075, 0.045, 0.012),
@@ -64,7 +66,7 @@ const HG = {
   hood: new THREE.TorusGeometry(0.12, 0.055, 8, 16, Math.PI),
   pack: new THREE.BoxGeometry(0.3, 0.38, 0.14),
   stripe: new THREE.BoxGeometry(0.012, 0.62, 0.03),
-  cuff: new THREE.CylinderGeometry(0.07, 0.07, 0.05, 10),
+  cuff: new THREE.CylinderGeometry(0.06, 0.062, 0.05, 12),
   slick: new THREE.SphereGeometry(0.14, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.45),
   knee: new THREE.BoxGeometry(0.12, 0.1, 0.05),
 };
@@ -122,37 +124,87 @@ export function makeHuman(o) {
   if (o.logo) bp.push(part(HG.buckle, o.logo, 0, 1.36, 0.13, { sx: 1.6, sy: 2 }));
   const bm = new THREE.Mesh(mergeGeometries(bp), humanMat); bm.castShadow = true; body.add(bm);
   const foot = new THREE.Mesh(footGeo, footMat); foot.position.y = 0.03; foot.renderOrder = -1; foot.onBeforeRender = footCheck; root.add(foot);
-  // legs (left and right differ when the trousers have a side stripe) and two-tone sneakers
-  const legGeo = (side) => {
-    const lp = [part(HG.leg, bot, 0, -0.41, 0), part(HG.shoe, shoe, 0, -0.84, 0.045), part(HG.sole, o.sole || shade(shoe, 0.75), 0, -0.9, 0.045)];
-    if (o.stripe) lp.push(part(HG.stripe, o.stripe, side * 0.088, -0.38, 0));
-    if (o.knee) lp.push(part(HG.knee, o.knee, 0, -0.44, 0.07));
+  // two-part legs (thigh + shin, with an ankle) and arms (upper arm + forearm), so knees and
+  // elbows really bend
+  const thighGeo = (side) => {
+    const lp = [part(HG.thigh, bot, 0, -0.21, 0)];
+    if (o.stripe) lp.push(part(HG.stripe, o.stripe, side * 0.094, -0.21, 0, { sy: 0.72 }));
     return mergeGeometries(lp);
   };
-  const armGeo = mergeGeometries([part(HG.arm, sleeve, 0, -0.27, 0), part(HG.cuff, o.cuff || shade(sleeve, -0.2), 0, -0.47, 0), part(HG.hand, skin, 0, -0.55, 0)]);
-  const limb = (geo, x, y) => { const g = new THREE.Group(); g.position.set(x, y, 0); const m = new THREE.Mesh(geo, humanMat); m.castShadow = true; g.add(m); body.add(g); return g; };
-  const legL = limb(o.stripe ? legGeo(-1) : legGeo(0), -0.1, 0.95), legR = limb(o.stripe ? legGeo(1) : legGeo(0), 0.1, 0.95);
-  const armL = limb(armGeo, -0.27, 1.47), armR = limb(armGeo, 0.27, 1.47);
+  const shinGeo = (side) => {
+    const lp = [part(HG.shin, bot, 0, -0.19, 0)];
+    if (o.stripe) lp.push(part(HG.stripe, o.stripe, side * 0.08, -0.19, 0, { sy: 0.66 }));
+    if (o.knee) lp.push(part(HG.knee, o.knee, 0, -0.03, 0.07));
+    return mergeGeometries(lp);
+  };
+  const footGeoM = mergeGeometries([part(HG.shoe, shoe, 0, -0.04, 0.045), part(HG.sole, o.sole || shade(shoe, 0.75), 0, -0.1, 0.045)]);
+  const upperGeo = mergeGeometries([part(HG.upperArm, sleeve, 0, -0.13, 0)]);
+  const foreGeo = mergeGeometries([part(HG.forearm, sleeve, 0, -0.12, 0), part(HG.cuff, o.cuff || shade(sleeve, -0.2), 0, -0.2, 0), part(HG.hand, skin, 0, -0.275, 0.005)]);
+  const seg = (parent, geo, x, y) => { const g = new THREE.Group(); g.position.set(x, y, 0); const m = new THREE.Mesh(geo, humanMat); m.castShadow = true; g.add(m); parent.add(g); return g; };
+  const legL = seg(body, thighGeo(-1), -0.1, 0.95), legR = seg(body, thighGeo(1), 0.1, 0.95);
+  const kneeL = seg(legL, shinGeo(-1), 0, -0.43), kneeR = seg(legR, shinGeo(1), 0, -0.43);
+  const ankleL = seg(kneeL, footGeoM, 0, -0.37), ankleR = seg(kneeR, footGeoM, 0, -0.37);
+  const armL = seg(body, upperGeo, -0.27, 1.47), armR = seg(body, upperGeo, 0.27, 1.47);
+  const elbowL = seg(armL, foreGeo, 0, -0.28), elbowR = seg(armR, foreGeo, 0, -0.28);
   armL.rotation.z = 0.1; armR.rotation.z = -0.1;
+  const limbs = [armL, armR, legL, legR], joints = [elbowL, elbowR, kneeL, kneeR];
   return {
-    root, body, legL, legR, armL, armR, phase: Math.random() * 6,
+    root, body, legL, legR, armL, armR, kneeL, kneeR, ankleL, ankleR, elbowL, elbowR, phase: Math.random() * 6, t0: Math.random() * 50,
+    spd: 0, move: 0, _w: [1, 1, 1, 1], _held: [0, 0, 0, 0], _heldJ: [0, 0, 0, 0], _set: null, _yaw: null, lean: 0,
+    // Procedural gait. Every frame it builds an idle pose and a walk/run pose and blends them by
+    // how much the person is moving, so starting, stopping and speeding up never snap.
+    // Hips swing, knees fold through the swing phase, ankles roll heel-to-toe, the pelvis bobs
+    // and sways, arms counter-swing with elbows that bend more at a run, and the body leans into
+    // speed and turns. Code that poses a limb itself (punches, aiming, sitting) wins for that
+    // limb; when it lets go, the limb eases back into the walk instead of jumping.
     anim(speed, dt) {
-      const s = Math.min(speed / 1.4, 1), run = clamp((speed - 2.6) / 3, 0, 1);
-      if (s < 0.05) {
-        // idle: breathing and a slight weight shift
-        const b = Math.sin(G.t * 1.7 + this.phase) * 0.03;
-        this.legL.rotation.x = damp(this.legL.rotation.x, 0, 10, dt); this.legR.rotation.x = damp(this.legR.rotation.x, 0, 10, dt);
-        this.armL.rotation.x = damp(this.armL.rotation.x, b, 8, dt); this.armR.rotation.x = damp(this.armR.rotation.x, -b, 8, dt);
-        this.body.position.y = damp(this.body.position.y, Math.sin(G.t * 2.2 + this.phase) * 0.006, 10, dt); this.body.rotation.x = damp(this.body.rotation.x, 0, 8, dt);
-        this.body.rotation.z = damp(this.body.rotation.z, Math.sin(G.t * 0.6 + this.phase) * 0.015, 4, dt);
-        return;
+      dt = Math.min(dt || 0, 0.05);
+      const set = this._set, w = this._w, held = this._held, heldJ = this._heldJ;
+      for (let i = 0; i < 4; i++) {
+        const posed = set && (Math.abs(limbs[i].rotation.x - set[i]) > 1e-4 || Math.abs(joints[i].rotation.x - set[i + 4]) > 1e-4);
+        if (posed) { w[i] = 0; held[i] = limbs[i].rotation.x; heldJ[i] = joints[i].rotation.x; } else w[i] = damp(w[i], 1, 9, dt);
       }
-      this.phase += dt * (2.6 + speed * 1.15);
-      const sw = s * (0.5 + run * 0.4), p = Math.sin(this.phase);
-      this.legL.rotation.x = p * sw; this.legR.rotation.x = -p * sw;
-      this.armL.rotation.x = -p * sw * (0.8 + run * 0.4); this.armR.rotation.x = p * sw * (0.8 + run * 0.4);
-      this.body.position.y = Math.abs(Math.cos(this.phase)) * 0.045 * s;
-      this.body.rotation.x = run * 0.14; this.body.rotation.z = p * 0.03 * s;
+      this.spd = damp(this.spd, speed, 7, dt);
+      this.move = damp(this.move, speed > 0.12 ? 1 : 0, speed > 0.12 ? 7 : 4.5, dt);
+      const v = this.spd, mv = this.move, run = clamp((v - 2.7) / 2.3, 0, 1), wf = 1 - run;
+      if (mv > 0.01) this.phase += Math.PI * 2 * clamp(0.45 + 0.36 * v - 0.025 * v * v, 0.55, 1.5) * dt;
+      const ph = this.phase, A = (0.3 + 0.08 * clamp(v - 1.4, 0, 1.2) + 0.48 * run) * Math.min(1, v / 0.9);
+      const t = G.t + this.t0, shift = Math.sin(t * 0.45), br = Math.sin(t * 1.7);
+      const out = this._out || (this._out = new Float32Array(10));
+      for (let k = 0; k < 2; k++) {
+        const p = ph + k * Math.PI, sn = Math.sin(p), cs = Math.cos(p), swing = Math.max(0, -cs);
+        // legs: walk/run values, then idle values, blended
+        const hip = A * sn - 0.12 * run;
+        const knee = Math.pow(swing, 1.3) * (0.7 + 1.3 * run) * Math.min(1, v) + Math.max(0, cs) * 0.1 * wf + 0.05 + 0.22 * run;
+        const ankle = -(hip + knee) * 0.75 + Math.max(0, Math.sin(p - 0.5)) * 0.3 * (1 - 0.4 * run) - 0.1 * swing;
+        const ik = 0.04 + 0.09 * Math.max(0, k ? -shift : shift), ih = -ik * 0.45;
+        out[k * 3] = ih + (hip - ih) * mv; out[k * 3 + 1] = ik + (knee - ik) * mv; out[k * 3 + 2] = (-(ih + ik) * 0.9) + (ankle + (ih + ik) * 0.9) * mv;
+        // arms swing against the leg on the same side
+        const sh = -(0.55 + 0.35 * run) * A * sn - 0.14 * run, el = -(0.16 + 1.25 * run + 0.35 * Math.max(0, sn) * (0.3 + 0.7 * run));
+        const ish = (k ? -br : br) * 0.025 + 0.02, iel = -0.13 - 0.03 * br;
+        out[6 + k * 2] = ish + (sh - ish) * mv; out[7 + k * 2] = iel + (el - iel) * mv;
+      }
+      for (let k = 0; k < 2; k++) {
+        const L = 2 + k, a = k; // leg index, arm index
+        limbs[L].rotation.x = held[L] + (out[k * 3] - held[L]) * w[L];
+        joints[L].rotation.x = heldJ[L] + (out[k * 3 + 1] - heldJ[L]) * w[L];
+        (k ? this.ankleR : this.ankleL).rotation.x = out[k * 3 + 2] * w[L];
+        const hold = limbs[a].children.length > 2; // something in the hand: keep that forearm straight
+        limbs[a].rotation.x = held[a] + (out[6 + k * 2] - held[a]) * w[a];
+        joints[a].rotation.x = heldJ[a] + ((hold ? -0.04 : out[7 + k * 2]) - heldJ[a]) * w[a];
+      }
+      // body: bob, sway, twist and lean
+      const b = this.body, c2 = Math.cos(2 * ph);
+      const by = (wf * 0.028 * c2 - run * (0.065 * c2 + 0.05)) * mv + 0.006 * Math.sin(t * 2.2) * (1 - mv) - 0.012 * Math.abs(shift) * (1 - mv);
+      const yaw = this.root.rotation.y, turn = this._yaw === null ? 0 : angDiff(this._yaw, yaw) / Math.max(dt, 1e-3); this._yaw = yaw;
+      this.lean = damp(this.lean, clamp(-turn * 0.015 * Math.min(1, v / 5), -0.1, 0.1), 6, dt);
+      b.position.y = damp(b.position.y, by, 30, dt);
+      b.position.x = damp(b.position.x, -0.022 * Math.cos(ph) * wf * mv + 0.014 * shift * (1 - mv), 12, dt);
+      b.rotation.x = damp(b.rotation.x, (0.03 + 0.17 * run) * mv, 8, dt);
+      b.rotation.y = damp(b.rotation.y, -0.07 * Math.sin(ph) * (0.6 + run) * mv, 12, dt);
+      b.rotation.z = damp(b.rotation.z, 0.03 * Math.cos(ph) * wf * mv - 0.018 * shift * (1 - mv) + this.lean, 10, dt);
+      const s = set || (this._set = new Float32Array(8));
+      for (let i = 0; i < 4; i++) { s[i] = limbs[i].rotation.x; s[i + 4] = joints[i].rotation.x; }
     },
   };
 }
@@ -194,37 +246,52 @@ export function randomLook() {
 
 // ---------- Cars ----------
 const PROF = {
-  sedan: { L: 4.5, W: 1.82, wb: 2.7, wr: 0.36, body: [[-2.25, 0.32], [2.25, 0.32], [2.3, 0.62], [2.18, 0.84], [0.95, 0.95], [-1.5, 1.0], [-2.2, 0.95], [-2.3, 0.62]], cab: [[0.95, 0.95], [0.2, 1.42], [-1.05, 1.44], [-1.6, 1.0]], max: 31, acc: 10, steer: 0.55, grip: 7, brake: 22 },
-  hatch: { L: 3.9, W: 1.72, wb: 2.4, wr: 0.33, body: [[-1.95, 0.3], [1.95, 0.3], [2.0, 0.6], [1.88, 0.84], [0.9, 0.94], [-1.92, 1.0], [-2.0, 0.6]], cab: [[0.9, 0.94], [0.25, 1.45], [-1.72, 1.48], [-1.95, 1.0]], max: 27, acc: 8.5, steer: 0.6, grip: 6.5, brake: 18 },
-  sports: { L: 4.4, W: 1.9, wb: 2.6, wr: 0.35, body: [[-2.2, 0.28], [2.2, 0.28], [2.28, 0.48], [2.1, 0.68], [0.55, 0.84], [-1.45, 0.9], [-2.2, 0.86], [-2.28, 0.55]], cab: [[0.55, 0.84], [-0.15, 1.17], [-0.95, 1.19], [-1.6, 0.89]], max: 42, acc: 16, steer: 0.5, grip: 8.5, brake: 28 },
-  van: { L: 5.0, W: 2.0, wb: 3.1, wr: 0.4, ty: 1.0, body: [[-2.5, 0.42], [2.5, 0.42], [2.55, 0.85], [2.4, 1.15], [1.6, 1.3], [0.7, 1.3], [0.7, 2.3], [-2.5, 2.3], [-2.55, 0.85]], cab: [[1.6, 1.3], [0.95, 2.25], [0.7, 2.25], [0.7, 1.3]], max: 27, acc: 8.5, steer: 0.5, grip: 6, brake: 17 },
-  suv: { L: 4.7, W: 1.95, wb: 2.85, wr: 0.42, body: [[-2.35, 0.42], [2.35, 0.42], [2.4, 0.75], [2.3, 1.05], [1.2, 1.15], [-2.3, 1.15], [-2.4, 0.8]], cab: [[1.2, 1.15], [0.6, 1.8], [-2.15, 1.82], [-2.3, 1.15]], max: 29, acc: 9.5, steer: 0.52, grip: 6.5, brake: 19 },
+  sedan: { L: 4.5, W: 1.82, wb: 2.7, wr: 0.36, body: [[-2.25, 0.32], [2.25, 0.32], [2.3, 0.62], [2.18, 0.84], [0.95, 0.95], [-1.5, 1.0], [-2.2, 0.95], [-2.3, 0.62]], cab: [[0.95, 0.95], [0.2, 1.42], [-1.05, 1.44], [-1.6, 1.0]], max: 31, acc: 10, steer: 0.55, grip: 7, brake: 22, mass: 1 },
+  hatch: { L: 3.9, W: 1.72, wb: 2.4, wr: 0.33, body: [[-1.95, 0.3], [1.95, 0.3], [2.0, 0.6], [1.88, 0.84], [0.9, 0.94], [-1.92, 1.0], [-2.0, 0.6]], cab: [[0.9, 0.94], [0.25, 1.45], [-1.72, 1.48], [-1.95, 1.0]], max: 27, acc: 8.5, steer: 0.6, grip: 6.5, brake: 18, mass: 0.85 },
+  sports: { L: 4.4, W: 1.9, wb: 2.6, wr: 0.35, body: [[-2.2, 0.28], [2.2, 0.28], [2.28, 0.48], [2.1, 0.68], [0.55, 0.84], [-1.45, 0.9], [-2.2, 0.86], [-2.28, 0.55]], cab: [[0.55, 0.84], [-0.15, 1.17], [-0.95, 1.19], [-1.6, 0.89]], max: 42, acc: 16, steer: 0.5, grip: 8.5, brake: 28, mass: 0.95 },
+  van: { L: 5.0, W: 2.0, wb: 3.1, wr: 0.4, ty: 1.0, body: [[-2.5, 0.42], [2.5, 0.42], [2.55, 0.85], [2.4, 1.15], [1.6, 1.3], [0.7, 1.3], [0.7, 2.3], [-2.5, 2.3], [-2.55, 0.85]], cab: [[1.6, 1.3], [0.95, 2.25], [0.7, 2.25], [0.7, 1.3]], max: 27, acc: 8.5, steer: 0.5, grip: 6, brake: 17, mass: 1.5 },
+  suv: { L: 4.7, W: 1.95, wb: 2.85, wr: 0.42, body: [[-2.35, 0.42], [2.35, 0.42], [2.4, 0.75], [2.3, 1.05], [1.2, 1.15], [-2.3, 1.15], [-2.4, 0.8]], cab: [[1.2, 1.15], [0.6, 1.8], [-2.15, 1.82], [-2.3, 1.15]], max: 29, acc: 9.5, steer: 0.52, grip: 6.5, brake: 19, mass: 1.3 },
 };
 const BASE = { van: 'van', sedan: 'sedan', hatch: 'hatch', sports: 'sports', suv: 'suv', police: 'sedan', taxi: 'sedan', gt: 'sports', phantom: 'sports' };
-const OVR = { police: { max: 39, acc: 15 }, gt: { max: 46, acc: 18, grip: 9 }, phantom: { max: 45, acc: 17, grip: 9 } };
+const OVR = { police: { max: 39, acc: 15, mass: 1.1 }, gt: { max: 46, acc: 18, grip: 9 }, phantom: { max: 45, acc: 17, grip: 9 } };
 const geoCache = {};
-function extrude(points, width) {
-  const s = new THREE.Shape(points.map((p) => new THREE.Vector2(p[0], p[1])));
-  const g = new THREE.ExtrudeGeometry(s, { depth: width - 0.1, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 2, curveSegments: 1 });
-  g.translate(0, 0, -(width - 0.1) / 2); g.rotateY(-Math.PI / 2);
+// every corner of a side profile becomes a short curve, so bodies read as pressed metal, not blocks
+function roundedShape(points, r) {
+  const s = new THREE.Shape(), n = points.length, V = (p) => new THREE.Vector2(p[0], p[1]);
+  for (let i = 0; i < n; i++) {
+    const p = V(points[i]), a = V(points[(i + n - 1) % n]), b = V(points[(i + 1) % n]);
+    const da = a.clone().sub(p), db = b.clone().sub(p), la = da.length(), lb = db.length();
+    const k = Math.min(r, la * 0.42, lb * 0.42);
+    const p1 = p.clone().add(da.multiplyScalar(k / la)), p2 = p.clone().add(db.multiplyScalar(k / lb));
+    if (i === 0) s.moveTo(p1.x, p1.y); else s.lineTo(p1.x, p1.y);
+    s.quadraticCurveTo(p.x, p.y, p2.x, p2.y);
+  }
+  s.closePath();
+  return s;
+}
+function extrude(points, width, r = 0.18, bev = 0.08) {
+  const g = new THREE.ExtrudeGeometry(roundedShape(points, r), { depth: width - bev * 2, bevelEnabled: true, bevelThickness: bev, bevelSize: bev * 0.8, bevelSegments: 2, curveSegments: 3 });
+  g.translate(0, 0, -(width - bev * 2) / 2); g.rotateY(-Math.PI / 2);
   return g;
 }
+const flat = (p) => (p.index ? p.toNonIndexed() : p);
 function carGeos(type) {
   if (geoCache[type]) return geoCache[type];
   const P = PROF[BASE[type]], W = P.W, L = P.L, sporty = BASE[type] === 'sports';
-  const body = extrude(P.body, W);
+  const body = extrude(P.body, W, 0.2, 0.09);
   const c1 = P.cab[1], c2 = P.cab[2], roofLen = c1[0] - c2[0], roofY = Math.max(c1[1], c2[1]);
-  const parts = [body, new THREE.BoxGeometry(W - 0.3, 0.06, roofLen * 0.92).translate(0, roofY + 0.02, (c1[0] + c2[0]) / 2)];
+  const parts = [body, new THREE.CapsuleGeometry(0.04, roofLen * 0.82, 2, 8).rotateX(Math.PI / 2).scale(W * 8, 1, 1).translate(0, roofY + 0.02, (c1[0] + c2[0]) / 2)];
   // side mirrors
   const mz = P.cab[0][0] - 0.12, my = P.cab[0][1] + 0.12;
-  for (const sx of [-1, 1]) parts.push(new THREE.BoxGeometry(0.22, 0.13, 0.16).translate(sx * (W / 2 + 0.06), my, mz));
+  for (const sx of [-1, 1]) parts.push(new THREE.SphereGeometry(0.1, 10, 6).scale(1.1, 0.7, 0.8).translate(sx * (W / 2 + 0.07), my, mz));
   if (type === 'gt' || type === 'phantom') parts.push(new THREE.BoxGeometry(W - 0.1, 0.06, 0.4).translate(0, 1.15, -L / 2 + 0.2), new THREE.BoxGeometry(0.08, 0.28, 0.12).translate(-0.6, 1.0, -L / 2 + 0.25), new THREE.BoxGeometry(0.08, 0.28, 0.12).translate(0.6, 1.0, -L / 2 + 0.25));
-  const paint = mergeGeometries(parts.map((p) => p.index ? p.toNonIndexed() : p));
-  const cab = extrude(P.cab, W - 0.28);
+  // paint carries a white vertex colour, so dents can scuff the metal of one car only
+  const paint = mergeGeometries(parts.map((p) => tint(flat(p), '#ffffff')));
+  const cab = extrude(P.cab, W - 0.28, 0.12, 0.05);
   const D = '#121212', C = '#c9ccd1', bodyLow = P.body[0][1];
   const trimParts = [
-    tint(new THREE.BoxGeometry(W + 0.06, 0.22, 0.25).translate(0, bodyLow + 0.12, L / 2 - 0.02), D),
-    tint(new THREE.BoxGeometry(W + 0.06, 0.22, 0.25).translate(0, bodyLow + 0.12, -L / 2 + 0.02), D),
+    tint(new THREE.CapsuleGeometry(0.11, W - 0.1, 2, 8).rotateZ(Math.PI / 2).translate(0, bodyLow + 0.12, L / 2 - 0.02), D),
+    tint(new THREE.CapsuleGeometry(0.11, W - 0.1, 2, 8).rotateZ(Math.PI / 2).translate(0, bodyLow + 0.12, -L / 2 + 0.02), D),
     // grille with a chrome bar
     tint(new THREE.BoxGeometry(W * 0.52, 0.16, 0.04).translate(0, bodyLow + 0.32, L / 2 + 0.07), '#070707'),
     tint(new THREE.BoxGeometry(W * 0.52, 0.025, 0.05).translate(0, bodyLow + 0.4, L / 2 + 0.075), C),
@@ -245,9 +312,9 @@ function carGeos(type) {
   }
   // wheel arches
   for (const sz of [1, -1]) {
-    const arch = new THREE.CylinderGeometry(P.wr + 0.1, P.wr + 0.1, W + 0.02, 16, 1, true, -Math.PI / 2, Math.PI);
+    const arch = new THREE.CylinderGeometry(P.wr + 0.1, P.wr + 0.1, W + 0.02, 18, 1, true, -Math.PI / 2, Math.PI);
     arch.rotateZ(Math.PI / 2); arch.translate(0, P.wr, sz * P.wb / 2);
-    trimParts.push(tint(arch.index ? arch.toNonIndexed() : arch, '#0b0b0b'));
+    trimParts.push(tint(flat(arch), '#0b0b0b'));
   }
   // exhausts
   const ex = sporty ? [-0.45, -0.3, 0.3, 0.45] : [W / 2 - 0.45];
@@ -255,27 +322,26 @@ function carGeos(type) {
   if (type === 'police') { trimParts.push(tint(new THREE.BoxGeometry(W + 0.03, 0.3, 2.2).translate(0, 0.66, 0.1), '#f4f4f4')); trimParts.push(tint(new THREE.BoxGeometry(1.2, 0.12, 0.35).translate(0, 1.5, -0.3), '#1a1a1a')); trimParts.push(tint(new THREE.BoxGeometry(W + 0.08, 0.12, 0.3).translate(0, 0.42, L / 2 + 0.12), '#1a1a1a')); }
   if (type === 'taxi') trimParts.push(tint(new THREE.BoxGeometry(0.7, 0.2, 0.3).translate(0, 1.55, -0.3), '#ffe26a'), tint(new THREE.BoxGeometry(W + 0.02, 0.1, 2.6).translate(0, 0.7, 0), '#1a1a1a'));
   if (BASE[type] === 'suv' || BASE[type] === 'van') for (const sx of [-1, 1]) trimParts.push(tint(new THREE.BoxGeometry(0.06, 0.05, roofLen + (BASE[type] === 'van' ? 2.8 : 0.4)).translate(sx * (W / 2 - 0.25), (BASE[type] === 'van' ? 2.33 : roofY + 0.07), (c1[0] + c2[0]) / 2 - (BASE[type] === 'van' ? 1.4 : 0)), '#2a2a2a'));
-  const trim = mergeGeometries(trimParts.map((p) => p.index ? p.toNonIndexed() : p));
+  const trim = mergeGeometries(trimParts.map(flat));
   const hy = P.body[3][1] - 0.18, ty = P.ty || P.body[P.body.length - 2][1] - 0.2;
   const lp = [
-    tint(new THREE.BoxGeometry(0.42, 0.11, 0.06).translate(-W / 2 + 0.33, hy, L / 2 + 0.01), '#fff4d8'),
-    tint(new THREE.BoxGeometry(0.42, 0.11, 0.06).translate(W / 2 - 0.33, hy, L / 2 + 0.01), '#fff4d8'),
+    tint(new THREE.CapsuleGeometry(0.055, 0.32, 2, 8).rotateZ(Math.PI / 2).scale(1, 1, 0.6).translate(-W / 2 + 0.33, hy, L / 2 + 0.01), '#fff4d8'),
+    tint(new THREE.CapsuleGeometry(0.055, 0.32, 2, 8).rotateZ(Math.PI / 2).scale(1, 1, 0.6).translate(W / 2 - 0.33, hy, L / 2 + 0.01), '#fff4d8'),
     tint(new THREE.BoxGeometry(0.46, 0.03, 0.065).translate(-W / 2 + 0.33, hy - 0.09, L / 2 + 0.015), '#dff2ff'),
     tint(new THREE.BoxGeometry(0.46, 0.03, 0.065).translate(W / 2 - 0.33, hy - 0.09, L / 2 + 0.015), '#dff2ff'),
-    tint(new THREE.BoxGeometry(0.44, 0.12, 0.06).translate(-W / 2 + 0.31, ty, -L / 2 - 0.01), '#d01020'),
-    tint(new THREE.BoxGeometry(0.44, 0.12, 0.06).translate(W / 2 - 0.31, ty, -L / 2 - 0.01), '#d01020'),
+    tint(new THREE.CapsuleGeometry(0.06, 0.32, 2, 8).rotateZ(Math.PI / 2).scale(1, 1, 0.6).translate(-W / 2 + 0.31, ty, -L / 2 - 0.01), '#d01020'),
+    tint(new THREE.CapsuleGeometry(0.06, 0.32, 2, 8).rotateZ(Math.PI / 2).scale(1, 1, 0.6).translate(W / 2 - 0.31, ty, -L / 2 - 0.01), '#d01020'),
   ];
   if (sporty) lp.push(tint(new THREE.BoxGeometry(W - 0.9, 0.035, 0.05).translate(0, ty + 0.02, -L / 2 - 0.012), '#ff1a2a'));
-  const lights = mergeGeometries(lp);
-  // wheels: tyre, sidewall, rim with five spokes, hub
-  const wr = P.wr, wp = [
-    tint(new THREE.CylinderGeometry(wr, wr, 0.26, 22).rotateZ(Math.PI / 2), '#121212'),
-    tint(new THREE.CylinderGeometry(wr * 0.82, wr * 0.82, 0.27, 18).rotateZ(Math.PI / 2), '#1d1d1d'),
-    tint(new THREE.CylinderGeometry(wr * 0.66, wr * 0.66, 0.275, 18).rotateZ(Math.PI / 2), '#3a3d42'),
-    tint(new THREE.CylinderGeometry(wr * 0.16, wr * 0.16, 0.3, 10).rotateZ(Math.PI / 2), sporty ? '#c9a24a' : '#d8dadd'),
+  const lights = mergeGeometries(lp.map(flat));
+  // wheels: tyre with a rounded sidewall, rim with five spokes, hub
+  const wr = P.wr, tyre = new THREE.TorusGeometry(wr * 0.78, wr * 0.24, 8, 18).rotateY(Math.PI / 2).scale(1.15, 1, 1), wp = [
+    tint(tyre, '#121212'),
+    tint(new THREE.CylinderGeometry(wr * 0.66, wr * 0.66, 0.24, 20).rotateZ(Math.PI / 2), '#3a3d42'),
+    tint(new THREE.CylinderGeometry(wr * 0.16, wr * 0.16, 0.28, 10).rotateZ(Math.PI / 2), sporty ? '#c9a24a' : '#d8dadd'),
   ];
-  for (let i = 0; i < 5; i++) { const g = new THREE.BoxGeometry(0.29, wr * 1.22, 0.075); g.rotateX((i / 5) * Math.PI * 2); wp.push(tint(g, sporty ? '#2a2a2e' : '#c6c9cd')); }
-  const wheel = mergeGeometries(wp.map((p) => p.index ? p.toNonIndexed() : p));
+  for (let i = 0; i < 5; i++) { const g = new THREE.BoxGeometry(0.26, wr * 1.22, 0.075); g.rotateX((i / 5) * Math.PI * 2); wp.push(tint(g, sporty ? '#2a2a2e' : '#c6c9cd')); }
+  const wheel = mergeGeometries(wp.map(flat));
   return (geoCache[type] = { paint, cab, trim, lights, wheel, P });
 }
 // soft contact shadow under every car, and headlight glow at night
@@ -287,32 +353,99 @@ const beamTex = (() => { const c = document.createElement('canvas'); c.width = 6
 export const beamMat = new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -6 });
 const beamGeo = new THREE.PlaneGeometry(4.2, 11).rotateX(-Math.PI / 2).rotateY(Math.PI);
 const paintCache = {};
-const paintMat = (c) => paintCache[c] || (paintCache[c] = new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.45, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12 }));
+const paintMat = (c) => paintCache[c] || (paintCache[c] = new THREE.MeshPhysicalMaterial({ color: c, vertexColors: true, metalness: 0.45, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12 }));
+const burntMat = new THREE.MeshStandardMaterial({ color: '#2a2622', vertexColors: true, roughness: 0.95, metalness: 0.2 });
 const glassMat = new THREE.MeshPhysicalMaterial({ color: '#0b1016', metalness: 0.9, roughness: 0.06 });
+// shattered safety glass: a web of white cracks over the dark pane
+const crackTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  x.fillStyle = '#5a646c'; x.fillRect(0, 0, 256, 256); x.strokeStyle = 'rgba(235,245,255,0.85)'; x.lineWidth = 1.2;
+  for (let k = 0; k < 4; k++) {
+    const cx = Math.random() * 256, cy = Math.random() * 256;
+    for (let i = 0; i < 14; i++) { let px = cx, py = cy, a = Math.random() * 6.28; x.beginPath(); x.moveTo(px, py); for (let s = 0; s < 7; s++) { a += (Math.random() - 0.5) * 0.7; px += Math.cos(a) * 14; py += Math.sin(a) * 14; x.lineTo(px, py); } x.stroke(); }
+    for (let r = 10; r < 70; r += 14 + Math.random() * 10) { x.beginPath(); x.arc(cx, cy, r, 0, 6.28); x.stroke(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.6, 0.6); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const brokenGlassMat = new THREE.MeshPhysicalMaterial({ map: crackTex, metalness: 0.5, roughness: 0.35 });
+const burntGlassMat = new THREE.MeshStandardMaterial({ color: '#0a0908', roughness: 1 });
 const trimMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 });
 const wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.4 });
 export const carLightMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 const sirenR = new THREE.MeshBasicMaterial({ color: '#ff2030' }), sirenB = new THREE.MeshBasicMaterial({ color: '#2050ff' });
 const sirenGeo = new THREE.BoxGeometry(0.5, 0.14, 0.3);
+const hash = (i) => { const s = Math.sin(i * 12.9898) * 43758.5453; return s - Math.floor(s); };
 
+// ---------- Flying wreckage: panels, bumpers and wheels that come off in a crash ----------
+const debris = [];
+const DG = { panel: new THREE.BoxGeometry(0.62, 0.04, 0.42), bit: new THREE.BoxGeometry(0.55, 0.13, 0.12), hood: new THREE.BoxGeometry(1.35, 0.05, 1.05), door: new THREE.BoxGeometry(0.06, 0.66, 1.0) };
+const plasticMat = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.7 });
+function addDebris(mesh, x, y, z, vx, vy, vz, h) {
+  mesh.position.set(x, y, z); mesh.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6)); mesh.castShadow = true; scene.add(mesh);
+  debris.push({ m: mesh, vx, vy, vz, ax: rand(-9, 9), ay: rand(-6, 6), az: rand(-9, 9), h, t: 0, rest: false });
+  if (debris.length > 60) { const o = debris.shift(); scene.remove(o.m); }
+}
+const RQ = Math.PI / 2, snapQ = (a) => Math.round(a / RQ) * RQ;
+function updateDebris(dt) {
+  const F = G.focus;
+  for (let i = debris.length - 1; i >= 0; i--) {
+    const d = debris[i], p = d.m.position; d.t += dt;
+    if (d.t > 60 || hyp(p.x, p.z, F.x, F.z) > 230) { scene.remove(d.m); debris.splice(i, 1); continue; }
+    if (d.rest) continue;
+    d.vy -= 22 * dt; p.x += d.vx * dt; p.y += d.vy * dt; p.z += d.vz * dt;
+    d.m.rotation.x += d.ax * dt; d.m.rotation.y += d.ay * dt; d.m.rotation.z += d.az * dt;
+    const c = { x: p.x, z: p.z };
+    if (resolveCircle(c, d.h + 0.1)) { p.x = c.x; p.z = c.z; d.vx *= -0.35; d.vz *= -0.35; }
+    const gy = groundY(p.x, p.z) + d.h;
+    if (p.y <= gy) {
+      p.y = gy;
+      if (d.vy < -2.5) { d.vy *= -0.3; if (G.fx && Math.random() < 0.4) G.fx.emit('spark', p.x, p.y, p.z, 3, 1.4); } else d.vy = 0;
+      const f = Math.exp(-6 * dt); d.vx *= f; d.vz *= f; d.ax *= f; d.ay *= f; d.az *= f;
+      d.m.rotation.x = damp(d.m.rotation.x, snapQ(d.m.rotation.x), 8, dt); d.m.rotation.z = damp(d.m.rotation.z, snapQ(d.m.rotation.z), 8, dt);
+      if (d.vy === 0 && Math.hypot(d.vx, d.vz) < 0.15) d.rest = true;
+    }
+  }
+}
+// ---------- Skid marks: a ring of dark rubber strips laid under sliding tyres ----------
+const SKID_N = 700, _so = new THREE.Object3D();
+let skidMesh = null, skidI = 0;
+function addSkid(x0, z0, x1, z1, y) {
+  const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
+  if (len < 0.05 || len > 3) return;
+  if (!skidMesh) {
+    const m = new THREE.MeshBasicMaterial({ color: '#0d0d0d', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    skidMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.24, 1).rotateX(-Math.PI / 2), m, SKID_N);
+    _so.scale.set(0, 0, 0); _so.updateMatrix(); for (let i = 0; i < SKID_N; i++) skidMesh.setMatrixAt(i, _so.matrix);
+    skidMesh.frustumCulled = false; skidMesh.renderOrder = -1; scene.add(skidMesh);
+  }
+  _so.position.set((x0 + x1) / 2, y + 0.022, (z0 + z1) / 2); _so.rotation.set(0, Math.atan2(dx, dz), 0); _so.scale.set(1, 1, len + 0.04); _so.updateMatrix();
+  skidMesh.setMatrixAt(skidI, _so.matrix); skidI = (skidI + 1) % SKID_N; skidMesh.instanceMatrix.needsUpdate = true;
+}
+// ---------- Scorch marks left on the road by explosions ----------
+const scorchMat = new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); const g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(8,6,5,0.92)'); g.addColorStop(0.5, 'rgba(15,12,10,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); for (let i = 0; i < 40; i++) { x.fillStyle = 'rgba(0,0,0,0.25)'; const a = Math.random() * 6.28, r = 30 + Math.random() * 30; x.beginPath(); x.arc(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 2 + Math.random() * 6, 0, 6.28); x.fill(); } return new THREE.CanvasTexture(c); })(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+const scorchGeo = new THREE.PlaneGeometry(6.5, 6.5).rotateX(-Math.PI / 2), scorches = [];
+function addScorch(x, z) {
+  const m = new THREE.Mesh(scorchGeo, scorchMat); m.position.set(x, groundY(x, z) + 0.03, z); m.rotation.y = Math.random() * 6.28; m.renderOrder = -1; scene.add(m);
+  scorches.push(m); if (scorches.length > 10) scene.remove(scorches.shift());
+}
 export class Vehicle {
   constructor(type, color) {
     this.type = type;
     const g = carGeos(type);
     this.P = g.P; this.spec = Object.assign({}, g.P, OVR[type] || {});
     this.color = color;
-    const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+    const root = new THREE.Group(), body = new THREE.Group(); root.add(body); root.rotation.order = 'YXZ';
     const pm = new THREE.Mesh(g.paint, paintMat(color)); pm.castShadow = true; body.add(pm);
     this.cab = new THREE.Mesh(g.cab, glassMat); body.add(this.cab);
-    const trim = new THREE.Mesh(g.trim, trimMat); body.add(trim); this.trim = trim;
-    body.add(new THREE.Mesh(g.lights, carLightMat));
+    const trim = new THREE.Mesh(g.trim, trimMat); trim.castShadow = true; body.add(trim); this.trim = trim;
+    this.lightMesh = new THREE.Mesh(g.lights, carLightMat); body.add(this.lightMesh);
     if (type === 'police') { const r = new THREE.Mesh(sirenGeo, sirenR); r.position.set(-0.3, 1.6, -0.3); const b = new THREE.Mesh(sirenGeo, sirenB); b.position.set(0.3, 1.6, -0.3); body.add(r, b); }
     this.wheels = [];
     const P = this.P;
     for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
       const piv = new THREE.Group(); piv.position.set(sx * (P.W / 2 - 0.12), P.wr, sz * P.wb / 2);
-      const w = new THREE.Mesh(g.wheel, wheelMat); piv.add(w); root.add(piv);
-      this.wheels.push({ piv, w, front: sz > 0 });
+      const w = new THREE.Mesh(g.wheel, wheelMat); w.castShadow = true; piv.add(w); root.add(piv);
+      this.wheels.push({ piv, w, front: sz > 0, sx, sz, off: false });
     }
     const blob = new THREE.Mesh(new THREE.PlaneGeometry(P.W * 1.35, P.L * 1.12).rotateX(-Math.PI / 2), blobMat); blob.position.y = 0.04; blob.renderOrder = -1; root.add(blob); this.blob = blob;
     const hy = P.body[3][1] - 0.18;
@@ -321,30 +454,38 @@ export class Vehicle {
     const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(0, 0.05, P.L / 2 + 5.4); beam.rotation.y = Math.PI; root.add(beam); this.beam = beam;
     this.mesh = root; this.body = body; scene.add(root);
     this.pos = new THREE.Vector3(); this.heading = 0; this.vx = 0; this.vz = 0; this.speed = 0; this.steer = 0; this.y = 0;
-    this.kind = 'parked'; this.owned = false; this.stun = 0; this.r = P.W * 0.52; this.off = P.L * 0.28; this.mass = 1; this.impact = 0; this.alive = true; this.lat = 0; this.acc = 0;
-    this.hp = 100; this.yawV = 0; this.crumple = 0; this.wreck = false; this.fxT = 0; this.paint = pm;
+    this.kind = 'parked'; this.owned = false; this.stun = 0; this.r = P.W * 0.52; this.off = P.L * 0.28; this.mass = this.spec.mass || 1; this.impact = 0; this.alive = true; this.lat = 0; this.acc = 0;
+    this.hp = 100; this.yawV = 0; this.crumple = 0; this.wreck = false; this.fxT = 0; this.paint = pm; this.fireT = null; this.dentT = 0;
+    // body physics: springy suspension, and flight + tumbling when something throws the car
+    this.susp = { p: 0, pv: 0, r: 0, rv: 0 }; this.air = 0; this.vy = 0; this.tilt = { x: 0, z: 0, vx: 0, vz: 0 }; this.accS = 0; this._ls = 0;
+    this.dentMeshes = [pm, this.cab, trim];
     G.vehicles.push(this);
   }
-  place(x, z, h) { this.pos.set(x, groundY(x, z), z); this.y = this.pos.y; this.heading = h; this.vx = this.vz = this.speed = 0; this.sync(0); return this; }
+  place(x, z, h) { this.pos.set(x, groundY(x, z), z); this.y = this.pos.y; this.heading = h; this.vx = this.vz = this.speed = 0; this.air = 0; this.vy = 0; this.sync(0); return this; }
   get fx() { return Math.sin(this.heading); }
   get fz() { return Math.cos(this.heading); }
+  // can this car be destroyed? Mission cars only get battered so a story can never break
+  get tough() { return this.kind === 'racer' || this.remote || this.storyAllow || (this.story && !this.owned); }
   drive(dt, thr, st, hb) {
     const s = this.spec;
+    if (this.air > 0.25) { thr = 0; st *= 0.2; } // wheels off the ground: no grip
     const along0 = this.vx * this.fx + this.vz * this.fz;
     const target = st * s.steer * (1 - Math.min(Math.abs(along0) / s.max, 1) * 0.62);
     this.steer = damp(this.steer, target, 9, dt);
     if (this.wreck) { thr = 0; hb = true; }
+    // a battered engine loses power; a burning one barely pulls
+    const eng = this.fireT !== null ? 0.3 : this.hp >= 40 ? 1 : 0.45 + this.hp / 72;
     this.heading += (along0 * Math.tan(this.steer) / s.wb) * dt * (hb ? 1.4 : 1) + this.yawV * dt;
     this.yawV *= Math.exp(-2.6 * dt);
     const fx = this.fx, fz = this.fz, rx = -fz, rz = fx;
     let along = this.vx * fx + this.vz * fz, lat = this.vx * rx + this.vz * rz;
-    const prev = along;
-    if (thr > 0) along += s.acc * thr * Math.max(0.08, 1 - Math.max(0, along) / s.max) * dt;
+    const prev = along, vmax = s.max * (0.55 + 0.45 * eng);
+    if (thr > 0) along += s.acc * eng * thr * Math.max(0.08, 1 - Math.max(0, along) / vmax) * dt;
     else if (thr < 0) { if (along > 0.5) along -= s.brake * -thr * dt; else if (along > -s.max * 0.3) along += thr * s.acc * 0.6 * dt; }
     along -= along * 0.06 * dt;
     if (!thr) along -= Math.sign(along) * Math.min(Math.abs(along), 2.2 * dt);
     if (hb) along -= Math.sign(along) * Math.min(Math.abs(along), 10 * dt);
-    lat = damp(lat, 0, hb ? 1.4 : s.grip, dt);
+    lat = damp(lat, 0, this.air > 0.25 ? 0.2 : hb ? 1.4 : s.grip, dt);
     this.vx = fx * along + rx * lat; this.vz = fz * along + rz * lat;
     this.pos.x += this.vx * dt; this.pos.z += this.vz * dt;
     this.speed = along; this.lat = lat; this.acc = (along - prev) / Math.max(dt, 1e-3);
@@ -364,53 +505,209 @@ export class Vehicle {
         this.vx += jx; this.vz += jz; this.impact = Math.max(this.impact, -vn); this.speed = this.vx * this.fx + this.vz * this.fz;
         const rx = this.fx * this.off * hs, rz = this.fz * this.off * hs;
         this.yawV += clamp((rz * jx - rx * jz) * 0.09, -3, 3);
-        this.damage(-vn, this.pos.x + rx - n.nx * this.r, this.pos.z + rz - n.nz * this.r);
+        this.damage(-vn, this.pos.x + rx - n.nx * this.r, this.pos.z + rz - n.nz * this.r, n.nx, n.nz);
       }
     }
   }
-  damage(imp, x, z) {
-    if (imp < 4.5 || this.wreck) return;
+  // world point + the direction the hit pushes the car -> the car's own frame
+  toLocal(x, z) { const c = Math.cos(this.heading), s = Math.sin(this.heading), wx = x - this.pos.x, wz = z - this.pos.z; return [wx * c - wz * s, wx * s + wz * c]; }
+  damage(imp, x, z, nx = 0, nz = 0) {
+    if (imp < 3.2 || this.remote) return;
     const fx = G.fx, y = this.y + 0.6;
-    if (fx) { fx.emit('spark', x, y, z, Math.min(28, Math.round(imp * 1.4)), 2 + imp * 0.15); if (imp > 13) fx.emit('glass', x, y + 0.4, z, 14, 3); if (imp > 9) fx.emit('dust', x, 0.3, z, 3, 1); }
-    this.jolt = Math.min(0.12, imp * 0.006) * (Math.random() < 0.5 ? -1 : 1);
-    if (this.kind === 'racer' || this.story && !this.owned) return;
-    this.hp -= (imp - 4.5) * 1.8; this.crumple = Math.min(1, this.crumple + imp * 0.012);
-    if (this.owned && this.hp < 8) this.hp = 8;
-    if (this.hp <= 0) this.explode();
+    if (fx && imp > 4.5) { fx.emit('spark', x, y, z, Math.min(30, Math.round(imp * 1.5)), 2 + imp * 0.15); if (imp > 13) fx.emit('glass', x, y + 0.4, z, 14, 3); if (imp > 9) fx.emit('dust', x, 0.3, z, 3, 1); }
+    const [lx, lz] = this.toLocal(x, z), c = Math.cos(this.heading), s = Math.sin(this.heading);
+    let dx = nx * c - nz * s, dz = nx * s + nz * c;
+    if (!nx && !nz) { const l = Math.hypot(lx, lz) || 1; dx = -lx / l; dz = -lz / l; }
+    // the body rocks on its springs: front/rear hits pitch it, side hits roll it
+    const sp = this.susp, k = Math.min(imp, 30);
+    sp.pv += clamp(lz / (this.P.L / 2), -1, 1) * k * 0.028; sp.rv += clamp(lx / (this.P.W / 2), -1, 1) * k * 0.03;
+    if (imp > 5 && this.dentT <= 0) { this.dent(lx, 0.62, lz, dx, -0.15, dz, imp); this.dentT = 0.06; this.crack(lx, lz, imp); if (imp > 12) this.shed(x, z, dx, dz, imp); }
+    if (this.wreck) return;
+    this.hp -= Math.pow(imp - 3.2, 1.35) * 0.8;
+    this.crumple = Math.min(1, this.crumple + imp * 0.012);
+    if (this.tough) { if (this.hp < 12) this.hp = 12; return; }
+    // out of health: the engine catches fire and blows a few seconds later (a huge hit, almost at once)
+    if (this.hp <= 0) { const t = this.hp < -45 ? 0.35 : 3.6; this.fireT = this.fireT === null ? t : Math.min(this.fireT, t); }
+  }
+  // give this car its own copy of its meshes the first time it gets hurt
+  ownGeo() {
+    if (this._own) return; this._own = true;
+    for (const m of this.dentMeshes) { m.geometry = m.geometry.clone(); m.userData.orig = Float32Array.from(m.geometry.attributes.position.array); }
+  }
+  // push the metal in around a point (car frame), crumpling the shading where it bends
+  dent(lx, ly, lz, dx, dy, dz, imp) {
+    this.ownGeo();
+    const R = Math.min(1.7, 0.7 + imp * 0.04), depth = Math.min(0.34, (imp - 4) * 0.022), maxD = 0.55, mark = this._mark || (this._mark = []);
+    for (let mi = 0; mi < this.dentMeshes.length; mi++) {
+      const m = this.dentMeshes[mi], g = m.geometry, a = g.attributes.position.array, o = m.userData.orig, col = g.attributes.color && mi === 0 ? g.attributes.color.array : null;
+      const nv = a.length / 3; let any = false;
+      const mk = mark[mi] && mark[mi].length === nv ? mark[mi] : (mark[mi] = new Uint8Array(nv)); mk.fill(0);
+      for (let v = 0, i = 0; v < nv; v++, i += 3) {
+        const ex = a[i] - lx, ey = (a[i + 1] - ly) * 1.2, ez = a[i + 2] - lz, dd = Math.sqrt(ex * ex + ey * ey + ez * ez);
+        if (dd >= R) continue;
+        const f = 1 - dd / R, kk = depth * f * f * (0.65 + 0.7 * hash(v + mi * 7919));
+        let px = a[i] + dx * kk, py = a[i + 1] + dy * kk, pz = a[i + 2] + dz * kk;
+        const ox = px - o[i], oy = py - o[i + 1], oz = pz - o[i + 2], ol = Math.sqrt(ox * ox + oy * oy + oz * oz);
+        if (ol > maxD) { const q = maxD / ol; px = o[i] + ox * q; py = o[i + 1] + oy * q; pz = o[i + 2] + oz * q; }
+        a[i] = px; a[i + 1] = Math.max(py, 0.1); a[i + 2] = pz; mk[v] = 1; any = true;
+        if (col) { const t = Math.min(0.55, f * 0.7); col[i] += (0.5 - col[i]) * t; col[i + 1] += (0.5 - col[i + 1]) * t; col[i + 2] += (0.52 - col[i + 2]) * t; }
+      }
+      if (!any) continue;
+      // bent triangles get flat normals: the crumpled panel catches the light in facets
+      const na = g.attributes.normal.array;
+      for (let t = 0; t < nv; t += 3) {
+        if (!(mk[t] | mk[t + 1] | mk[t + 2])) continue;
+        const i = t * 3, ax = a[i + 3] - a[i], ay = a[i + 4] - a[i + 1], az = a[i + 5] - a[i + 2], bx = a[i + 6] - a[i], by = a[i + 7] - a[i + 1], bz = a[i + 8] - a[i + 2];
+        let cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx; const l = Math.hypot(cx, cy, cz) || 1; cx /= l; cy /= l; cz /= l;
+        for (let j = 0; j < 9; j += 3) { na[i + j] = cx; na[i + j + 1] = cy; na[i + j + 2] = cz; }
+      }
+      g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true; if (col) g.attributes.color.needsUpdate = true;
+      g.computeBoundingSphere();
+    }
+  }
+  // glass and lamps break where the car is hit
+  crack(lx, lz, imp) {
+    const P = this.P;
+    if ((imp > 11 || this.hp < 45) && this.cab.material === glassMat) this.cab.material = brokenGlassMat;
+    if (imp < 8) return;
+    const front = lz > P.L / 2 - 0.9, rear = lz < -P.L / 2 + 0.9;
+    if (!front && !rear) return;
+    this.breakLamps(front ? 1 : -1, Math.abs(lx) < 0.35 ? 0 : Math.sign(lx));
+  }
+  breakLamps(endZ, side) {
+    if (!this._ownL) { this._ownL = true; this.lightMesh.geometry = this.lightMesh.geometry.clone(); }
+    const g = this.lightMesh.geometry, a = g.attributes.position.array, c = g.attributes.color.array;
+    for (let i = 0; i < a.length; i += 3) if (a[i + 2] * endZ > 0 && (!side || a[i] * side > 0)) { c[i] = 0.05; c[i + 1] = 0.05; c[i + 2] = 0.05; }
+    g.attributes.color.needsUpdate = true;
+    if (endZ > 0) for (let i = 0; i < 2; i++) if (!side || (i ? 1 : -1) === side) { this.glows[i].userData.broken = true; this.glows[i].visible = false; }
+    if (endZ > 0 && this.glows.every((q) => q.userData.broken)) { this.beam.userData.broken = true; this.beam.visible = false; }
+  }
+  // bits of bumper and panel fly off a hard hit
+  shed(x, z, dx, dz, imp) {
+    const n = imp > 22 ? 3 : imp > 16 ? 2 : 1, c = Math.cos(this.heading), s = Math.sin(this.heading);
+    const wx = -(dx * c + dz * s), wz = -(-dx * s + dz * c); // outward, in the world
+    for (let i = 0; i < n; i++) {
+      const panel = Math.random() < 0.5, m = new THREE.Mesh(panel ? DG.panel : DG.bit, panel ? this.paint.material : plasticMat);
+      const sp = 2 + imp * 0.18;
+      addDebris(m, x, this.y + 0.6, z, this.vx * 0.4 + wx * sp + rand(-1.5, 1.5), rand(2, 4.5), this.vz * 0.4 + wz * sp + rand(-1.5, 1.5), panel ? 0.03 : 0.07);
+    }
   }
   explode() {
-    this.wreck = true; this.hp = 0;
-    const fx = G.fx, p = this.pos;
-    if (fx) { fx.emit('flash', p.x, this.y + 1, p.z, 2, 0.5); fx.emit('fire', p.x, this.y + 0.8, p.z, 40, 5); fx.emit('spark', p.x, this.y + 1, p.z, 40, 9); fx.emit('dark', p.x, this.y + 1.5, p.z, 12, 2); fx.emit('glass', p.x, this.y + 1.2, p.z, 24, 6); }
-    this.paint.material = paintMat('#1d1a17'); this.yawV += (Math.random() - 0.5) * 4; this.vx *= 0.3; this.vz *= 0.3;
+    if (this.wreck) return;
+    this.wreck = true; this.hp = 0; this.fireT = null;
+    const fx = G.fx, p = this.pos, y = this.y;
+    if (fx) { if (fx.blast) fx.blast(p.x, y + 0.9, p.z); else { fx.emit('flash', p.x, y + 1, p.z, 2, 0.5); fx.emit('fire', p.x, y + 0.8, p.z, 40, 5); } fx.emit('glass', p.x, y + 1.2, p.z, 24, 6); }
+    addScorch(p.x, p.z);
+    // the shell bulges out and the roof sags
+    this.dent(0, 1.6, 0, 0, -1, 0, 22);
+    for (let i = 0; i < 3; i++) { const a = Math.random() * 6.28; this.dent(Math.cos(a) * 0.7, 0.9, Math.sin(a) * 1.6, Math.cos(a), 0.35, Math.sin(a), 18); }
+    this.paint.material = burntMat; this.cab.material = burntGlassMat;
+    this.breakLamps(1, 0); this.breakLamps(-1, 0);
+    // wheels, the bonnet and a door come off
+    const c = Math.cos(this.heading), s = Math.sin(this.heading), toW = (lx, lz) => [p.x + lx * c + lz * s, p.z - lx * s + lz * c];
+    for (const w of this.wheels) {
+      if (Math.random() < 0.45) continue;
+      w.off = true; w.piv.visible = false;
+      const [wx, wz] = toW(w.sx * this.P.W / 2, w.sz * this.P.wb / 2), out = 4 + Math.random() * 4;
+      addDebris(new THREE.Mesh(w.w.geometry, wheelMat), wx, y + this.P.wr, wz, (wx - p.x) * out * 0.8, rand(5, 9), (wz - p.z) * out * 0.8, 0.14);
+    }
+    this.wheelsOff = this.wheels.some((w) => w.off);
+    const [hx, hz] = toW(0, this.P.L * 0.32);
+    addDebris(new THREE.Mesh(DG.hood, burntMat), hx, y + 1.2, hz, rand(-3, 3), rand(8, 12), rand(-3, 3), 0.03);
+    const [dx2, dz2] = toW((Math.random() < 0.5 ? -1 : 1) * this.P.W / 2, 0);
+    addDebris(new THREE.Mesh(DG.door, burntMat), dx2, y + 0.8, dz2, (dx2 - p.x) * 5, rand(4, 7), (dz2 - p.z) * 5, 0.04);
+    for (let i = 0; i < 3; i++) addDebris(new THREE.Mesh(DG.bit, plasticMat), p.x, y + 0.8, p.z, rand(-7, 7), rand(5, 10), rand(-7, 7), 0.07);
+    // and the car itself is thrown into the air, tumbling
+    this.air = 0.02; this.vy = rand(6, 8.5); this.tilt.vx = rand(-1.4, 1.4); this.tilt.vz = rand(-3, 3);
+    this.yawV += (Math.random() - 0.5) * 4; this.vx *= 0.3; this.vz *= 0.3;
     const wasCop = this.kind === 'police'; this.byPlayer = this.kind === 'player' || G.t - (this.hitT ?? -99) < 6; this.ai = null; if (this.kind === 'traffic' || this.kind === 'police') this.kind = 'parked'; this.copWreck = wasCop;
-    this.burnT = 14;
+    this.burnT = 16; this.wreckT = G.t;
     G.onExplode && G.onExplode(this);
   }
-  repair() { this.hp = 100; this.crumple = 0; this.wreck = false; this.burnT = 0; this.paint.material = paintMat(this.color); }
+  repair() {
+    this.hp = 100; this.crumple = 0; this.wreck = false; this.burnT = 0; this.fireT = null; this.wheelsOff = false;
+    const g = carGeos(this.type);
+    if (this._own) { this._own = false; [this.paint.geometry, this.cab.geometry, this.trim.geometry].forEach((x) => x.dispose()); this.paint.geometry = g.paint; this.cab.geometry = g.cab; this.trim.geometry = g.trim; }
+    if (this._ownL) { this._ownL = false; this.lightMesh.geometry.dispose(); this.lightMesh.geometry = g.lights; }
+    this.paint.material = paintMat(this.color); this.cab.material = glassMat;
+    for (const w of this.wheels) w.off = false;
+    for (const q of [...this.glows, this.beam]) q.userData.broken = false;
+    this._near = undefined; this.air = 0; this.vy = 0; Object.assign(this.tilt, { x: 0, z: 0, vx: 0, vz: 0 });
+  }
+  // how high the root must sit so the lowest corner of the tumbling body stays above the road
+  lift() {
+    const t = this.tilt; if (Math.abs(t.x) < 0.02 && Math.abs(t.z) < 0.02) return 0;
+    const P = this.P, H = Math.max(...P.cab.map((q) => q[1])), cb = Math.cos(t.z), sb = Math.sin(t.z), ca = Math.cos(t.x), sa = Math.sin(t.x);
+    let lo = 0;
+    for (const x of [-P.W / 2, P.W / 2]) for (const y of [0.2, H]) for (const z of [-P.L / 2, P.L / 2]) { const y1 = x * sb + y * cb, y2 = y1 * ca - z * sa; if (y2 < lo) lo = y2; }
+    return -lo;
+  }
   sync(dt) {
-    if (dt && G.fx) {
-      this.fxT -= dt;
-      const hx = this.pos.x + this.fx * this.P.L * 0.36, hz = this.pos.z + this.fz * this.P.L * 0.36, hy = this.y + this.P.body[3][1];
-      if (this.wreck && this.burnT > 0) { this.burnT -= dt; if (this.fxT <= 0) { this.fxT = 0.07; G.fx.emit('fire', this.pos.x, this.y + 1.1, this.pos.z, 2, 0.8); G.fx.emit('dark', this.pos.x, this.y + 1.6, this.pos.z, 1, 0.6); } }
-      else if (!this.wreck && this.hp < 45 && this.fxT <= 0) { this.fxT = this.hp < 20 ? 0.08 : 0.2; G.fx.emit(this.hp < 20 ? 'dark' : 'smoke', hx, hy, hz, 1, 0.4); if (this.hp < 20) G.fx.emit('fire', hx, hy, hz, 1, 0.4); }
+    const d = dt || 0;
+    if (d) {
+      this.dentT -= d;
+      // flying and tumbling
+      if (this.air > 0 || this.vy > 0) {
+        this.vy -= 22 * d; this.air += this.vy * d; this.tilt.x += this.tilt.vx * d; this.tilt.z += this.tilt.vz * d;
+        if (!this.wreck) { this.tilt.x = clamp(this.tilt.x, -0.5, 0.5); this.tilt.z = clamp(this.tilt.z, -0.5, 0.5); }
+        if (this.air <= 0) {
+          this.air = 0;
+          if (this.vy < -4) {
+            const hit = -this.vy; this.vy = hit * 0.28; this.air = 0.001; this.tilt.vx *= 0.45; this.tilt.vz *= 0.45; this.susp.pv += 0.25;
+            if (G.fx) { G.fx.emit('dust', this.pos.x, 0.4, this.pos.z, 6, 2.5); G.fx.emit('spark', this.pos.x, 0.3, this.pos.z, 10, 3); }
+            if (this.kind === 'player') { G.player.shake = Math.max(G.player.shake, Math.min(1, hit / 12)); G.sound && G.sound.crash(hit * 1.5); }
+          } else { this.vy = 0; }
+        }
+      }
+      if (this.air <= 0 && this.vy <= 0) {
+        const t = this.tilt; t.vx = t.vz = 0;
+        t.z = damp(t.z, Math.round(t.z / Math.PI) * Math.PI, 6, d); t.x = damp(t.x, 0, 6, d);
+      }
+      // fire, smoke and the countdown to the bang
+      this.fxT -= d;
+      const P = this.P, hx = this.pos.x + this.fx * P.L * 0.34, hz = this.pos.z + this.fz * P.L * 0.34, hy = this.y + this.air + P.body[3][1];
+      if (this.fireT !== null && !this.wreck) {
+        this.fireT -= d;
+        if (G.fx && this.fxT <= 0) { this.fxT = 0.05; G.fx.emit('fire', hx, hy + 0.2, hz, 2, 0.7); G.fx.emit('dark', hx, hy + 0.6, hz, 1, 0.5); if (Math.random() < 0.3) G.fx.emit('spark', hx, hy, hz, 2, 1.5); }
+        if (this.fireT <= 0) this.explode();
+      } else if (G.fx) {
+        if (this.wreck && this.burnT > 0) { this.burnT -= d; if (this.fxT <= 0) { this.fxT = 0.07; G.fx.emit('fire', this.pos.x, this.y + this.air + 1.1, this.pos.z, 2, 0.8); G.fx.emit('dark', this.pos.x, this.y + this.air + 1.6, this.pos.z, 1, 0.6); } }
+        else if (this.wreck && this.fxT <= 0 && G.t - this.wreckT < 90) { this.fxT = 0.35; G.fx.emit('smoke', this.pos.x, this.y + 1.2, this.pos.z, 1, 0.3); }
+        else if (!this.wreck && this.hp < 60 && this.fxT <= 0) { this.fxT = this.hp < 25 ? 0.07 : this.hp < 40 ? 0.14 : 0.3; G.fx.emit(this.hp < 25 ? 'dark' : 'smoke', hx, hy, hz, 1, 0.4); if (this.hp < 18 && Math.random() < 0.5) G.fx.emit('fire', hx, hy, hz, 1, 0.3); }
+      }
+      // springy suspension: squat, dive and body roll that overshoot and settle
+      const a = (this.speed - this._ls) / d; this._ls = this.speed; this.accS = damp(this.accS, clamp(a, -40, 40), 10, d);
+      const sp = this.susp, tp = clamp(-this.accS * 0.0042, -0.07, 0.07), tr = clamp(-this.lat * 0.014 - this.steer * this.speed * 0.005, -0.09, 0.09);
+      sp.pv += (95 * (tp - sp.p) - 9 * sp.pv) * d; sp.p += sp.pv * d;
+      sp.rv += (85 * (tr - sp.r) - 8.5 * sp.rv) * d; sp.r += sp.rv * d;
+      sp.p = clamp(sp.p, -0.22, 0.22); sp.r = clamp(sp.r, -0.22, 0.22);
+      // tyre smoke and rubber on the road when the car slides or spins its wheels
+      const slide = this.air <= 0 && !this.wheelsOff && (Math.abs(this.lat) > 3.2 || (this.kind === 'player' && Math.abs(this.speed) > 6 && G.keys && (G.keys.Space || G.tbtn.brake)) || (this.accS > 7 && Math.abs(this.speed) < 9));
+      if (slide && this.mesh.visible) {
+        const c = Math.cos(this.heading), s = Math.sin(this.heading), rz = -P.wb / 2;
+        const pts = [-1, 1].map((sx) => { const lx = sx * (P.W / 2 - 0.12); return [this.pos.x + lx * c + rz * s, this.pos.z - lx * s + rz * c]; });
+        if (this._skid) for (let i = 0; i < 2; i++) addSkid(this._skid[i][0], this._skid[i][1], pts[i][0], pts[i][1], this.y);
+        this._skid = pts;
+        if (G.fx && Math.random() < 0.35) { const q = pts[Math.random() < 0.5 ? 0 : 1]; G.fx.emit('smoke', q[0], this.y + 0.3, q[1], 1, 0.6); }
+      } else this._skid = null;
     }
-    const cr = this.crumple; this.body.scale.set(1 - cr * 0.03, 1 - cr * 0.06, 1 - cr * 0.1);
-    if (this.jolt) { this.body.rotation.z += this.jolt; this.jolt *= 0.5; if (Math.abs(this.jolt) < 0.002) this.jolt = 0; }
+    this.body.rotation.x = this.susp.p; this.body.rotation.z = this.susp.r;
     this.y = damp(this.y, groundY(this.pos.x, this.pos.z), 14, dt || 1);
-    this.mesh.position.set(this.pos.x, this.y, this.pos.z);
-    this.mesh.rotation.y = this.heading;
+    const sag = this.wheelsOff && Math.abs(this.tilt.z) < 0.5 ? this.P.wr * 0.7 : 0;
+    this.mesh.position.set(this.pos.x, this.y + this.air + this.lift() - sag, this.pos.z);
+    this.mesh.rotation.set(this.tilt.x, this.heading, this.tilt.z);
     const sp = this.speed * (dt || 0) / this.P.wr;
     for (const w of this.wheels) { w.w.rotation.x += sp; if (w.front) w.piv.rotation.y = this.steer; }
-    this.body.rotation.z = damp(this.body.rotation.z, clamp(-this.lat * 0.012 - this.steer * this.speed * 0.004, -0.08, 0.08), 6, dt || 1);
-    this.body.rotation.x = damp(this.body.rotation.x, clamp(-this.acc * 0.003, -0.05, 0.05), 6, dt || 1);
+    this.blob.visible = this._near !== false && this.air < 1.2;
   }
   remove() {
     if (!this.alive) return;
     this.alive = false; scene.remove(this.mesh);
+    if (this._own) for (const m of this.dentMeshes) m.geometry.dispose();
     const i = G.vehicles.indexOf(this); if (i >= 0) G.vehicles.splice(i, 1);
   }
 }
+export function updateCarFX(dt) { updateDebris(dt); }
 
 // ---------- Road graph ----------
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -604,7 +901,7 @@ function carCollisions() {
       let dx = ax - bx, dz = az - bz; const d = Math.hypot(dx, dz), m = A.r + Bv.r;
       if (d >= m || d < 1e-4) continue;
       dx /= d; dz /= d;
-      const ma = A.kind === 'parked' ? 2 : 1, mb = Bv.kind === 'parked' ? 2 : 1, ov = m - d;
+      const ma = A.mass * (A.kind === 'parked' ? 1.7 : 1), mb = Bv.mass * (Bv.kind === 'parked' ? 1.7 : 1), ov = m - d;
       A.pos.x += dx * ov * mb / (ma + mb); A.pos.z += dz * ov * mb / (ma + mb);
       Bv.pos.x -= dx * ov * ma / (ma + mb); Bv.pos.z -= dz * ov * ma / (ma + mb);
       const rv = (A.vx - Bv.vx) * dx + (A.vz - Bv.vz) * dz;
@@ -614,7 +911,7 @@ function carCollisions() {
         A.impact = Math.max(A.impact, -rv); Bv.impact = Math.max(Bv.impact, -rv);
         { const rax = ax - A.pos.x, raz = az - A.pos.z, rbx = bx - Bv.pos.x, rbz = bz - Bv.pos.z, Jx = dx * j, Jz = dz * j;
           A.yawV += clamp((raz * Jx - rax * Jz) / ma * 0.07, -3, 3); Bv.yawV -= clamp((rbz * Jx - rbx * Jz) / mb * 0.07, -3, 3);
-          const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (A.kind === 'player') Bv.hitT = G.t; if (Bv.kind === 'player') A.hitT = G.t; A.damage(-rv, mx, mz); Bv.damage(-rv, mx, mz); }
+          const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (A.kind === 'player') Bv.hitT = G.t; if (Bv.kind === 'player') A.hitT = G.t; A.damage(-rv * 2 * mb / (ma + mb), mx, mz, dx, dz); Bv.damage(-rv * 2 * ma / (ma + mb), mx, mz, -dx, -dz); }
         for (const C of [A, Bv]) if (C.kind === 'traffic' && -rv > 3) { C.stun = 2; C.speed *= 0.3; }
         if (-rv > 6 && ((A.kind === 'police' && Bv.kind === 'player') || (Bv.kind === 'police' && A.kind === 'player'))) G.crime && G.crime('cop');
         A.speed = A.vx * A.fx + A.vz * A.fz; Bv.speed = Bv.vx * Bv.fx + Bv.vz * Bv.fz;
@@ -738,11 +1035,13 @@ export const Actors = {
     for (const v of this.police) if (v.alive) updatePolice(v, dt, P);
     carCollisions();
     for (const v of G.vehicles) v.sync(dt);
+    updateCarFX(dt);
+    this.fixOwnedWreck(dt);
     // level of detail: far cars drop their wheels and ground shadow
     const cp = G.camera.position;
     for (const v of G.vehicles) {
       const near = hyp(v.pos.x, v.pos.z, cp.x, cp.z) < 125;
-      if (v._near !== near) { v._near = near; for (const w of v.wheels) w.piv.visible = near; for (const o of [v.blob, v.trim, v.beam, ...(v.glows || [])]) if (o) o.visible = near; }
+      if (v._near !== near) { v._near = near; for (const w of v.wheels) w.piv.visible = near && !w.off; for (const o of [v.blob, v.trim, v.beam, ...(v.glows || [])]) if (o) o.visible = near && !o.userData.broken; }
     }
     const pc = G.player.car;
     if (pc && Math.abs(pc.speed) > 4 && G.fight) {
@@ -803,6 +1102,15 @@ export const Actors = {
       return v;
     }
     return null;
+  },
+  // the player's own car is never lost for good: once it has burnt out and the player has
+  // walked away (or after a while), the garage tows it home and fixes it
+  fixOwnedWreck() {
+    const v = G.ownedCar;
+    if (!v || !v.alive || !v.wreck || G.player.car === v || v.burnT > 0) return;
+    const far = hyp(v.pos.x, v.pos.z, G.player.pos.x, G.player.pos.z) > 45;
+    if (!far && G.t - v.wreckT < 30) return;
+    v.repair(); G.toastCar && G.toastCar("Rami's crew towed your burnt-out car and fixed it up. Press C to call it.");
   },
   clearPolice() { for (const v of this.police) v.remove(); this.police = []; G.wanted = 0; G.escapeT = 0; G.bustT = 0; },
 };

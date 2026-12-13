@@ -14,6 +14,8 @@ Over seven chapters Yusuf slides from halal to haram: a shady delivery that turn
 
 - A big procedural city: 18 × 18 blocks (about 1.5 km across). The Old Quarter, downtown, a neon casino strip and the docks sit in the middle, surrounded by the Hills, West Towers, Palm Gardens, the Westside, the South End and the Yards, all ringed by desert and mountains
 - Walk, run and drive. Arcade car handling with drifting, a chase camera and eight vehicle types
+- Crash damage that builds up: panels dent where you hit, glass cracks, lights break, the engine smokes and then catches fire. Get out in time, because a burning car explodes, flips, throws its wheels and sets off cars nearby
+- Jointed characters with bending knees and elbows and a smooth walk-to-run gait, on streets with worn asphalt, paving, kerbs, weathered buildings and leafy trees
 - Traffic that follows the roads, and pedestrians you can fight: punch with F or a click, knock people down, and some of them hit back
 - Carjacking with an animation: Yusuf pulls the driver out onto the road, or smashes the window of a parked car, then drives off
 - A haram level instead of plain wanted stars, from SUS up to RAYYAN MODE, with more and faster police at each level

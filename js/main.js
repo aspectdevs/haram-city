@@ -67,6 +67,7 @@ function applyQuality() {
   const sh = T.shadow > 0;
   if (sh && sun.shadow.mapSize.x !== T.shadow) { sun.shadow.mapSize.set(T.shadow, T.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   renderer.shadowMap.enabled = sh; sun.castShadow = sh; bloom.enabled = T.bloom;
+  G.uni.uDetail.value = G.quality === 'low' ? 0 : 1; // the low setting skips road cracks, patches and stains
   scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true)); });
   $('mGfx').textContent = 'GRAPHICS: ' + G.quality.toUpperCase();
   if (userGfx) try { localStorage.setItem('haramcity.gfx', G.quality); } catch (e) {}
@@ -262,7 +263,7 @@ async function boot() {
     progress(0.15, 'Laying out the streets…'); await nextFrame();
     buildWorld(scene, progress); await nextFrame();
     Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene); FX.init(scene); Plane.init(scene); Outbreak.init(scene); Crew.init(scene);
-    G.lockPointer = lockPointer;
+    G.lockPointer = lockPointer; G.sound = Sound; G.toastCar = (m) => HUD.toast(m, 'good');
     Online.init({ startCrew, back: () => $('title').classList.remove('hide') });
     G.focus = titleFocus; Actors.respawnAll(titleFocus);
     progress(0.85, 'Waking up the city…'); await nextFrame();
@@ -302,5 +303,5 @@ async function boot() {
   }
 }
 
-if (/[?&]debug\b/.test(location.search)) window.HC = { G, Player, Story, HUD, Actors, Env, setPhase, Plane, Fight, FX, Crew, Online, step: (dt, n = 1) => { for (let i = 0; i < n; i++) step(dt); } };
+if (/[?&]debug\b/.test(location.search)) window.HC = { G, Player, Story, HUD, Actors, Env, setPhase, Plane, Fight, FX, Crew, Online, step: (dt, n = 1) => { for (let i = 0; i < n; i++) step(dt); }, render: () => composer.render() };
 boot();

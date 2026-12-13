@@ -162,14 +162,23 @@ export const Fight = {
   explosion(v) {
     const P = Player, p = v.pos;
     Sound.explode(); P.shake = Math.max(P.shake, hyp(p.x, p.z, P.pos.x, P.pos.z) < 40 ? 1 : 0.3);
-    if (P.car === v) { P.leaveCar(); this.hurt(35, p); }
-    else if (!P.car && hyp(p.x, p.z, P.pos.x, P.pos.z) < 6) this.hurt(25, p);
+    if (P.car === v) { P.leaveCar(); this.hurt(45, p); }
+    else if (!P.car && hyp(p.x, p.z, P.pos.x, P.pos.z) < 8) { const d = hyp(p.x, p.z, P.pos.x, P.pos.z); this.hurt(40 * (1 - d / 8) + 8, p); const nx = (P.pos.x - p.x) / (d || 1), nz = (P.pos.z - p.z) / (d || 1); P.vx += nx * 11 * (1 - d / 8); P.vz += nz * 11 * (1 - d / 8); if (P.jy <= 0) P.jv = 4.5 * (1 - d / 8) + 1; }
     const bodies = [...G.peds.filter((q) => q.h.root.visible), ...this.thugs, ...this.runners];
     for (const b of bodies) {
       const dx = b.pos.x - p.x, dz = b.pos.z - p.z, d = Math.hypot(dx, dz);
-      if (d < 7 && b.mode !== 'flung') this.fling(b, { vx: (dx / (d || 1)) * 9, vz: (dz / (d || 1)) * 9, speed: 8 }, 6, false);
+      if (d < 9 && b.mode !== 'flung') this.fling(b, { vx: (dx / (d || 1)) * (13 - d), vz: (dz / (d || 1)) * (13 - d), speed: 8 }, 8 - d * 0.5, false);
     }
-    for (const o of G.vehicles) if (o !== v && hyp(o.pos.x, o.pos.z, p.x, p.z) < 7) { const dx = o.pos.x - p.x, dz = o.pos.z - p.z, d = Math.hypot(dx, dz) || 1; o.vx += (dx / d) * 6; o.vz += (dz / d) * 6; o.yawV += rand(-2, 2); o.damage(14, o.pos.x, o.pos.z); }
+    // the blast shoves, lifts and dents every car nearby (a damaged one may go up too)
+    for (const o of G.vehicles) {
+      if (o === v || !o.alive) continue;
+      const dx = o.pos.x - p.x, dz = o.pos.z - p.z, d = Math.hypot(dx, dz) || 1;
+      if (d > 10) continue;
+      const k = 1 - d / 10, nx = dx / d, nz = dz / d;
+      o.vx += nx * 10 * k; o.vz += nz * 10 * k; o.yawV += rand(-2.5, 2.5) * k;
+      if (o.air <= 0 && k > 0.25) { o.air = 0.01; o.vy = 2 + 4 * k; o.tilt.vz += rand(-1, 1) * k; o.tilt.vx += rand(-0.5, 0.5) * k; }
+      o.damage(6 + 22 * k, o.pos.x - nx * o.r, o.pos.z - nz * o.r, nx, nz);
+    }
     if (v.byPlayer && G.onExplodeCrime) G.onExplodeCrime(v);
     this.alarm(p, 45);
   },

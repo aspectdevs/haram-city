@@ -83,6 +83,11 @@ export const Player = {
     this.pos.copy(c.pos); this.speed = Math.abs(c.speed);
     if (c.impact > 6) { Sound.crash(c.impact); this.shake = Math.min(1, c.impact / 18); }
     c.impact = 0;
+    // warn once when the engine catches fire, and again in the last moment
+    if (c.fireT !== null && !c.wreck) {
+      if (this._fireCar !== c) { this._fireCar = c; HUD.toast('Your engine is on fire! Get out now (E)!', 'bad'); }
+      G.pulse = Math.max(G.pulse || 0, 0.25 + 0.2 * Math.sin(G.t * 12));
+    } else if (c.hp < 30 && this._smokeCar !== c && !c.wreck) { this._smokeCar = c; HUD.toast('The engine is smoking. One more big crash could set it on fire.', 'calm'); }
   },
   interact() {
     let best = null, bd = 1e9;
@@ -107,7 +112,7 @@ export const Player = {
         if (hit('KeyG')) { G.pressed.KeyG = false; G.fight.give(p); }
       }
     }
-    if (!best && inCar && Math.abs(this.car.speed) < 4) best = { label: 'Get out', act: () => this.leaveCar() };
+    if (!best && inCar && (Math.abs(this.car.speed) < 4 || (this.car.fireT !== null && Math.abs(this.car.speed) < 16))) best = { label: this.car.fireT !== null ? 'Bail out!' : 'Get out', act: () => this.leaveCar() };
     HUD.prompt(best ? best.label : null);
     if (best && hit('KeyE')) { G.pressed.KeyE = false; best.act(); }
   },
@@ -131,6 +136,7 @@ export const Player = {
     if (pointBlocked(ex, ez, 0.4)) { ex = c.pos.x - lx * 2.1; ez = c.pos.z - lz * 2.1; }
     if (pointBlocked(ex, ez, 0.4)) { ex = c.pos.x - c.fx * 3.4; ez = c.pos.z - c.fz * 3.4; }
     this.pos.set(ex, groundY(ex, ez), ez); this.heading = c.heading;
+    if (Math.abs(c.speed) > 4) { this.vx = c.vx * 0.5; this.vz = c.vz * 0.5; this.jv = 2.5; Sound.thud && Sound.thud(); if (G.fx) G.fx.emit('dust', ex, 0.3, ez, 4, 1.2); }
     this.root.position.copy(this.pos); this.root.rotation.y = this.heading;
   },
   callCar() {

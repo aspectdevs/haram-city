@@ -12,6 +12,9 @@ const KINDS = {
   mist: { col: [0.86, 0.97, 0.9], size: 9, life: [4, 7], grav: -0.25, drag: 0.35, add: 0, grow: 2.2 },
   dust: { col: [0.78, 0.68, 0.52], size: 0.8, life: [0.6, 1.1], grav: -0.4, drag: 2.5, add: 0, grow: 1.4 },
   flash: { col: [1, 0.85, 0.5], size: 5, life: [0.12, 0.18], grav: 0, drag: 0, add: 1, grow: 8 },
+  fireball: { col: [1, 0.5, 0.14], size: 2.4, life: [0.45, 1.0], grav: -5, drag: 2.6, add: 1, grow: 0.9 },
+  plume: { col: [0.09, 0.085, 0.08], size: 2.6, life: [3.2, 5.5], grav: -2.6, drag: 0.7, add: 0, grow: 2.6 },
+  ember: { col: [1, 0.55, 0.2], size: 0.12, life: [0.8, 1.8], grav: 9, drag: 0.4, add: 1, grow: 0 },
 };
 const vs = `attribute float aSize; attribute float aAlpha; attribute vec3 aCol; attribute float aAdd; varying float vA; varying vec3 vC; varying float vAdd;
   void main(){ vA = aAlpha; vC = aCol; vAdd = aAdd; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = aSize * 520.0 / max(-mv.z, 0.5); }`;
@@ -58,7 +61,7 @@ class Pool {
 
 export const FX = {
   init(scene) {
-    this.glow = new Pool(scene, 700, true); this.soft = new Pool(scene, 500, false);
+    this.glow = new Pool(scene, 1100, true); this.soft = new Pool(scene, 800, false);
     // one flickering light follows the nearest fire
     this.light = new THREE.PointLight('#ff8a3a', 0, 18, 1.6); scene.add(this.light);
     G.fx = this;
@@ -72,13 +75,22 @@ export const FX = {
       p.vx = rand(-spread, spread) + (vel ? vel.x : 0); p.vy = rand(0.2, 1) * spread * (kind === 'spark' || kind === 'glass' ? 1.1 : 0.4) + (vel ? vel.y || 0 : 0); p.vz = rand(-spread, spread) + (vel ? vel.z : 0);
       p.t = 0; p.life = rand(K.life[0], K.life[1]); p.s = K.size * rand(0.7, 1.3);
     }
-    if (kind === 'fire' || kind === 'flash') { this.lightAt = { x, y, z }; this.lightT = kind === 'flash' ? 0.25 : 0.12; this.lightK = kind === 'flash' ? 60 : 9; }
+    if ((kind === 'fire' || kind === 'flash') && !(this.lightT > 0.15 && this.lightK > 60)) { this.lightAt = { x, y, z }; this.lightT = kind === 'flash' ? 0.25 : 0.12; this.lightK = kind === 'flash' ? 60 : 9; }
+  },
+  // a car going up: flash, a rolling fireball, embers, a column of black smoke
+  blast(x, y, z) {
+    this.emit('flash', x, y + 0.4, z, 3, 0.4);
+    for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, e = Math.random() * 1.2, s = 3 + Math.random() * 6; this.emit('fireball', x, y, z, 1, 0.6, { x: Math.cos(a) * Math.cos(e) * s, y: Math.sin(e) * s + 2, z: Math.sin(a) * Math.cos(e) * s }); }
+    this.emit('spark', x, y, z, 50, 10); this.emit('ember', x, y + 0.5, z, 36, 8);
+    for (let i = 0; i < 18; i++) this.emit('plume', x, y + 0.6 + i * 0.12, z, 1, 1.6, { x: 0, y: 2 + Math.random() * 3, z: 0 });
+    this.emit('dust', x, 0.4, z, 14, 5);
+    this.lightAt = { x, y, z }; this.lightT = 0.6; this.lightK = 120;
   },
   update(dt) {
     if (!this.glow) return;
     this.glow.update(dt); this.soft.update(dt);
     this.lightT = (this.lightT || 0) - dt;
-    if (this.lightT > 0 && this.lightAt) { this.light.position.set(this.lightAt.x, this.lightAt.y + 0.8, this.lightAt.z); this.light.intensity = this.lightK * (0.75 + Math.random() * 0.5); }
+    if (this.lightT > 0 && this.lightAt) { this.light.position.set(this.lightAt.x, this.lightAt.y + 0.8, this.lightAt.z); this.light.intensity = this.lightK * (0.75 + Math.random() * 0.5) * Math.min(1, this.lightT * 4); this.light.distance = this.lightK > 60 ? 40 : 18; }
     else this.light.intensity = 0;
   },
 };
