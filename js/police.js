@@ -1,3 +1,4 @@
+import { Voice } from './voice.js';
 import { G, THREE, clamp, damp, dampAngle, angDiff, hyp, rand, pick, rayHit, resolveCircle, pointBlocked } from './core.js';
 import { Actors, Vehicle, makeHuman, LOOKS, nearestNode } from './actors.js';
 import { groundY, roadPos, district, blockOf, HALF, CELL, N } from './world.js';
@@ -28,9 +29,11 @@ function colorName(hex) {
 }
 const TYPES = { sedan: 'sedan', hatch: 'hatchback', sports: 'sports car', suv: 'SUV', van: 'van', taxi: 'taxi cab', police: 'police cruiser', gt: 'GT sports car', phantom: 'supercar' };
 // short, like a real call: colour, type and at most one thing that stands out
+// returns the words and the recorded radio phrases they are made of
 function carDesc(v) {
   const extra = v.fireT !== null && v.fireT !== undefined ? ', on fire' : v.smashed ? ', smashed window' : v.hp < 45 ? ', badly damaged' : '';
-  return `${/^[aeiou]/.test(colorName(v.color)) ? 'an' : 'a'} ${colorName(v.color)} ${TYPES[v.type] || 'car'}${extra}`;
+  const col = `${/^[aeiou]/.test(colorName(v.color)) ? 'an' : 'a'} ${colorName(v.color)}`, ty = TYPES[v.type] || 'car';
+  return { text: `${col} ${ty}${extra}`, parts: extra ? [col, ty, extra] : [col, ty] };
 }
 const AREA = { old: 'the Old Quarter', downtown: 'downtown', strip: 'the Strip', docks: 'the docks', industrial: 'the industrial zone', suburb: 'the suburbs', mid: 'midtown', park: 'the park' };
 function areaOf(x, z) { const b = blockOf(x, z); return AREA[district(clamp(b.bx, 0, N - 1), clamp(b.bz, 0, N - 1))] || 'the city'; }
@@ -40,8 +43,8 @@ function compass(h) { // the city's north is -z
 }
 function suspect() {
   const c = Player.car;
-  if (c) return { key: c, text: carDesc(c) };
-  return { key: 'foot', text: 'a male on foot, in a thobe' };
+  if (c) return { key: c, ...carDesc(c) };
+  return { key: 'foot', text: 'a male on foot, in a thobe', parts: ['a male on foot, in a thobe'] };
 }
 
 // ---------- the scanner: text on screen, a voice on the car radio ----------
@@ -49,20 +52,23 @@ const Scanner = {
   q: [], t: 0, el: null,
   // routine updates are rate-limited so the radio talks now and then, not nonstop
   last: -99,
-  say(text, pri = 1) {
+  // parts: the recorded radio phrases that make up the message, in order
+  say(text, pri = 1, parts = [text]) {
     if (pri < 2 && (G.t - this.last < 14 || this.q.length)) return;
     if (pri < 2) this.last = G.t;
-    this.q.push({ text, pri }); if (this.q.length > 2) this.q.shift();
+    this.q.push({ text, pri, parts }); if (this.q.length > 2) this.q.shift();
   },
   update(dt) {
     this.t -= dt;
     if (!this.el) this.el = document.getElementById('scanner');
     if (this.t <= 0 && this.q.length) {
-      const m = this.q.shift(); this.t = 3 + m.text.length * 0.03;
+      const m = this.q.shift(); this.t = Math.max(3 + m.text.length * 0.03, Voice.radioDur(m.parts) + 0.8);
       if (this.el) { this.el.querySelector('b').textContent = m.text; this.el.classList.remove('hide'); this.el.classList.remove('pop'); void this.el.offsetWidth; this.el.classList.add('pop'); }
       Sound.ctx && Sound.radioChirp && Sound.radioChirp();
       // in a car the scanner comes through the car radio, over the music
-      if (Player.car && Sound.ctx && !G.muted && window.speechSynthesis) {
+      if (Player.car && Sound.ctx && !G.muted && Voice.radioDur(m.parts)) {
+        Voice.radio(m.parts); Radio.duckUntil = Sound.ctx.currentTime + this.t;
+      } else if (Player.car && Sound.ctx && !G.muted && window.speechSynthesis) {
         try {
           speechSynthesis.cancel();
           const u = new SpeechSynthesisUtterance(m.text.replace(/\bHC\b/g, 'H C'));
@@ -143,7 +149,7 @@ export const Police = {
     this.prev = 0; this.seen = false; this.unseenT = 0; this.dispatchT = 0; this.lastSeen = null; this.descKey = null;
     G.copSearch = false; Scanner.clear();
   },
-  officerDown(b) { Scanner.say(`Officer down in ${areaOf(b.pos.x, b.pos.z)}!`, 2); },
+  officerDown(b) { { const a = areaOf(b.pos.x, b.pos.z); Scanner.say(`Officer down in ${a}!`, 2, ['Officer down in', a]); } },
   update(dt) {
     const P = Player, pp = P.car ? P.car.pos : P.pos, W = G.wanted;
     Scanner.update(dt);
@@ -155,7 +161,7 @@ export const Police = {
         this.lastSeen = { x: pp.x, z: pp.z }; this.seen = false; this.unseenT = 0; this.descKey = null; this.swept = false;
         this.dispatchT = DELAY[W] + rand(0, 2);
         const s = suspect(); this.desc = s;
-        Scanner.say(`All units: ${G.lastCrime || 'a disturbance'} in ${areaOf(pp.x, pp.z)}. Suspect is ${s.text}.`, 2); Scanner.last = G.t;
+        { const cr = G.lastCrime || 'a disturbance', a = areaOf(pp.x, pp.z); Scanner.say(`All units: ${cr} in ${a}. Suspect is ${s.text}.`, 2, ['All units:', cr, 'in', a, 'Suspect is', ...s.parts]); } Scanner.last = G.t;
       } else {
         this.dispatchT = Math.min(this.dispatchT, DELAY[W]);
         if (W === 3) Scanner.say('Backup requested. Suspect is dangerous.', 2);
@@ -188,8 +194,8 @@ export const Police = {
       if (!this.seen || (s.key !== this.descKey)) {
         const heading = P.car ? P.car.heading : P.heading;
         const u = (Actors.police.find((v) => v.sees) || { unit: 1 }).unit;
-        if (!this.seen && this.descKey === null) Scanner.say(P.car ? `Unit ${u} in pursuit, heading ${compass(heading)}.` : `Unit ${u}, suspect on foot, heading ${compass(heading)}.`, 1);
-        else if (s.key !== this.descKey) Scanner.say(P.car ? `He switched cars. Now ${s.text}.` : 'He bailed out. Suspect on foot!', 2);
+        if (!this.seen && this.descKey === null) { const d = compass(heading); Scanner.say(P.car ? `Unit ${u} in pursuit, heading ${d}.` : `Unit ${u}, suspect on foot, heading ${d}.`, 1, ['Unit ' + u, P.car ? 'in pursuit, heading' : 'suspect on foot, heading', d]); }
+        else if (s.key !== this.descKey) Scanner.say(P.car ? `He switched cars. Now ${s.text}.` : 'He bailed out. Suspect on foot!', 2, P.car ? ['He switched cars. Now', ...s.parts] : undefined);
         else if (this.lostSaid) Scanner.say('Eyes on him again.', 1);
         this.lostSaid = false;
         this.descKey = s.key; this.desc = s;
@@ -198,7 +204,7 @@ export const Police = {
     } else {
       if (this.seen) this.seen = false;
       // only call it lost once they really have been out of sight a while (not every blink behind a pole)
-      if (!this.lostSaid && this.unseenT > 5) { this.lostSaid = true; Scanner.say(`Lost him near ${areaOf(this.lastSeen.x, this.lastSeen.z)}.`, 1); }
+      if (!this.lostSaid && this.unseenT > 5) { this.lostSaid = true; { const a = areaOf(this.lastSeen.x, this.lastSeen.z); Scanner.say(`Lost him near ${a}.`, 1, ['Lost him near', a]); } }
       // losing them takes longer at higher stars; a new car they never saw you get into helps a lot
       const swapped = this.descKey !== null && suspect().key !== this.descKey;
       const far = nd > 120 ? 1.5 : 1;
@@ -257,7 +263,7 @@ export const Police = {
       v.spec.max = TOPSPD[G.wanted] || 27; v.spec.acc = 11 + G.wanted * 1.2;
       v.place(x, z, Math.atan2(at.x - x, at.z - z)); Actors.police.push(v);
       v.crewN = G.wanted <= 1 ? (Math.random() < 0.5 ? 1 : 2) : 2; v.crew = [];
-      v.unit = this.unitN++; v.searchPt = null;
+      v.unit = ((this.unitN++ - 1) % 12) + 1; v.searchPt = null;
       return v;
     }
     return null;

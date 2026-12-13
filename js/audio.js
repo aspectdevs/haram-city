@@ -58,6 +58,7 @@ export const Sound = {
     if (!this.ctx) return; const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(G.muted ? 0 : 0.8 * this.vol('master'), t, 0.05);
     this.music.gain.setTargetAtTime(this.vol('music'), t, 0.05); this.sfxBus.gain.setTargetAtTime(this.vol('sfx'), t, 0.05);
+    if (this.voiceBus) this.voiceBus.gain.setTargetAtTime(this.vol('voice'), t, 0.05);
   },
   // a big low hit for the title card
   slam() { if (!this.ctx) return; this.tone(48, 1.6, 'sine', 0.55, 0, 30); this.noiseBurst(0.5, 0.3, 700); this.tone(96, 0.5, 'sawtooth', 0.08, 0, 50); },

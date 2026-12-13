@@ -116,7 +116,7 @@ export const Menu = {
   cancelCapture() { if (this.capture) { this.capture.btn.classList.remove('wait'); this.capture = null; } setTimeout(() => (G.capturingKey = false), 0); },
   syncSettings() {
     const st = G.settings;
-    for (const r of document.querySelectorAll('[data-vol]')) { r.value = Math.round(st.vol[r.dataset.vol] * 100); r.nextElementSibling.textContent = r.value; }
+    for (const r of document.querySelectorAll('[data-vol]')) { r.value = Math.round((st.vol[r.dataset.vol] ?? 1) * 100); r.nextElementSibling.textContent = r.value; }
     $('sMute').checked = !!G.muted;
     $('sSens').value = Math.round(st.sens * 100); $('sSens').nextElementSibling.textContent = st.sens.toFixed(1) + '×';
     $('sInv').checked = !!st.invertY;

@@ -1,6 +1,7 @@
 import { G, THREE, damp, hit, hyp, sleep } from './core.js';
 import { N, HALF, SEA_X, bc, district, mapData, LM, Env, PHASES } from './world.js';
 import { Sound } from './audio.js';
+import { Voice } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const SPEAKER = { Yusuf: '#e9cf9b', Mom: '#ff9db1', Rami: '#ff6a5f', Rayyan: '#f2c14e', Muhammad: '#3fe0b0', Bodyguard: '#9a9a9a', 'Imam Hamza': '#5fd3c4', Viper: '#6fe39a', Jinx: '#c9c9c9', Karim: '#e8b884', Fatima: '#f0b86a', Omar: '#8fb8e8', Tariq: '#c8c8c8', Leila: '#ff8fc0', 'Officer Noor': '#7aa6ff', 'Pastor Ron': '#c9a6ff', Faris: '#ffd6e7' };
@@ -71,6 +72,7 @@ export const HUD = {
   say(lines, opts = {}) {
     return new Promise((res) => {
       this.dq = { lines, i: 0, res, chars: 0, opened: G.frame, opts };
+      Voice.preload(lines);
       G.lock = true; this.renderLine(); this.el.dialog.classList.remove("hide"); document.body.classList.add("talk");
     });
   },
@@ -82,10 +84,13 @@ export const HUD = {
     this.el.dName.style.display = name ? '' : 'none';
     this.el.dText.className = th ? 'th' : name ? '' : 'na';
     this.dq.full = text; this.dq.chars = 0; this.el.dText.textContent = '';
-    Sound.tone(th ? 440 : 660, 0.05, 'triangle', 0.05);
+    // voiced lines type out in time with the speech; the rest get the old blip
+    const vd = Voice.dur(sp, text);
+    this.dq.cps = vd ? Math.max(14, text.length / Math.max(0.6, vd - 0.25)) : 60;
+    if (vd) Voice.play(sp, text); else { Voice.stop(); Sound.tone(th ? 440 : 660, 0.05, 'triangle', 0.05); }
   },
   endDialog() {
-    const r = this.dq.res; this.dq = null;
+    const r = this.dq.res; this.dq = null; Voice.stop();
     this.el.dialog.classList.add("hide"); document.body.classList.remove("talk"); G.lock = false; G.dialogCam = null; r();
   },
   cancelDialog() {
@@ -116,7 +121,7 @@ export const HUD = {
   async phone(name, lines = [], o = {}) {
     const tok = (this.ph = {});
     this.el.phName.textContent = name; this.el.phSub.textContent = 'Incoming call';
-    this.el.phone.classList.remove('decl'); this.el.phone.classList.remove('hide');
+    this.el.phone.classList.remove('decl'); this.el.phone.classList.remove('hide'); Voice.preload(lines);
     Sound.ring(); await sleep(1300); if (this.ph !== tok) return;
     Sound.ring(); await sleep(1000); if (this.ph !== tok) return;
     if (o.decline) {
@@ -129,11 +134,12 @@ export const HUD = {
       this.el.subs.textContent = '';
       if (sp) { const b = document.createElement('b'); b.textContent = sp + ': '; this.el.subs.appendChild(b); }
       this.el.subs.appendChild(document.createTextNode(text));
-      await sleep(1400 + text.length * 48);
+      if (Voice.has(sp, text)) { const t0 = performance.now(); await Voice.play(sp, text, { phone: true }); if (this.ph !== tok) return; await sleep(Math.max(450, 1200 - (performance.now() - t0))); }
+      else await sleep(1400 + text.length * 48);
     }
     if (this.ph === tok) this.hidePhone();
   },
-  hidePhone() { this.ph = null; this.el.phone.classList.add('hide'); this.el.subs.textContent = ''; },
+  hidePhone() { if (this.ph) Voice.stop(); this.ph = null; this.el.phone.classList.add('hide'); this.el.subs.textContent = ''; },
   // ---- full screen moments ----
   async card(small, title, sub) {
     this.el.cSmall.textContent = small; this.el.cTitle.textContent = title; this.el.cSub.textContent = sub || '';
@@ -160,7 +166,7 @@ export const HUD = {
     // dialogue typing and advancing
     if (this.dq) {
       const q = this.dq;
-      q.chars = Math.min(q.full.length, q.chars + dt * 60);
+      q.chars = Math.min(q.full.length, q.chars + dt * (q.cps || 60));
       el.dText.textContent = q.full.slice(0, Math.floor(q.chars));
       if (G.frame > q.opened && hit('KeyE', 'Space', 'Enter', 'Click')) {
         if (q.chars < q.full.length) q.chars = q.full.length;

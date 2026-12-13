@@ -9,7 +9,7 @@ export const ACTIONS = [
   ['Action', [['use', 'Talk, use, get in/out', 'KeyE'], ['give', 'Steal / give sadaqah', 'KeyG'], ['punch', 'Punch', 'KeyF'], ['kick', 'Kick', 'KeyV'], ['block', 'Block', 'KeyB']]],
   ['Driving & world', [['horn', 'Horn', 'KeyH'], ['call', 'Call your car', 'KeyC'], ['radio', 'Radio / reload', 'KeyR'], ['map', 'Map', 'KeyM'], ['camera', 'Camera (first-person driving)', 'Tab'], ['chat', 'Crew chat', 'KeyT']]],
 ];
-const DEFAULTS = () => ({ vol: { master: 0.9, music: 0.8, sfx: 1 }, sens: 1, invertY: false, binds: {}, quality: null });
+const DEFAULTS = () => ({ vol: { master: 0.9, music: 0.8, sfx: 1, voice: 1 }, sens: 1, invertY: false, binds: {}, quality: null });
 export function keyName(code) {
   if (!code) return '—';
   if (code.startsWith('Key')) return code.slice(3);

@@ -31,7 +31,8 @@ Over seven chapters Yusuf slides from halal to haram: a shady delivery that turn
 - Thobes and abayas that move with the legs instead of letting them poke through
 - Minimap, full city map, autosave, and touch controls for phones
 - Title-screen music: a slow night-drive groove in a Hijaz scale, with hand drums and an oud-like melody
-- All sound is synthesised in the browser, with no audio files
+- Every line of dialogue is voice-acted (Kokoro TTS), phone calls come through a phone speaker, and the police dispatcher talks over a crackly radio. Voices have their own volume slider
+- Music and sound effects are synthesised in the browser
 
 ## Controls
 
