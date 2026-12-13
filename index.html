@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Haram City</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 <meta name="claude:search" content="Haram City is a 3D open-world story game played in the browser. You walk and drive a young man named Yusuf around a large sun-baked city as he slides from an honest, devout life into crime over seven chapters of deliveries, street races, drug runs, car chases and police pursuits, then choose his ending. It looks like a stylised low-poly open-world crime game with day-to-night lighting, neon signs and rain.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -132,6 +133,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .btn.red{background:#a3182a}.btn.red:hover{background:var(--red);transform:none}
 .sbox .row{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
 .sbox p{color:#cdbfae;font:500 15px/1.5 Barlow}
+#tip{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:21;max-width:min(560px,90vw);padding:12px 18px 13px;background:rgba(14,9,12,.82);border:1px solid rgba(233,207,155,.35);border-radius:2px;font:600 17px/1.4 Barlow,sans-serif;color:#fff;text-align:center;pointer-events:none}
+#tip small{display:block;margin-bottom:4px;font:700 11px/1 Barlow;letter-spacing:.24em;color:var(--gold,#e9cf9b)}
+#tip kbd{display:inline-block;min-width:26px;margin:0 3px;padding:2px 7px;border:1px solid rgba(255,255,255,.55);border-bottom-width:3px;border-radius:3px;background:rgba(255,255,255,.08);font:700 14px Barlow;color:#fff}
+#tip.pop{animation:tipIn .35s cubic-bezier(.2,.8,.2,1)}
+@keyframes tipIn{from{opacity:0;transform:translate(-50%,10px)}}
 #savedPip{position:fixed;right:22px;bottom:20px;z-index:30;padding:6px 12px 6px 28px;font:700 12px Barlow;letter-spacing:.2em;text-transform:uppercase;color:#fff;background:rgba(14,9,12,.75);border:1px solid var(--line);border-radius:2px;transition:opacity .5s}
 #savedPip::before{content:'';position:absolute;left:10px;top:50%;width:9px;height:9px;margin-top:-5px;border:2px solid #2ec4b6;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 #savedPip.done::before{animation:none;border-color:#2ec4b6;background:#2ec4b6}
@@ -479,7 +485,7 @@ body.touch #hpBar{bottom:auto;top:8px;width:40vw}
   </div>
 </div>
 
-<div id="boot" class="hide"><div id="bootGate"><b>PRESS ANY KEY</b><small>sound on</small></div><div id="bootCard"><small id="bootBy">aspectdevs presents</small><h1 id="bootLogo"><span>HARAM</span> <em>CITY</em></h1><p id="bootLine">Every fall starts with three words.</p></div><div id="bootSkip">Any key to skip</div></div>
+<div id="boot" class="hide"><div id="bootGate"><b>PRESS ANY KEY</b><small>sound on</small></div><div id="bootCard"><small id="bootBy">Ultra Games presents</small><h1 id="bootLogo"><span>HARAM</span> <em>CITY</em></h1><p id="bootLine">Every fall starts with three words.</p></div><div id="bootSkip">Any key to skip</div></div>
 
 <div id="settings" class="modal hide"><div class="sbox">
   <header><h2>Settings</h2><button class="ico sm" id="sClose" aria-label="Close settings">✕</button></header>
@@ -504,6 +510,7 @@ body.touch #hpBar{bottom:auto;top:8px;width:40vw}
   </div>
 </div></div>
 <div id="confirm" class="modal hide"><div class="sbox small"><h2 id="cfTitle">Clear progress?</h2><p id="cfText">Your story save will be deleted. This can't be undone.</p><div class="row"><button class="btn alt sm" id="cfNo">Keep it</button><button class="btn red sm" id="cfYes">Delete save</button></div></div></div>
+<div id="tip" class="hide"></div>
 <div id="savedPip" class="hide">Saved</div>
 
 <div id="online" class="hide"><div class="oin">

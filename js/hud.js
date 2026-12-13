@@ -20,6 +20,14 @@ export const HUD = {
   },
   show(on) { this.el.hud.classList.toggle('hide', !on); },
   setChapter(t) { this.el.chap.textContent = t; },
+  // a "how to play" card: text with [Key] caps, e.g. tip('Press [F] to punch')
+  tip(t) {
+    const el = document.getElementById('tip'); if (!el) return;
+    if (!t) { el.classList.add('hide'); this._tip = null; return; }
+    if (t === this._tip) return; this._tip = t;
+    el.innerHTML = '<small>HOW TO PLAY</small>' + t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(/\[([^\]]+)\]/g, '<kbd>$1</kbd>');
+    el.classList.remove('hide'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  },
   setObjective(t) { if (t === this._obj) return; this._obj = t; this.el.objText.textContent = t || ''; this.el.objText.style.display = t ? '' : 'none'; },
   prompt(t) { if (t === this._pr) return; this._pr = t; this.el.prompt.classList.toggle('hide', !t); if (t) this.el.promptText.textContent = t; },
   toast(msg, cls = '') {

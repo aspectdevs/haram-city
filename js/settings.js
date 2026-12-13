@@ -7,7 +7,7 @@ const STORE = 'haramcity.settings.v1';
 export const ACTIONS = [
   ['Movement', [['fwd', 'Forward', 'KeyW'], ['back', 'Back', 'KeyS'], ['left', 'Left', 'KeyA'], ['right', 'Right', 'KeyD'], ['run', 'Run', 'ShiftLeft'], ['jump', 'Jump / handbrake', 'Space'], ['roll', 'Dodge roll', 'KeyQ']]],
   ['Action', [['use', 'Talk, use, get in/out', 'KeyE'], ['give', 'Steal / give sadaqah', 'KeyG'], ['punch', 'Punch', 'KeyF'], ['kick', 'Kick', 'KeyV'], ['block', 'Block', 'KeyB']]],
-  ['Driving & world', [['horn', 'Horn', 'KeyH'], ['call', 'Call your car', 'KeyC'], ['radio', 'Radio / reload', 'KeyR'], ['map', 'Map', 'KeyM'], ['chat', 'Crew chat', 'KeyT']]],
+  ['Driving & world', [['horn', 'Horn', 'KeyH'], ['call', 'Call your car', 'KeyC'], ['radio', 'Radio / reload', 'KeyR'], ['map', 'Map', 'KeyM'], ['camera', 'Camera (first-person driving)', 'Tab'], ['chat', 'Crew chat', 'KeyT']]],
 ];
 const DEFAULTS = () => ({ vol: { master: 0.9, music: 0.8, sfx: 1 }, sens: 1, invertY: false, binds: {}, quality: null });
 export function keyName(code) {

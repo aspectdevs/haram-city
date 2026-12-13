@@ -104,7 +104,7 @@ function setupInput() {
   $('mRetry').onclick = () => { closeMenu(); Story.restart(); };
   $('mSave').onclick = () => { if (Story.running && !G.crewMode && Story.saveNow()) { HUD.saved && HUD.saved(false); $('mSave').textContent = 'SAVED ✓'; setTimeout(() => ($('mSave').textContent = 'SAVE GAME'), 1600); } };
   $('mSet').onclick = () => Menu.openSettings();
-  $('mTitle').onclick = () => location.reload();
+  $('mTitle').onclick = () => { try { sessionStorage.setItem('haramcity.back', '1'); } catch (e) {} location.reload(); };
   $('mapView').onclick = closeMenu;
   // touch controls
   if (isTouch) {
@@ -313,7 +313,13 @@ async function boot() {
     // on "press any key" and the music starts with the first frame of the intro.
     // Test pages (?debug, ?silent) and invite links go straight to the menu.
     const qs0 = new URLSearchParams(location.search);
-    if (/[?&](debug|silent)\b/.test(location.search) || qs0.has('join') || qs0.has('online')) { introT = 0; $('title').classList.remove('hide'); $('title').classList.add('intro'); }
+    // coming back from a game (Quit to title reloads the page) skips the intro: it is only for opening the site
+    let back = false; try { back = sessionStorage.getItem('haramcity.back') === '1'; sessionStorage.removeItem('haramcity.back'); } catch (e) {}
+    if (/[?&](debug|silent)\b/.test(location.search) || qs0.has('join') || qs0.has('online') || back) {
+      introT = back ? 1 : 0; $('title').classList.remove('hide'); $('title').classList.add('intro');
+      // the menu music comes in with the first key or click, if the browser held it back
+      if (back) { const wake = () => { removeEventListener('pointerdown', wake, true); removeEventListener('keydown', wake, true); Sound.init(); Sound.ctx && Sound.ctx.resume && Sound.ctx.resume().catch(() => {}); }; addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true); Sound.init(); }
+    }
     else Menu.boot(showTitle);
     // save on the way out of the page
     addEventListener('pagehide', () => { if (Story.running && !G.crewMode) Story.saveNow(); });

@@ -5,6 +5,7 @@ import { HUD } from './hud.js';
 import { Sound } from './audio.js';
 import { People } from './people.js';
 
+const _m = new THREE.Matrix4(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 export const Player = {
   pos: new THREE.Vector3(), heading: 0, vx: 0, vz: 0, speed: 0, human: null, root: null, car: null, plane: null, outfit: -1, jy: 0, jv: 0, wave: 0, lean: 0,
   camYaw: Math.PI, camPitch: 0.28, camD: 4.4, lastLook: -10, shake: 0, fov: 60,
@@ -59,8 +60,8 @@ export const Player = {
     if ((aimFace || this.fp()) && !(F && F.move)) this.heading = dampAngle(this.heading, this.camYaw + Math.PI, 16, dt);
     if (G.downed || G.praying) { mx = mz = 0; }
     // jumping
-    if (!lock && hit('Space') && this.jy <= 0.001 && !busy && !G.downed && !G.praying) { this.jv = 5.4; Sound.whoosh(); }
-    if (this.jy > 0 || this.jv > 0) { this.jv -= 17 * dt; this.jy += this.jv * dt; if (this.jy <= 0) { this.jy = 0; this.jv = 0; Sound.tone(90, 0.08, 'sine', 0.12); if (G.fx) G.fx.emit('dust', this.pos.x, 0.3, this.pos.z, 2, 0.6); } }
+    if (!lock && hit('Space') && this.jy <= 0.001 && !busy && !G.downed && !G.praying) { this.jv = 5.4; Sound.whoosh(); People.act(this.human, 'Jump_Start', { speed: 2.3 }); }
+    if (this.jy > 0 || this.jv > 0) { this.jv -= 17 * dt; this.jy += this.jv * dt; if (this.jy <= 0) { this.jy = 0; this.jv = 0; if (!this.car) People.act(this.human, 'Jump_Land', { speed: 2.4 }); Sound.tone(90, 0.08, 'sine', 0.12); if (G.fx) G.fx.emit('dust', this.pos.x, 0.3, this.pos.z, 2, 0.6); } }
     const acc = this.jy > 0 ? 3 : 10;
     this.vx = damp(this.vx, mx * vmax, acc, dt); this.vz = damp(this.vz, mz * vmax, acc, dt);
     this.pos.x += this.vx * dt; this.pos.z += this.vz * dt;
@@ -104,8 +105,10 @@ export const Player = {
     if (!best && !inCar) {
       for (const v of G.vehicles) {
         if (v.wreck || v.kind === 'racer') continue;
-        const d = hyp(v.pos.x, v.pos.z, this.pos.x, this.pos.z);
-        if (d < 3.6 && d < bd && Math.abs(v.speed) < 9) { bd = d; const mine = v.owned || v.storyAllow; best = { label: mine ? 'Get in' : v.kind === 'police' ? 'Steal the police car' : v.kind === 'traffic' ? 'Carjack the driver' : 'Steal this car', act: () => this.tryEnter(v) }; }
+        const mine = v.owned || v.storyAllow || v === G.ownedCar;
+        // your own car wins over a stranger's parked right next to it
+        const d = hyp(v.pos.x, v.pos.z, this.pos.x, this.pos.z) - (mine ? 2 : 0);
+        if (d < (mine ? 2.4 : 3.6) && d < bd && Math.abs(v.speed) < 9) { bd = d; best = { label: mine ? (v === G.ownedCar ? 'Get in your car' : 'Get in') : v.kind === 'police' ? 'Steal the police car' : v.kind === 'traffic' ? 'Carjack the driver' : 'Steal this car', act: () => this.tryEnter(v) }; }
       }
     }
     // people on the street
@@ -126,7 +129,7 @@ export const Player = {
     }
   },
   tryEnter(v) {
-    if (v.owned || v.storyAllow) return this.enterCar(v);
+    if (v.owned || v.storyAllow || v === G.ownedCar) return this.enterCar(v);
     G.onSteal && G.onSteal(v, v.kind === 'traffic' ? 'carjack' : v.kind === 'police' ? 'copcar' : 'steal');
     if (G.fight) G.fight.startJack(v); else this.enterCar(v);
   },
@@ -174,6 +177,48 @@ export const Player = {
   cycleView() {
     const k = this.viewKind(); this.viewI[k] = (this.viewI[k] + 1) % this.views[k].length;
     HUD.toast('Camera: ' + this.view(), 'calm'); this.camT = null;
+  },
+  // first-person driving: a dashboard, a steering wheel that turns with you, and your hands on it
+  cockpit(car, cam) {
+    if (!car) { if (this._ck) this._ck.visible = false; return; }
+    if (!this._ck) {
+      const g = new THREE.Group(), M = (c, r = 0.6) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, 0.7), M('#1d1b1c', 0.85)); dash.position.set(0.36, -0.6, -0.9); g.add(dash);
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.03, 0.12), M('#2b2729', 0.6)); lip.position.set(0.36, -0.355, -0.58); g.add(lip);
+      const gauge = new THREE.Mesh(new THREE.CircleGeometry(0.06, 24), new THREE.MeshBasicMaterial({ color: '#2a1d10' })); gauge.position.set(0, -0.33, -0.72); gauge.rotation.x = -0.25; g.add(gauge);
+      const needle = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.06, 0.004), new THREE.MeshBasicMaterial({ color: '#ff6a2a' })); needle.geometry.translate(0, 0.03, 0); gauge.add(needle); needle.position.z = 0.003;
+      const wheel = new THREE.Group(); wheel.position.set(0, -0.33, -0.56); wheel.rotation.x = -0.4; g.add(wheel);
+      wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.016, 10, 36), M('#121214', 0.5)));
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.03, 18), M('#202024')); hub.rotation.x = Math.PI / 2; wheel.add(hub);
+      for (const a of [0, Math.PI, -Math.PI / 2]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.012), M('#202024')); sp.position.set(Math.cos(a) * 0.08, Math.sin(a) * 0.08, 0); sp.rotation.z = a; wheel.add(sp); }
+      // hands grip the rim at ten to two; forearms run from them back to the shoulders (set each frame)
+      const hands = [], arms = [];
+      for (const sd of [-1, 1]) {
+        const h = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10), M('#b9825a', 0.7)); h.scale.set(1, 1.2, 0.85);
+        h.position.set(sd * 0.14, 0.07, 0.01); wheel.add(h); hands.push(h);
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.05, 1, 12), M('#ffffff', 0.85)); g.add(arm); arms.push(arm);
+      }
+      // drawn over the car's own body, like any first-person view: dashboard first, then wheel, arms, hands
+      g.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.material.transparent = true; m.material.depthTest = false; m.material.depthWrite = false; m.renderOrder = 20; } });
+      dash.renderOrder = lip.renderOrder = 18; gauge.renderOrder = needle.renderOrder = 19;
+      for (const a of arms) a.renderOrder = 21; for (const h of hands) h.renderOrder = 22;
+      G.scene.add(g); this._ck = { g, wheel, needle, hands, arms, get visible() { return g.visible; }, set visible(v) { g.visible = v; } };
+    }
+    const k = this._ck, look = LOOKS['yusuf' + Math.max(0, this.outfit)] || {};
+    const sleeve = look.sleeve || look.jacket || look.top || '#ffffff';
+    for (const a of k.arms) if (a.material.userData.c !== sleeve) { a.material.color.set(sleeve); a.material.userData.c = sleeve; }
+    k.g.visible = true; k.g.position.copy(cam.position); k.g.rotation.set(0, car.heading + Math.PI, 0);
+    // keep the wheel level when you look around with the mouse: it belongs to the car, not your head
+    k.wheel.rotation.z = clamp(-car.steer * 3.2, -2, 2);
+    k.needle.rotation.z = 1.9 - clamp(Math.abs(car.speed) / 45, 0, 1) * 3.8;
+    k.g.updateMatrixWorld(true);
+    const inv = _m.copy(k.g.matrixWorld).invert();
+    k.arms.forEach((arm, i) => {
+      const hand = k.hands[i].getWorldPosition(_a).applyMatrix4(inv), sh = _b.set(i ? 0.26 : -0.26, -0.62, 0.12);
+      const d = _c.subVectors(hand, sh), len = d.length();
+      arm.position.copy(sh).addScaledVector(d, 0.5); arm.scale.set(1, len - 0.03, 1);
+      arm.quaternion.setFromUnitVectors(_up, d.divideScalar(len));
+    });
   },
   updateCamera(dt) {
     const cam = G.camera;
@@ -246,9 +291,11 @@ export const Player = {
         fov = 72 + Math.min(Math.abs(car.speed), 40) * 0.3;
       } else { this._fpCar = null; px = this.pos.x; py = this.pos.y + 1.66 + this.jy; pz = this.pos.z; fov = 74; }
       if (this.shake > 0) { px += (Math.random() - 0.5) * this.shake * 0.2; py += (Math.random() - 0.5) * this.shake * 0.2; this.shake = Math.max(0, this.shake - dt * 2.5); }
-      cam.position.set(px, py, pz); cam.lookAt(px + lx, py + ly, pz + lz); this.setFov(fov, dt); this.camT = null; return;
+      cam.position.set(px, py, pz); cam.lookAt(px + lx, py + ly, pz + lz); this.setFov(fov, dt); this.camT = null;
+      this.cockpit(view === 'Driver seat' && this.car && !this.rideCar ? this.car : null, cam);
+      return;
     }
-    this._fpCar = null;
+    this._fpCar = null; this.cockpit(null);
     if (car) {
       const c = car, s = Math.abs(c.speed);
       if (G.t - this.lastLook > 1.2) { this.camYaw = dampAngle(this.camYaw, c.heading + Math.PI, 3.2, dt); this.camPitch = damp(this.camPitch, 0.2, 2, dt); }

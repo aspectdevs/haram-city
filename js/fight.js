@@ -74,7 +74,7 @@ export const Fight = {
       if (!m.landed && k >= m.def.hitAt) { m.landed = true; this.land(m); }
       if (k >= 1) { this.move = null; standUp({ h }); } else poseMove(h, m.type, k);
     } else if (this.blocking) guardPose(h);
-    else if (P.jy > 0.05 && !P.car) { h.legL.rotation.x = -0.7; h.legR.rotation.x = 0.35; h.armL.rotation.x = -0.6; h.armR.rotation.x = -0.6; }
+    else if (P.jy > 0.05 && !P.car && !h.skinOn) { h.legL.rotation.x = -0.7; h.legR.rotation.x = 0.35; h.armL.rotation.x = -0.6; h.armR.rotation.x = -0.6; }
     if (P.wave > 0 && !this.move && !this.roll) { P.wave -= dt; h.armR.rotation.x = -2.6; h.armR.rotation.z = -0.4 + 0.35 * Math.sin(G.t * 14); }
     // the horn makes people jump out of the way
     this.hornCd = (this.hornCd || 0) - dt;
@@ -105,6 +105,8 @@ export const Fight = {
   attack(type) {
     const P = Player, def = MOVES[type];
     this.move = { type, def, t: 0, landed: false }; this.cd = def.dur * 0.85; this.lastAtk = G.t;
+    // real punches from motion capture (the hand-posed version is the fallback for low detail)
+    if (type === 'jab' || type === 'cross') People.act(P.human, type === 'jab' ? 'Punch_Jab' : 'Punch_Cross', { speed: 2.6 });
     Sound.whoosh();
     const tgt = this.nearestTarget(def.range + 0.6, 0.2);
     if (tgt) P.heading = Math.atan2(tgt.pos.x - P.pos.x, tgt.pos.z - P.pos.z);
@@ -138,12 +140,12 @@ export const Fight = {
       if (def.launch) this.fling(b, { vx: (dx / d) * 6, vz: (dz / d) * 6, speed: 4 }, 3.2, false);
       else { b.pos.x += (dx / d) * def.push; b.pos.z += (dz / d) * def.push; b.ko = b.thug ? 1e9 : 6; b.mode = 'down'; Sound.thud(); }
       if (b.thug) b.ko = 1e9;
-      if (!b.cop) G.crime && G.crime('ko', b.pos);
+      if (!b.cop && !b.defense) G.crime && G.crime('ko', b.pos);
     } else {
       b.pos.x += (dx / d) * def.push; b.pos.z += (dz / d) * def.push;
       if (!b.thug && !b.cop && !b.clerk && (!b.mode || ['phone', 'chat', 'talk', 'film'].includes(b.mode))) b.mode = Math.random() < 0.38 ? 'fight' : 'flee';
       b.fightT = 14; if (b.mode === 'fight' || b.thug) b.atkCd = Math.max(b.atkCd || 0, 0.7);
-      if (!b.cop) G.crime && G.crime('punch', b.pos);
+      if (!b.cop && !b.defense) G.crime && G.crime('punch', b.pos);
     }
     this.alarm(b.pos, 18);
   },
@@ -281,6 +283,12 @@ export const Fight = {
         if (b.tt > 1.6) { standUp(b); b.mode = Math.random() < 0.3 ? 'fight' : 'flee'; b.fightT = 10; b.hp = 2; }
         return true;
       }
+      case 'stand': // waiting, minding their own business
+        place(0); return true;
+      case 'caught': // gives up: faces you with both hands raised
+        b.heading = dampAngle(b.heading, Math.atan2(dx, dz), 8, dt); place(0);
+        h.armL.rotation.x = h.armR.rotation.x = -2.85; h.armL.rotation.z = -0.3; h.armR.rotation.z = 0.3;
+        return true;
       case 'phone': case 'film': case 'chat': case 'talk': case 'cower': {
         if (b.fightT <= 0) { if (b.mode === 'cower' || b.mode === 'film') { b.mode = 'flee'; b.fightT = 5; standUp(b); return true; } return done(); }
         if (b.mode !== 'phone' && b.mode !== 'chat') b.heading = dampAngle(b.heading, Math.atan2(dx, dz), 8, dt);
@@ -310,8 +318,8 @@ export const Fight = {
         sp = b.thug ? 4.4 : 4.2; vx = (dx / d + (-dz / d) * side) * sp; vz = (dz / d + (dx / d) * side) * sp;
       }
       b.atkCd = (b.atkCd ?? 0.6) - dt;
-      if (d < 1.5 && b.atkCd <= 0 && !G.lock && !P.car) {
-        b.atkCd = b.thug ? rand(0.9, 1.3) : 1.3; b.swing = 0.32; b.swType = Math.random() < 0.5 ? 'jab' : 'cross';
+      if (d < 1.5 && b.atkCd <= 0 && !G.lock && !P.car && !b.passive) {
+        b.atkCd = b.thug ? rand(0.9, 1.3) : 1.3; b.swing = 0.32; b.swType = Math.random() < 0.5 ? 'jab' : 'cross'; People.act(b.h, b.swType === 'jab' ? 'Punch_Jab' : 'Punch_Cross', { speed: 2.4 });
         setTimeout(() => { if (b.mode === 'fight' && hyp(b.pos.x, b.pos.z, P.pos.x, P.pos.z) < 1.9 && !P.car && !(b.stagger > 0)) this.hurt(b.thug ? 11 : 8, b.pos); }, 150);
       }
       if (b.thug && d < 1.6 && b.guard === undefined) b.guard = 1;

@@ -25,6 +25,7 @@ const BASE = {}; // per gender: { scene, body, geo, pelvisRatio, headInv, hipR }
 let HAIR = {}, CLIPS = {}, GRIP = null, ready = false, failed = false, clipSeq = 0;
 const list = [];
 const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _p = new THREE.Vector3();
+const _m4 = new THREE.Matrix4();
 const _q = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion();
 
 // ---------- loading ----------
@@ -336,6 +337,10 @@ function dress(P) {
   for (const k of ['walk', 'jog', 'sprint']) P.acts[k].timeScale = 0;
   P.acts.idle.time = Math.random() * 2;
   P.phase = Math.random();
+  // standing pose of the legs, so a robe can hold the stride in (people.drive)
+  P.rest = {};
+  for (const n of ['thigh_l', 'thigh_r', 'calf_l', 'calf_r']) if (bones[n]) P.rest[n] = bones[n].quaternion.clone();
+  model.updateMatrixWorld(true); P.pelvis0 = bones.pelvis.getWorldPosition(new THREE.Vector3()).applyMatrix4(model.matrixWorld.clone().invert());
   // robes are sized to this body
   if (H.robe) { const s = clamp(B.hipR / 0.17, 1.08, 1.45); H.robe.scale.set(s, 1, s); }
   // the proxy's meshes (shown when the full model is not)
@@ -400,6 +405,7 @@ function setOn(P, on) {
   if (!P.model) return;
   P.model.visible = on; P.H.skinOn = on;
   P.low.forEach((m, i) => { m.visible = on ? false : P.lowVis[i]; });
+  if (!on && P.H.robe) P.H.robe.position.set(0, 0, 0);
 }
 function dispose(P) {
   if (P.mixer) P.mixer.stopAllAction();
@@ -428,13 +434,24 @@ function drive(P, dt) {
   const wo = actionClip(P, dt), lk = 1 - wo;
   A.idle.setEffectiveWeight(wi * lk); A.walk.setEffectiveWeight(ww * lk); A.jog.setEffectiveWeight(wj * lk); A.sprint.setEffectiveWeight(ws * lk);
   P.mixer.update(dt);
+  const b = P.bones;
+  // a thobe or abaya holds the legs in: a shorter stride and a lower heel kick, like a real robe
+  if (H.robe && P.rest.calf_l) {
+    const run = smooth(2.5, 6, v);
+    for (const sd of ['l', 'r']) {
+      b['thigh_' + sd].quaternion.slerp(P.rest['thigh_' + sd], 0.18 + 0.22 * run);
+      b['calf_' + sd].quaternion.slerp(P.rest['calf_' + sd], 0.3 + 0.35 * run);
+    }
+  }
   // where the invisible rig has its joints this frame
   H.root.updateMatrixWorld(true);
-  const b = P.bones;
   // arms: posed by game code (punch, gun, seat...) -> two-bone IK onto the rig's hands
   const gun = H.gunHeld && !H.holdOff;
+  // a motion-captured action (a punch, a jump, talking) owns the body while it plays: hand-posed
+  // limbs only fill in what it leaves
+  const own = gun ? 0 : wo;
   for (let i = 0; i < 2; i++) {
-    const w = gun ? 1 : 1 - (H._w ? H._w[i] : 1);
+    const w = gun ? 1 : (1 - (H._w ? H._w[i] : 1)) * (1 - own);
     if (w < 0.02) continue;
     const el = i ? H.elbowR : H.elbowL, sd = i ? 'l' : 'r'; // the rig's left arm is on the body's right side
     el.getWorldPosition(_p); const hand = el.localToWorld(_a.set(0, -0.275, 0.01));
@@ -443,15 +460,25 @@ function drive(P, dt) {
   }
   // legs: posed (sitting, kicking, kneeling to pray) -> point thigh and shin where the rig's are
   for (let i = 0; i < 2; i++) {
-    const w = 1 - (H._w ? H._w[2 + i] : 1);
+    const w = (1 - (H._w ? H._w[2 + i] : 1)) * (1 - own);
     if (w < 0.02) continue;
     const kn = i ? H.kneeR : H.kneeL, an = i ? H.ankleR : H.ankleL, sd = i ? 'l' : 'r';
     kn.getWorldPosition(_b); an.getWorldPosition(_c);
     aim(b['thigh_' + sd], b['calf_' + sd].position, _b, w);
     aim(b['calf_' + sd], b['foot_' + sd].position, _c, w);
   }
-  // the robe follows the real legs
-  if (H.robe) H.legA = [legAngle(b.thigh_r, b.calf_r, H), legAngle(b.thigh_l, b.calf_l, H)];
+  // the robe follows the real legs, and is pushed out around them so nothing pokes through
+  if (H.robe) {
+    H.legA = [legAngle(b.thigh_r, b.calf_r, H), legAngle(b.thigh_l, b.calf_l, H)];
+    const L = H.legPts || (H.legPts = new Float32Array(18));
+    // the waist rides on the real hips (the run's bob and lean), not on the invisible rig
+    b.pelvis.getWorldPosition(_v); H.body.worldToLocal(_v); _v.sub(P.pelvis0);
+    H.robe.position.set(clamp(_v.x, -0.12, 0.12), clamp(_v.y, -0.25, 0.08), clamp(_v.z, -0.15, 0.15));
+    H.robe.updateWorldMatrix(true, false); _m4.copy(H.robe.matrixWorld).invert();
+    let k = 0;
+    for (const sd of ['r', 'l']) for (const n of ['thigh_', 'calf_', 'foot_']) { b[n + sd].getWorldPosition(_v).applyMatrix4(_m4); L[k++] = _v.x; L[k++] = _v.y; L[k++] = _v.z; }
+    H.legPtsT = G.t;
+  }
 }
 
 // the requested action clip, faded in over the walk; returns how much of the body it owns
@@ -462,14 +489,14 @@ function actionClip(P, dt) {
     const clip = C[req.name], a = P.mixer.clipAction(clip);
     a.reset(); a.setLoop(req.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true;
     a.timeScale = req.speed; a.setEffectiveWeight(0); a.play();
-    P.cur = { id: req.id, a, w: 0, loop: req.loop, dur: clip.duration, done: false };
+    P.cur = { id: req.id, a, w: 0, loop: req.loop, dur: clip.duration, done: false, rate: 12 * Math.max(1, req.speed) };
   }
   let wo = 0;
   for (const k of ['old', 'cur']) {
     const c = P[k]; if (!c) continue;
     if (k === 'cur' && (!req || req.id !== c.id)) c.done = true;
     if (!c.loop && c.a.time >= c.dur - 0.22) { c.done = true; if (req && req.id === c.id) H.clipReq = null; }
-    c.w = damp(c.w, c.done ? 0 : 1, c.done ? 8 : 12, dt);
+    c.w = damp(c.w, c.done ? 0 : 1, c.done ? 8 : c.rate || 12, dt); // quick clips (punches) snap in faster
     if (c.done && c.w < 0.02) { c.a.stop(); P[k] = null; continue; }
     c.a.setEffectiveWeight(c.w); wo = Math.max(wo, c.w);
   }

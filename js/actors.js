@@ -111,6 +111,7 @@ function updateRobe(h) {
   const real = h.skinOn && h.legA; // the rigged model's legs, when it is shown
   const aL = real ? h.legA[0] : clamp(h.legL.rotation.x + 0.55 * h.kneeL.rotation.x, -1.2, 1.2), aR = real ? h.legA[1] : clamp(h.legR.rotation.x + 0.55 * h.kneeR.rotation.x, -1.2, 1.2), sw = h.sway, t = G.t * 6 + h.t0, mv = h.move;
   const spread = Math.abs(aL - aR) * 0.12;
+  const L = real && h.legPts && G.t - h.legPtsT < 0.2 ? h.legPts : null;
   for (let i = 0; i < n; i++) {
     const bx = base[i * 3], by = base[i * 3 + 1], bz = base[i * 3 + 2], k = hh[i];
     // which leg this part of the cloth hangs over (blended softly across the middle)
@@ -120,6 +121,13 @@ function updateRobe(h) {
     let y = 0.95 + dy * ca - bz * sa, z = dy * sa + bz * ca, x = bx * (1 + spread * k);
     const k2 = k * k, fl = 0.012 * k2 * mv * Math.sin(t + th[i] * 3);
     x += sw.x * k2 + fl * Math.cos(th[i]); z += sw.z * k2 + fl * Math.sin(th[i]); y += Math.abs(sw.z) * 0.25 * k2;
+    // keep the cloth outside the legs: push it off each thigh and shin (rigged model only)
+    if (L && k > 0.12) for (let s = 0; s < 2; s++) for (let q = 0; q < 2; q++) {
+      const o = s * 9 + q * 3, ax = L[o], ay = L[o + 1], az = L[o + 2], ex = L[o + 3] - ax, ey = L[o + 4] - ay, ez = L[o + 5] - az;
+      const len2 = ex * ex + ey * ey + ez * ez || 1, t = clamp(((x - ax) * ex + (y - ay) * ey + (z - az) * ez) / len2, 0, 1);
+      const dx = x - (ax + ex * t), dy = y - (ay + ey * t), dz = z - (az + ez * t), d = Math.hypot(dx, dy, dz), rad = q ? 0.085 : 0.11;
+      if (d < rad && d > 1e-5) { const f2 = rad / d; x = ax + ex * t + dx * f2; y = ay + ey * t + dy * f2; z = az + ez * t + dz * f2; }
+    }
     p[i * 3] = x; p[i * 3 + 1] = Math.max(y, by > 0.5 ? y : 0.06); p[i * 3 + 2] = z;
   }
   g.attributes.position.needsUpdate = true; g.computeVertexNormals();
@@ -306,6 +314,9 @@ export const LOOKS = {
   ron: { skin: '#6e4a30', top: '#1b1c22', shirt: '#1b1c22', bottom: '#1b1c22', shoes: '#0a0a0a', collar: '#ffffff', glasses: true, beard: true, beardColor: '#cfcac2', hair: '#bdb8b0' },
   cop: { skin: '#a8754e', top: '#2c3e5e', jacket: '#1c2a44', bottom: '#1c2a44', shoes: '#0a0a0a', cap: '#1c2a44', hair: '#1a120c', belt: '#0a0a0a' },
   zaid: { skin: '#a06a42', top: '#2a4f7a', jacket: '#f2f2f2', bottom: '#2a4f7a', shoes: '#eee', sole: '#2a4f7a', hair: '#140d09', logo: '#d62839' },
+  bully: { skin: '#b98a62', top: '#3d4b2a', hood: '#33401f', bottom: '#2a2a2a', stripe: '#d9d9d9', shoes: '#e8e8e8', cap: '#1a1a1a', angry: true },
+  bully2: { skin: '#9a6a48', top: '#5a2a2a', bottom: '#1f2a3a', shoes: '#222', hair: '#120c08', hairStyle: 'curly', angry: true },
+  snatcher: { skin: '#a8784e', top: '#55585e', hood: '#4a4d52', bottom: '#2b2d31', shoes: '#151515', cap: '#2a2a2a', angry: true },
   goon: { skin: '#a77650', top: '#2a2a2a', jacket: '#111214', bottom: '#111214', glasses: true, bald: true, angry: true },
   // extra crew skins
   runner: { skin: '#c68642', top: '#c0262f', hood: '#a01f27', bottom: '#1d1d1d', stripe: '#ffffff', shoes: '#ffffff', sole: '#c0262f', hair: '#120c08', cap: '#c0262f', logo: '#ffffff' },
@@ -808,17 +819,17 @@ function extend(ai) {
 export function nearestNode(x, z) { return { i: clamp(Math.round((x + HALF) / CELL), 0, N), j: clamp(Math.round((z + HALF) / CELL), 0, N) }; }
 
 // ---------- Traffic ----------
-const TRAFFIC_N = 22, PED_N = 26;
+const TRAFFIC_N = 42, PED_N = 26; // traffic is kept within about 200 m of you, so streets feel busy
 const CAR_COLS = ['#e8e8e8', '#1d1d1f', '#9aa3ab', '#7a1f24', '#1f3f73', '#d8c9a3', '#2d5a3d', '#c76b1e', '#f2f2f2', '#3b3f46', '#b3b8bd', '#8a2b2b', '#4a6a8a'];
 function randomCarType() { const r = Math.random(); return r < 0.37 ? 'sedan' : r < 0.57 ? 'hatch' : r < 0.77 ? 'suv' : r < 0.85 ? 'van' : r < 0.94 ? 'taxi' : 'sports'; }
 function spawnTrafficCar(car, focus, near) {
   for (let tries = 0; tries < 20; tries++) {
-    const n = nearestNode(focus.x + rand(-1, 1) * (near ? 140 : 240), focus.z + rand(-1, 1) * (near ? 140 : 240));
+    const n = nearestNode(focus.x + rand(-1, 1) * (near ? 140 : 200), focus.z + rand(-1, 1) * (near ? 140 : 200));
     const d = Math.floor(Math.random() * 4); if (!valid(n.i, n.j, d)) continue;
     const f = DIRS[d], r = rightOf(d), a = rand(14, CELL - 14);
     const x = roadPos(n.i) + f[0] * a + r[0] * LANE, z = roadPos(n.j) + f[1] * a + r[1] * LANE;
     const dist = hyp(x, z, focus.x, focus.z);
-    if (dist < (near ? 30 : 150) || dist > 270) continue;
+    if (dist < (near ? 30 : 120) || dist > 210) continue;
     if (G.vehicles.some((v) => v !== car && hyp(v.pos.x, v.pos.z, x, z) < 12)) continue;
     car.place(x, z, Math.atan2(f[0], f[1]));
     const ai = { i: n.i + f[0], j: n.j + f[1], d, q: [] };
@@ -1092,7 +1103,7 @@ export const Actors = {
         }
         continue;
       }
-      if (!v.ai || hyp(v.pos.x, v.pos.z, F.x, F.z) > 300) { spawnTrafficCar(v, F, false); continue; }
+      if (!v.ai || hyp(v.pos.x, v.pos.z, F.x, F.z) > 235) { spawnTrafficCar(v, F, false); continue; }
       updateTraffic(v, dt);
     }
     // parked pool: recycle cars the player has left far behind

@@ -16,16 +16,19 @@ Over seven chapters Yusuf slides from halal to haram: a shady delivery that turn
 - Walk, run and drive. Arcade car handling with drifting, a chase camera and eight vehicle types
 - Crash damage that builds up: panels dent where you hit, glass cracks, lights break, the engine smokes and then catches fire. Get out in time, because a burning car explodes, flips, throws its wheels and sets off cars nearby
 - Jointed characters with bending knees and elbows and a smooth walk-to-run gait, on streets with worn asphalt, paving, kerbs, weathered buildings and leafy trees
-- Traffic that follows the roads, and pedestrians you can fight: punch with F or a click, knock people down, and some of them hit back
+- Busy traffic that follows the roads, and pedestrians you can fight: motion-captured punches, kicks, blocks and dodge rolls
 - Carjacking with an animation: Yusuf pulls the driver out onto the road, or smashes the window of a parked car, then drives off
 - A haram level instead of plain wanted stars, from SUS up to RAYYAN MODE. Police respond after a delay, one car with a cop or two at one star, more cars and drawn guns higher up. They search where you were last seen, so breaking line of sight and switching cars gets you away
 - Cops pull over, get out and chase on foot: cuffs at one star, pistols from two
-- A police scanner that describes your car on the radio (colour, model, damage and plate)
+- A police scanner that calls out your car in a few words (colour, model, one thing that stands out) without talking over everything
 - Walk-in stores: Quick Mart, Gold Souq jewellers and Phone Plus. Buy things the halal way, or shoplift, rob the till and smash the cases
 - Carjacking with a smashed window and the driver dragged out
 - Four radio stations, all generated live: Hits 101.7 (pop), Noor FM (nasheeds with voice and daf), Salah 99.1 (calm reflection with dhikr on screen) and Velvet FM (Strip beats). Press R while driving
 - Day-to-night lighting: noon, sunset, night and a rainy midnight, with lit windows, street lamps, neon and bloom
-- Seven chapters and ten missions, voiced through dialogue, phone calls and choices, plus a free-roam mode with lost wallets to find (return them or keep the cash)
+- Seven chapters and ten missions with fights, foot chases, car chases, a tail job and timed runs, voiced through dialogue, phone calls and choices, plus a free-roam mode with lost wallets to find (return them or keep the cash)
+- The first mission teaches the controls inside the story: walking, driving, the camera, and fighting to protect a neighbour
+- First-person driving from the driver's seat (Tab), with a dashboard and hands on the wheel
+- Thobes and abayas that move with the legs instead of letting them poke through
 - Minimap, full city map, autosave, and touch controls for phones
 - Title-screen music: a slow night-drive groove in a Hijaz scale, with hand drums and an oud-like melody
 - All sound is synthesised in the browser, with no audio files
@@ -41,6 +44,11 @@ Over seven chapters Yusuf slides from halal to haram: a shady delivery that turn
 | E | Talk, interact, get in or out of a car |
 | C | Call your car to you |
 | H | Horn |
+| F / click | Punch (tap twice for a combo) |
+| V | Kick |
+| B / right mouse | Block |
+| Q | Dodge roll |
+| Tab | Change camera; in a car this includes first-person from the driver's seat |
 | M | City map |
 | Esc / P | Pause menu (graphics and sound settings, restart mission) |
 
