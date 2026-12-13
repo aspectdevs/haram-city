@@ -1,5 +1,6 @@
 import { G, THREE } from './core.js';
 import { makeHuman, LOOKS } from './actors.js';
+import { People } from './people.js';
 
 // ---------- Character preview for the crew lobby ----------
 // One small renderer draws your character turning on a little stage, and renders a
@@ -33,7 +34,7 @@ function setup(cv) {
   const up = () => { drag = null; };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 }
-function disposeHuman(h) { if (!h) return; scene.remove(h.root); h.root.traverse((o) => { if (o.isMesh && !o.geometry.userData.shared) o.geometry.dispose(); }); }
+function disposeHuman(h) { if (!h) return; scene.remove(h.root); People.release(h); h.root.traverse((o) => { if (o.isMesh && !o.geometry.userData.shared) o.geometry.dispose(); }); }
 function size(w, h) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 
 export const Preview = {
@@ -41,7 +42,7 @@ export const Preview = {
   portrait(k) {
     if (portraits[k]) return portraits[k];
     if (!renderer) return '';
-    const h = makeHuman(LOOKS[k] || LOOKS.yusuf1); scene.add(h.root); h.root.rotation.y = 0.35;
+    const h = makeHuman(LOOKS[k] || LOOKS.yusuf1); scene.add(h.root); h.root.rotation.y = 0.35; h.anim(0, 0.016); People.solo(h, 0.5);
     const keepHuman = human; if (keepHuman) keepHuman.root.visible = false; stage.visible = false;
     size(112, 112); cam.fov = 24; cam.position.set(0.35, 1.62, 1.35); cam.lookAt(0, 1.56, 0); cam.updateProjectionMatrix();
     renderer.setClearColor('#3a2630', 1); renderer.render(scene, cam);
@@ -68,7 +69,7 @@ export const Preview = {
       if (!canvas.isConnected || !canvas.getClientRects().length) return; // hidden: skip drawing
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       if (!drag) spin += dt * 0.45;
-      if (human) { human.root.rotation.y = spin; human.anim(0, dt); }
+      if (human) { human.root.rotation.y = spin; human.anim(0, dt); People.solo(human, dt); }
       renderer.render(scene, cam);
     };
     raf = requestAnimationFrame(tick);

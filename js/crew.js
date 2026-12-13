@@ -339,13 +339,26 @@ function bombMesh() {
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.12, 16), new THREE.MeshBasicMaterial({ color: '#7dffb0' }));
   g.add(c, band); return g;
 }
-// prayer poses, used for you and for teammates
+// prayer poses, used for you and for teammates: standing with hands raised, bowing (ruku),
+// prostration (sujood) and sitting back on the heels. The body pivots at the hips, so the legs
+// stay planted and only the upper body folds.
+function bodyAt(h, a, hipY, hipZ) {
+  // rotate the body by a about x, with the hip joint (0.95 up in the body) landing at (hipY, hipZ)
+  h.body.rotation.x = a; h.body.rotation.z = 0;
+  h.body.position.set(0, hipY - 0.95 * Math.cos(a), hipZ - 0.95 * Math.sin(a));
+}
 function prayPose(h, p) {
-  if (p < 0.25) { h.armL.rotation.x = h.armR.rotation.x = -0.9; h.armL.rotation.z = 0.35; h.armR.rotation.z = -0.35; h.body.rotation.x = 0; h.body.position.y = 0; }
-  else if (p < 0.45) { h.armL.rotation.x = h.armR.rotation.x = -0.6; h.armL.rotation.z = h.armR.rotation.z = 0; h.body.rotation.x = 0.55; h.body.position.y = -0.1; }
-  else if (p < 0.85) { h.body.rotation.x = 1.15; h.body.position.y = -0.62; h.legL.rotation.x = h.legR.rotation.x = 1.5; h.armL.rotation.x = h.armR.rotation.x = -1.2; }
-  else { h.body.rotation.x = 0.1; h.body.position.y = -0.45; h.legL.rotation.x = h.legR.rotation.x = 1.5; h.armL.rotation.x = h.armR.rotation.x = -0.2; }
-  if (h.kneeL) { const kn = p < 0.45 || p >= 0.85 ? 0 : 1.2; h.kneeL.rotation.x = h.kneeR.rotation.x = kn; h.elbowL.rotation.x = h.elbowR.rotation.x = p < 0.25 ? -0.5 : 0; }
+  const legs = (t, k) => { h.legL.rotation.x = h.legR.rotation.x = t; h.kneeL.rotation.x = h.kneeR.rotation.x = k; if (h.ankleL) h.ankleL.rotation.x = h.ankleR.rotation.x = 0; };
+  const arms = (x, z, e) => { h.armL.rotation.x = h.armR.rotation.x = x; h.armL.rotation.z = z; h.armR.rotation.z = -z; h.elbowL.rotation.x = h.elbowR.rotation.x = e; };
+  if (p < 0.25) { // standing, hands raised beside the ears
+    bodyAt(h, 0, 0.95, 0); legs(0, 0); arms(-0.75, 0.3, -1.9);
+  } else if (p < 0.45) { // ruku: back flat, hands on the knees
+    const a = 1.35; bodyAt(h, a, 0.95, 0); legs(-a + 0.05, 0.05); arms(0.75 - a, 0.08, 0);
+  } else if (p < 0.85) { // sujood: knees, hands and forehead on the ground
+    const a = 2.05; bodyAt(h, a, 0.5, -0.05); legs(-a + 0.12, 1.55); arms(0.5 - a, 0.35, -2.07);
+  } else { // sitting back on the heels, hands on the thighs
+    bodyAt(h, 0.05, 0.27, -0.05); legs(-1.25, 2.75); arms(-0.2, 0.05, -0.6);
+  }
 }
 
 export const Crew = {

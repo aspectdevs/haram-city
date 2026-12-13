@@ -55,3 +55,5 @@ python -m http.server 8000
 Then open http://localhost:8000.
 
 Built with [three.js](https://threejs.org/), loaded from a CDN.
+
+People use the rigged characters and motion-captured animations from Quaternius's [Universal Base Characters](https://quaternius.itch.io/universal-base-characters) and [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) (both CC0), packed into `models/`.

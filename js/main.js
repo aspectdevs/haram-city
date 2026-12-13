@@ -12,6 +12,7 @@ import { Plane } from './plane.js';
 import { Crew } from './crew.js';
 import { Online } from './online.js';
 import { Outbreak } from './outbreak.js';
+import { People } from './people.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -234,6 +235,8 @@ function step(dt) {
   const near = G.mode === 'title' ? 1.5 : 0.2;
   if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
   if (!G.paused) { G.uni.uTime.value = G.t; updateWorld(dt, G.focus, camera, renderer); }
+  // rigged people last, after every pose for this frame is set
+  People.update(G.paused && !G.crewMode ? 0 : dt);
   HUD.update(G.paused ? 0 : dt);
   Sound.update(dt);
   updateRadioHud(dt);
@@ -266,6 +269,7 @@ async function boot() {
     G.lockPointer = lockPointer; G.sound = Sound; G.toastCar = (m) => HUD.toast(m, 'good');
     Online.init({ startCrew, back: () => $('title').classList.remove('hide') });
     G.focus = titleFocus; Actors.respawnAll(titleFocus);
+    progress(0.7, 'Dressing the people…'); await People.load();
     progress(0.85, 'Waking up the city…'); await nextFrame();
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
     composer.addPass(new RenderPass(scene, camera));

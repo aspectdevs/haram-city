@@ -1,5 +1,6 @@
 import { G, THREE, mat, tint, clamp, damp, angDiff, dampAngle, pick, rand, resolveCircle, pointBlocked, hyp } from './core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { People } from './people.js';
 import { N, CELL, HALF, LANE, roadPos, bc, groundY, onBlock, blockOf, district, curb } from './world.js';
 
 let scene;
@@ -107,7 +108,8 @@ function robeGeometry(color) {
 const robeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
 function updateRobe(h) {
   const r = h.robe, g = r.geometry, { base, th, hh } = g.userData, p = g.attributes.position.array, n = th.length;
-  const aL = clamp(h.legL.rotation.x + 0.55 * h.kneeL.rotation.x, -1.2, 1.2), aR = clamp(h.legR.rotation.x + 0.55 * h.kneeR.rotation.x, -1.2, 1.2), sw = h.sway, t = G.t * 6 + h.t0, mv = h.move;
+  const real = h.skinOn && h.legA; // the rigged model's legs, when it is shown
+  const aL = real ? h.legA[0] : clamp(h.legL.rotation.x + 0.55 * h.kneeL.rotation.x, -1.2, 1.2), aR = real ? h.legA[1] : clamp(h.legR.rotation.x + 0.55 * h.kneeR.rotation.x, -1.2, 1.2), sw = h.sway, t = G.t * 6 + h.t0, mv = h.move;
   const spread = Math.abs(aL - aR) * 0.12;
   for (let i = 0; i < n; i++) {
     const bx = base[i * 3], by = base[i * 3 + 1], bz = base[i * 3 + 2], k = hh[i];
@@ -215,6 +217,7 @@ export function makeHuman(o) {
     // limb; when it lets go, the limb eases back into the walk instead of jumping.
     anim(speed, dt) {
       dt = Math.min(dt || 0, 0.05);
+      if (this._pplGone) { this._pplGone = false; People.register(this, o); } // back in the world after a long absence
       const set = this._set, w = this._w, held = this._held, heldJ = this._heldJ;
       for (let i = 0; i < 4; i++) {
         const posed = set && (Math.abs(limbs[i].rotation.x - set[i]) > 1e-4 || Math.abs(joints[i].rotation.x - set[i + 4]) > 1e-4);
@@ -254,11 +257,14 @@ export function makeHuman(o) {
       const by = (wf * 0.028 * c2 - run * (0.065 * c2 + 0.05)) * mv + 0.006 * Math.sin(t * 2.2) * (1 - mv) - 0.012 * Math.abs(shift) * (1 - mv);
       const yaw = this.root.rotation.y, turn = this._yaw === null ? 0 : angDiff(this._yaw, yaw) / Math.max(dt, 1e-3); this._yaw = yaw;
       this.lean = damp(this.lean, clamp(-turn * 0.015 * Math.min(1, v / 5), -0.1, 0.1), 6, dt);
-      b.position.y = damp(b.position.y, by, 30, dt);
-      b.position.x = damp(b.position.x, -0.022 * Math.cos(ph) * wf * mv + 0.014 * shift * (1 - mv), 12, dt);
-      b.rotation.x = damp(b.rotation.x, (0.03 + 0.17 * run) * mv, 8, dt);
-      b.rotation.y = damp(b.rotation.y, -0.07 * Math.sin(ph) * (0.6 + run) * mv, 12, dt);
-      b.rotation.z = damp(b.rotation.z, 0.03 * Math.cos(ph) * wf * mv - 0.018 * shift * (1 - mv) + this.lean, 10, dt);
+      // the rigged model has its own motion-captured bob and sway: then only the lean into turns is added
+      const sk = this.skinOn ? 0 : 1;
+      b.position.y = damp(b.position.y, by * sk, 30, dt);
+      b.position.x = damp(b.position.x, (-0.022 * Math.cos(ph) * wf * mv + 0.014 * shift * (1 - mv)) * sk, 12, dt);
+      b.position.z = damp(b.position.z, 0, 12, dt); // poses (prayer) may shift the body; ease it back
+      b.rotation.x = damp(b.rotation.x, (0.03 + 0.17 * run) * mv * sk, 8, dt);
+      b.rotation.y = damp(b.rotation.y, -0.07 * Math.sin(ph) * (0.6 + run) * mv * sk, 12, dt);
+      b.rotation.z = damp(b.rotation.z, (0.03 * Math.cos(ph) * wf * mv - 0.018 * shift * (1 - mv)) * sk + this.lean, 10, dt);
       if (robe) {
         // the hem trails behind when speeding up, swings out on turns, and settles with a little bounce
         const acc = (this.spd - this._ps) / Math.max(dt, 1e-3); this._ps = this.spd;
@@ -275,6 +281,7 @@ export function makeHuman(o) {
   };
   // reshape the cloth once per frame, right before it is drawn, so it follows any pose set after anim()
   if (robe) robe.onBeforeRender = () => { if (H._rt !== G.t) { H._rt = G.t; updateRobe(H); } };
+  People.register(H, o);
   return H;
 }
 export const LOOKS = {
