@@ -398,6 +398,8 @@ export const Crew = {
   begin(slot) {
     places();
     this.active = true; this.startT = Date.now(); G.crewMode = true;
+    // who is here and who hosts, so a later host hand-over is noticed (also for players who join mid-mission)
+    this.seen = new Set(Net.list().map((p) => p.id)); this._wasHost = Net.isHost();
     const n = Math.max(0, slot);
     const s = off(LM.mosque, 4 + (n % 3) * 1.5, -3 + n * 1.5);
     Player.setOutfit(Net.look); Player.teleport(s.x, s.z, Math.PI / 2);
@@ -644,7 +646,7 @@ export const Crew = {
   },
   // ================= riding as a passenger =================
   updateRideOffer() {
-    if (Player.car || Player.rideCar || Outbreak.downed || G.lock) return false;
+    if (Player.car || Player.rideCar || Outbreak.downed || G.lock || G.t < (this.rideCool || 0)) return false;
     const P = Player.pos;
     for (const r of Object.values(remotes)) {
       if (!r.car || !r.tgt || r.tgt.rd) continue;
@@ -728,6 +730,8 @@ export const Crew = {
   },
   exitRide() {
     const c = Player.rideCar; Player.rideCar = null; Player.rideId = null;
+    // the same E press must not climb straight back in
+    G.pressed.KeyE = false; this.rideCool = G.t + 0.8;
     if (Player.rideTrunk) {
       Player.rideTrunk = 0; if (this.trunkCut) this.trunkCut.skip = true;
       if (this.straps && this.straps.parent) this.straps.parent.remove(this.straps);
@@ -919,7 +923,7 @@ export const Crew = {
   onPlayersChanged() {
     if (!this.active) return;
     const wasHost = this._wasHost, nowHost = Net.isHost();
-    if (nowHost && wasHost === false) { this.addChat('', 'You are now the host.', 'sys'); Outbreak.clearEnts(); this.runStep(Math.max(0, this.step), { noCut: true }); }
+    if (nowHost && !wasHost) { this.addChat('', 'You are now the host.', 'sys'); Outbreak.clearEnts(); this.runStep(Math.max(0, this.step), { noCut: true }); }
     this._wasHost = nowHost;
     const ids = Net.list().map((p) => p.id), seen = this.seen || (this.seen = new Set(ids));
     for (const id of ids) if (!seen.has(id)) {
