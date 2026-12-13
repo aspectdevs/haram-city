@@ -295,8 +295,20 @@ async function boot() {
     $('loading').classList.add('out'); setTimeout(() => $('loading').classList.add('hide'), 900);
     $('title').classList.remove('hide'); $('title').classList.add('intro');
     // browsers only allow sound after the player interacts, so the menu music starts on the first click or key
-    const wake = () => { if (G.mode === 'title') Sound.init(); removeEventListener('pointerdown', wake); removeEventListener('keydown', wake); };
-    addEventListener('pointerdown', wake); addEventListener('keydown', wake);
+    // Start the menu music now if the browser allows it. Most browsers keep sound off until the
+    // player clicks or presses a key, so until then a hint says how to turn it on.
+    Sound.init();
+    const hint = document.createElement('div'); hint.id = 'sndHint'; hint.textContent = '🔊 Click anywhere for music';
+    hint.style.cssText = 'position:fixed;right:24px;bottom:22px;z-index:50;padding:8px 14px;border-radius:8px;background:rgba(0,0,0,.55);color:#fff;font:600 14px Barlow,sans-serif;letter-spacing:.03em;pointer-events:none;transition:opacity .4s';
+    const suspended = () => Sound.ctx && Sound.ctx.state !== 'running';
+    if (suspended() && !G.muted) document.body.appendChild(hint);
+    const wake = () => {
+      Sound.init();
+      const done = () => { if (!suspended()) { hint.style.opacity = 0; setTimeout(() => hint.remove(), 500); removeEventListener('pointerdown', wake, true); removeEventListener('keydown', wake, true); removeEventListener('touchend', wake, true); } };
+      Sound.ctx && Sound.ctx.resume ? Sound.ctx.resume().then(done, done) : done();
+    };
+    addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true); addEventListener('touchend', wake, true);
+    if (Sound.ctx) Sound.ctx.onstatechange = () => { if (!suspended()) { hint.style.opacity = 0; setTimeout(() => hint.remove(), 500); } };
     const qs = new URLSearchParams(location.search), jc = qs.get('join');
     if (jc || qs.has('online')) Online.open(jc ? jc.toUpperCase().slice(0, 5) : '');
     requestAnimationFrame(loop);
