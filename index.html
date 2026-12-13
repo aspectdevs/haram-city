@@ -32,15 +32,112 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* title */
 #title{position:fixed;inset:0;z-index:20;display:flex;align-items:center;padding:clamp(20px,6vw,90px);background:linear-gradient(90deg,rgba(18,8,12,.88) 0%,rgba(18,8,12,.55) 42%,rgba(18,8,12,0) 75%)}
 #title .in{max-width:520px}
-#logo{font:400 clamp(84px,14vw,168px)/.86 Anton,Impact,sans-serif;margin:0;letter-spacing:.01em;text-shadow:0 6px 30px rgba(0,0,0,.45)}
+#logo{font:400 clamp(64px,9.5vw,128px)/.86 Anton,Impact,sans-serif;margin:0;letter-spacing:.01em;text-shadow:0 6px 30px rgba(0,0,0,.45)}
 #logo span{display:block;color:var(--red)}
 #logo em{display:block;font-style:normal;color:#fff}
-#tag{font:italic 500 clamp(17px,2vw,21px)/1.35 Barlow,sans-serif;color:#ead9c4;margin:18px 0 26px;max-width:420px}
+#tag{font:italic 500 clamp(16px,1.6vw,19px)/1.35 Barlow,sans-serif;color:#ead9c4;margin:14px 0 20px;max-width:420px}
 .btn{display:block;width:100%;max-width:320px;margin:0 0 12px;padding:14px 22px;border:0;border-radius:6px;background:#c41d31;color:#fff;font:800 19px/1 Barlow,sans-serif;letter-spacing:.04em;text-align:left;box-shadow:0 6px 16px rgba(0,0,0,.35);transition:transform .12s,background .12s}
 .btn:hover,.btn:focus-visible{transform:translateX(4px);background:#ff3a50;outline:none}
 .btn.alt{background:rgba(255,255,255,.1);box-shadow:none;border:1px solid var(--line)}
 .btn.alt:hover{background:rgba(255,255,255,.18)}
 .btn small{display:block;font:600 13px/1.3 Barlow;margin-top:4px;letter-spacing:0}
+/* ---- title: the case file ---- */
+#title .in{max-width:540px;width:100%}
+#file{position:relative;margin:0 0 18px;padding:14px 16px 12px;background:linear-gradient(180deg,rgba(20,12,16,.86),rgba(20,12,16,.7));border:1px solid rgba(233,207,155,.22);border-radius:2px;font-family:Barlow,sans-serif}
+#file::before{content:'';position:absolute;left:-1px;right:-1px;top:-1px;height:3px;background:repeating-linear-gradient(90deg,var(--red) 0 18px,transparent 18px 24px)}
+#file header{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}
+#file header small{font:700 11px/1 Barlow;letter-spacing:.24em;color:var(--sand)}
+#file header b{font:400 22px/1.1 Anton,Impact,sans-serif;letter-spacing:.02em;color:#fff}
+#fTrack{list-style:none;display:flex;gap:3px;margin:0 0 12px;padding:0}
+#fTrack li{position:relative;flex:1;height:26px;background:rgba(255,255,255,.07);display:grid;place-items:center;font:700 11px/1 Barlow;color:#8d8073;font-variant-numeric:tabular-nums}
+#fTrack li.done{background:#7a1c27;color:#f4d6d6}
+#fTrack li.now{background:var(--red);color:#fff;outline:1px solid #fff;outline-offset:-1px}
+#fTrack li.ch{margin-left:6px}
+#fTrack li:hover::after{content:attr(data-t);position:absolute;bottom:31px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:4px 8px;background:#0c0709;border:1px solid var(--line);font:600 12px Barlow;color:#fff;z-index:2}
+#fSoul{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;font:700 10px/1 Barlow;letter-spacing:.18em;color:#9d9083;margin-bottom:12px}
+#fSoul i{position:relative;height:4px;background:linear-gradient(90deg,#2ec4b6,#e9cf9b 50%,#e0283c)}
+#fSoul em{position:absolute;top:-5px;width:3px;height:14px;background:#fff;box-shadow:0 0 0 2px #140d12;left:0;transition:left .8s cubic-bezier(.2,.7,.2,1)}
+#fStats{display:grid;grid-template-columns:repeat(4,1fr);margin:0;border-top:1px solid rgba(255,255,255,.08)}
+#fStats div{padding:8px 0 0}#fStats div+div{padding-left:12px;border-left:1px solid rgba(255,255,255,.08)}
+#fStats dt{font:700 10px/1 Barlow;letter-spacing:.18em;color:#8d8073;text-transform:uppercase}
+#fStats dd{margin:5px 0 0;font:700 19px/1 Barlow;color:#fff;font-variant-numeric:tabular-nums}
+#fSaved{margin:10px 0 0;font:500 12px/1 Barlow;color:#8d8073}
+#tBtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:540px}
+#tBtns .btn{max-width:none;margin:0;border-radius:2px}
+#tBtns .btn:first-child:not(.hide){grid-column:1/-1;padding:16px 22px;font-size:22px}
+#tBtns .btn:hover{transform:translateY(-2px)}
+#tIcons{position:absolute;top:22px;right:24px;display:flex;gap:10px;z-index:2}
+.ico{display:flex;align-items:center;gap:0;height:44px;min-width:44px;padding:0 11px;border:1px solid rgba(255,255,255,.22);border-radius:2px;background:rgba(14,9,12,.62);color:#fff;cursor:pointer;font:700 13px Barlow;letter-spacing:.1em;text-transform:uppercase;transition:background .2s,gap .25s}
+.ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+.ico span{max-width:0;overflow:hidden;white-space:nowrap;transition:max-width .3s}
+.ico:hover,.ico:focus-visible{background:var(--red);gap:8px;outline:none}.ico:hover span,.ico:focus-visible span{max-width:90px}
+.ico.sm{height:34px;min-width:34px;justify-content:center;font-size:15px}
+/* ---- boot intro ---- */
+#boot{position:fixed;inset:0;z-index:45;display:grid;place-items:center;background:radial-gradient(ellipse at center,rgba(10,5,8,.2),rgba(10,5,8,.85));cursor:pointer}
+#boot::before,#boot::after{content:'';position:fixed;left:0;right:0;height:11vh;background:#000;transition:height 1s cubic-bezier(.6,0,.2,1);z-index:1}
+#boot::before{top:0}#boot::after{bottom:0}
+#boot.open::before,#boot.open::after{height:0}
+#boot>#bootGate,#boot>#bootCard{grid-area:1/1}
+#bootGate{text-align:center;color:#fff;font-family:Barlow,sans-serif;z-index:2}
+#bootGate b{display:block;font:700 15px/1 Barlow;letter-spacing:.5em;animation:gate 1.6s ease-in-out infinite}
+#bootGate small{display:block;margin-top:10px;font:600 11px Barlow;letter-spacing:.3em;color:#9d9083;text-transform:uppercase}
+@keyframes gate{50%{opacity:.35}}
+#boot.play #bootGate{display:none}
+#bootCard{text-align:center;z-index:2;pointer-events:none;opacity:0}
+#boot.play #bootCard{opacity:1}
+#bootBy{display:block;font:600 14px Barlow;letter-spacing:.45em;text-transform:uppercase;color:#e9cf9b;opacity:0}
+#bootLogo{margin:0;font:400 clamp(70px,13vw,190px)/.9 Anton,Impact,sans-serif;letter-spacing:.02em;opacity:0}
+#bootLogo span{color:var(--red)}#bootLogo em{font-style:normal;color:#fff}
+#bootLine{margin:16px 0 0;font:italic 500 19px Barlow;color:#ead9c4;opacity:0}
+#boot.by #bootBy{animation:byIn 2.2s ease both}
+@keyframes byIn{0%{opacity:0;letter-spacing:.8em}30%,75%{opacity:1;letter-spacing:.45em}100%{opacity:0}}
+#boot.slam #bootLogo{animation:slam .5s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes slam{0%{opacity:0;transform:scale(2.4);filter:blur(10px)}100%{opacity:1;transform:none;filter:none}}
+#boot.slam #bootLine{animation:tIn .8s .5s ease both}
+#boot.flash{animation:flash .5s ease}
+@keyframes flash{0%{box-shadow:inset 0 0 0 100vmax rgba(224,40,60,.55)}100%{box-shadow:inset 0 0 0 100vmax rgba(224,40,60,0)}}
+#boot.out{opacity:0;transition:opacity .7s;pointer-events:none}
+#bootSkip{position:fixed;right:22px;bottom:calc(11vh + 14px);z-index:2;font:600 11px Barlow;letter-spacing:.25em;color:rgba(255,255,255,.5);text-transform:uppercase;display:none}
+#boot.play #bootSkip{display:block}#boot.open #bootSkip{bottom:20px}
+@media (prefers-reduced-motion:reduce){#boot *,#boot::before,#boot::after{animation:none!important;transition:none!important}}
+/* ---- settings ---- */
+.sbox{width:min(560px,94vw);max-height:88vh;overflow:auto;padding:22px 24px 24px;background:#140d12;border:1px solid rgba(233,207,155,.2);border-radius:2px;font-family:Barlow,sans-serif;color:#efe4d4}
+.sbox.small{width:min(400px,92vw)}
+.sbox header{display:flex;justify-content:space-between;align-items:center}
+.sbox h2{margin:0;font:400 36px/1 Anton,Impact,sans-serif;letter-spacing:.02em;color:#fff}
+#sTabs{display:flex;gap:2px;margin:16px 0 18px;border-bottom:1px solid var(--line)}
+#sTabs button{padding:10px 14px;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;color:#9d9083;font:700 13px Barlow;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+#sTabs button.on{color:#fff;border-bottom-color:var(--red)}
+#sTabs button:hover{color:#fff}
+.spane label{display:grid;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);font:600 15px Barlow}
+.slide{grid-template-columns:150px 1fr 44px}
+.slide output{text-align:right;font-variant-numeric:tabular-nums;color:#fff}
+.slide input{width:100%;accent-color:var(--red)}
+.tog{grid-template-columns:1fr auto}.tog input{width:20px;height:20px;accent-color:var(--red)}
+.note{color:#9d9083;font:500 13px/1.5 Barlow;margin:12px 0 0}
+.lnk{margin-top:14px;background:none;border:0;padding:0;color:var(--sand);font:700 13px Barlow;letter-spacing:.08em;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#sKeys h3{margin:14px 0 4px;font:700 11px Barlow;letter-spacing:.24em;color:var(--sand);text-transform:uppercase}
+#sKeys h3:first-child{margin-top:0}
+.krow{display:grid;grid-template-columns:1fr 120px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06);font:600 15px Barlow}
+.krow button{height:32px;border:1px solid rgba(255,255,255,.22);border-radius:2px;background:rgba(255,255,255,.05);color:#fff;font:700 14px Barlow;cursor:pointer}
+.krow button:hover{border-color:#fff}.krow button.wait{background:var(--red);border-color:var(--red);animation:gate 1s infinite}
+.krow button.clash{border-color:var(--gold);color:var(--gold)}
+.row3{display:grid;grid-template-columns:150px 1fr;align-items:center;gap:14px;padding:10px 0;font:600 15px Barlow}
+.seg{display:flex;border:1px solid rgba(255,255,255,.22);border-radius:2px;overflow:hidden}
+.seg button{flex:1;padding:8px 0;background:none;border:0;color:#cdbfae;font:700 13px Barlow;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+.seg button+button{border-left:1px solid rgba(255,255,255,.22)}.seg button.on{background:#fff;color:#140d12}
+.danger{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:22px;padding:14px;border:1px solid rgba(224,40,60,.4);border-radius:2px}
+.danger b{display:block;font:700 15px Barlow}.danger small{display:block;margin-top:4px;color:#9d9083;font:500 13px Barlow}
+.btn.sm{width:auto;max-width:none;margin:0;padding:10px 16px;font-size:14px;text-align:center;border-radius:2px}
+.btn.red{background:#a3182a}.btn.red:hover{background:var(--red);transform:none}
+.sbox .row{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+.sbox p{color:#cdbfae;font:500 15px/1.5 Barlow}
+#savedPip{position:fixed;right:22px;bottom:20px;z-index:30;padding:6px 12px 6px 28px;font:700 12px Barlow;letter-spacing:.2em;text-transform:uppercase;color:#fff;background:rgba(14,9,12,.75);border:1px solid var(--line);border-radius:2px;transition:opacity .5s}
+#savedPip::before{content:'';position:absolute;left:10px;top:50%;width:9px;height:9px;margin-top:-5px;border:2px solid #2ec4b6;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+#savedPip.done::before{animation:none;border-color:#2ec4b6;background:#2ec4b6}
+#savedPip.hide{opacity:0;pointer-events:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (max-width:640px){#tBtns{grid-template-columns:1fr}#fStats{grid-template-columns:repeat(2,1fr)}#fStats div:nth-child(3){border-left:0;padding-left:0}#tIcons{top:12px;right:12px}}
 #keys{margin-top:22px;font:500 14px/1.7 Barlow;color:#cdbfae;max-width:460px}
 #keys b{display:inline-block;min-width:24px;padding:0 6px;margin-right:3px;border:1px solid var(--line);border-radius:4px;text-align:center;color:#fff;font-weight:700;background:rgba(255,255,255,.06)}
 
@@ -359,14 +456,55 @@ body.touch #hpBar{bottom:auto;top:8px;width:40vw}
 
 <div id="touch" class="hide"><div id="joy"><i></i></div><button class="tb" id="tE">E</button><button class="tb" id="tB">RUN</button><button class="tb" id="tM">MENU</button><button class="tb hide" id="tC">CHAT</button><button class="tb" id="tV">CAM</button><button class="tb" id="tS" style="display:none">SHOOT</button><button class="tb" id="tW" style="display:none">GUN</button><button class="tb" id="tRl" style="display:none">RELOAD</button><button class="tb" id="tP">HIT</button><button class="tb" id="tR">FM</button><button class="tb" id="tJ">JUMP</button><button class="tb" id="tK">KICK</button><button class="tb" id="tQ">ROLL</button><button class="tb" id="tL">BLOCK</button><button class="tb" id="tG">GIVE</button></div>
 
-<div id="title" class="hide"><div class="in">
-  <h1 id="logo"><span>HARAM</span><em>CITY</em></h1>
-  <p id="tag">Yusuf was the most honest man in the Old Quarter. Every fall starts with three words: <b>just this once</b>.</p>
-  <button class="btn" id="bNew">STORY MODE<small>New story · seven chapters · two endings</small></button>
-  <button class="btn alt hide" id="bCont">CONTINUE STORY<small id="contSub"></small></button>
-  <button class="btn gold" id="bOnline">CREW ONLINE<small>Up to 6 friends · Velvet Outbreak</small></button>
-  <div id="keys"><b>W A S D</b> walk / drive &nbsp; <b>Mouse</b> look &nbsp; <b>E</b> talk, get in/out, buy, rob &nbsp; <b>G</b> steal from a shelf &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> jump / handbrake &nbsp; <b>H</b> horn &nbsp; <b>C</b> call your car &nbsp; <b>Left-click</b> / <b>F</b> punch combo (or shoot) &nbsp; <b>Right-click</b> aim a gun (block with fists) &nbsp; <b>V</b> kick &nbsp; <b>Q</b> dodge roll &nbsp; <b>B</b> block &nbsp; <b>G</b> give sadaqah &nbsp; <b>R</b> radio &nbsp; <b>M</b> map &nbsp; <b>Esc</b> pause</div>
+<div id="title" class="hide">
+  <div id="tIcons">
+    <button class="ico" id="bSettings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.2 4.7-.1-2.6 2-1.6-2-3.4-2.4.9a8 8 0 0 0-2.2-1.3L15.1 2h-4l-.4 2.5a8 8 0 0 0-2.2 1.3l-2.4-.9-2 3.4 2 1.6a8 8 0 0 0 0 2.6l-2 1.6 2 3.4 2.4-.9a8 8 0 0 0 2.2 1.3l.4 2.6h4l.4-2.6a8 8 0 0 0 2.2-1.3l2.4.9 2-3.4Z"/></svg><span>Settings</span></button>
+    <button class="ico" id="bCredits" aria-label="Credits" title="Credits"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16M8 5v4M12 5v4M16 5v4M10 12.5v4l3.5-2z"/></svg><span>Credits</span></button>
+  </div>
+  <div class="in">
+    <h1 id="logo"><span>HARAM</span><em>CITY</em></h1>
+    <p id="tag">Yusuf was the most honest man in the Old Quarter. Every fall starts with three words: <b>just this once</b>.</p>
+    <section id="file">
+      <header><small id="fState">NEW FILE</small><b id="fChap">Chapter One · The Good Son</b></header>
+      <ol id="fTrack"></ol>
+      <div id="fSoul"><span>HALAL</span><i><em id="fSoulMark"></em></i><span>HARAM</span></div>
+      <dl id="fStats"><div><dt>Cash</dt><dd id="fCash">$0</dd></div><div><dt>Soul</dt><dd id="fSoulTxt">Clean</dd></div><div><dt>Played</dt><dd id="fTime">0m</dd></div><div><dt>Wallets</dt><dd id="fWal">0 / 0</dd></div></dl>
+      <p id="fSaved"></p>
+    </section>
+    <div id="tBtns">
+      <button class="btn hide" id="bCont">CONTINUE<small id="contSub"></small></button>
+      <button class="btn" id="bNew">NEW STORY<small>Seven chapters · two endings</small></button>
+      <button class="btn gold" id="bOnline">CREW ONLINE<small>Up to 6 friends · Velvet Outbreak</small></button>
+    </div>
+  </div>
+</div>
+
+<div id="boot" class="hide"><div id="bootGate"><b>PRESS ANY KEY</b><small>sound on</small></div><div id="bootCard"><small id="bootBy">aspectdevs presents</small><h1 id="bootLogo"><span>HARAM</span> <em>CITY</em></h1><p id="bootLine">Every fall starts with three words.</p></div><div id="bootSkip">Any key to skip</div></div>
+
+<div id="settings" class="modal hide"><div class="sbox">
+  <header><h2>Settings</h2><button class="ico sm" id="sClose" aria-label="Close settings">✕</button></header>
+  <nav id="sTabs"><button data-t="audio" class="on">Audio</button><button data-t="controls">Controls</button><button data-t="keys">Key binds</button><button data-t="game">Game</button></nav>
+  <div class="spane" data-p="audio">
+    <label class="slide"><span>Master</span><input type="range" min="0" max="100" data-vol="master"><output></output></label>
+    <label class="slide"><span>Music &amp; radio</span><input type="range" min="0" max="100" data-vol="music"><output></output></label>
+    <label class="slide"><span>Effects</span><input type="range" min="0" max="100" data-vol="sfx"><output></output></label>
+    <label class="tog"><span>Mute everything</span><input type="checkbox" id="sMute"></label>
+    <button class="lnk" data-reset="audio">Reset audio</button>
+  </div>
+  <div class="spane hide" data-p="controls">
+    <label class="slide"><span>Mouse sensitivity</span><input type="range" min="30" max="250" id="sSens"><output></output></label>
+    <label class="tog"><span>Invert look up / down</span><input type="checkbox" id="sInv"></label>
+    <p class="note">Left-click punch or shoot · right-click aim (block with fists) · mouse to look · Esc pause.</p>
+    <button class="lnk" data-reset="move">Reset controls</button>
+  </div>
+  <div class="spane hide" data-p="keys"><div id="sKeys"></div><button class="lnk" data-reset="binds">Use default keys</button></div>
+  <div class="spane hide" data-p="game">
+    <div class="row3"><span>Graphics</span><div class="seg" id="sGfx"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div></div>
+    <div class="danger"><div><b>Story progress</b><small id="sSaveInfo">No save yet.</small></div><button class="btn red sm" id="sClear">Clear progress</button></div>
+  </div>
 </div></div>
+<div id="confirm" class="modal hide"><div class="sbox small"><h2 id="cfTitle">Clear progress?</h2><p id="cfText">Your story save will be deleted. This can't be undone.</p><div class="row"><button class="btn alt sm" id="cfNo">Keep it</button><button class="btn red sm" id="cfYes">Delete save</button></div></div></div>
+<div id="savedPip" class="hide">Saved</div>
 
 <div id="online" class="hide"><div class="oin">
   <header><h2>CREW <span>ONLINE</span></h2><p>Velvet Outbreak: a co-op zombie story for up to 6, about 1 to 2 hours long. Rayyan's new drug turned the city into the infected. Fight to the cure, take it from him, and set it off at the water tower.</p><button class="mini" id="oBack">Back</button></header>
@@ -427,7 +565,9 @@ body.touch #hpBar{bottom:auto;top:8px;width:40vw}
 <div id="menu" class="modal hide"><div class="box panel">
   <h2>Paused</h2>
   <button class="btn" id="mResume">RESUME</button>
+  <button class="btn alt" id="mSave">SAVE GAME</button>
   <button class="btn alt" id="mMap">CITY MAP</button>
+  <button class="btn alt" id="mSet">SETTINGS</button>
   <button class="btn alt" id="mGfx">GRAPHICS: HIGH</button>
   <button class="btn alt" id="mSnd">SOUND: ON</button>
   <button class="btn alt" id="mRetry">RESTART MISSION</button>

@@ -150,10 +150,13 @@ addEventListener('keydown', (e) => {
   // typing in a text box (chat, name) is not game input
   const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
   if (PREVENT.includes(e.code)) e.preventDefault();
-  if (e.repeat) return;
-  G.keys[e.code] = true; G.pressed[e.code] = true;
+  if (e.repeat || G.capturingKey) return;
+  // custom key bindings: report a rebound key as the default key it stands in for
+  const code = G.remap && e.code in G.remap ? G.remap[e.code] : e.code;
+  if (!code) return;
+  G.keys[code] = true; G.pressed[code] = true;
 });
-addEventListener('keyup', (e) => { G.keys[e.code] = false; });
+addEventListener('keyup', (e) => { const code = G.remap && e.code in G.remap ? G.remap[e.code] : e.code; if (code) G.keys[code] = false; });
 addEventListener('blur', () => { G.keys = {}; });
 export const key = (c) => !!G.keys[c];
 export const hit = (...cs) => cs.some((c) => G.pressed[c]);

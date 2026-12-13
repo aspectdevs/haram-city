@@ -23,7 +23,7 @@ export const MenuMusic = {
   setup(S) {
     const ctx = S.ctx;
     this.S = S; this.ctx = ctx;
-    this.gain = ctx.createGain(); this.gain.gain.value = 0; this.gain.connect(S.master);
+    this.gain = ctx.createGain(); this.gain.gain.value = 0; this.gain.connect(S.music);
     // a short stereo-ish echo gives the pluck and pad some space
     this.echo = ctx.createDelay(1); this.echo.delayTime.value = BEAT * 0.75;
     const fb = ctx.createGain(); fb.gain.value = 0.32; const ef = ctx.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 2200;
@@ -31,9 +31,11 @@ export const MenuMusic = {
     this.send = ctx.createGain(); this.send.gain.value = 0.35; this.send.connect(this.echo);
   },
   // called every frame with whether the menu is showing
-  update(want) {
+  update(want, credits = false) {
     if (!this.gain) return;
     const t = this.ctx.currentTime;
+    // the credits get their own arrangement: it restarts, slower and sung, with a ney-like lead
+    if (credits !== this.credits) { this.credits = credits; if (this.on) { this.step = 0; this.next = t + 0.3; } }
     if (want && !this.on) {
       this.on = true; this.next = t + 0.1; this.step = 0; this.bar = 0;
       this.gain.gain.cancelScheduledValues(t); this.gain.gain.setTargetAtTime(0.95, t, 1.2);
@@ -41,7 +43,8 @@ export const MenuMusic = {
       this.on = false; this.gain.gain.cancelScheduledValues(t); this.gain.gain.setTargetAtTime(0, t, 0.5);
     }
     if (!this.on) return;
-    while (this.next < t + 0.25) { this.play(this.step, this.next); this.next += STEP; this.step++; }
+    const st = this.credits ? STEP * 1.25 : STEP;
+    while (this.next < t + 0.25) { (this.credits ? this.playCredits : this.play).call(this, this.step, this.next, st); this.next += st; this.step++; }
   },
   play(i, when) {
     const s = i % 16, bar = Math.floor(i / 16) % 4, loop = Math.floor(i / 64);
@@ -55,6 +58,23 @@ export const MenuMusic = {
       const ph = MELODY[(bar + (loop % 2) * 2) % 4], n = ph[s];
       if (n >= 0) this.pluck(n + (loop % 3 === 2 && s === 0 ? 12 : 0), when);
     }
+  },
+  // credits: pads and bass from bar one, a breathy ney melody in long notes, soft hand drum later
+  playCredits(i, when, st) {
+    const s = i % 16, bar = Math.floor(i / 16) % 4, loop = Math.floor(i / 64);
+    if (s === 0) { this.pad(CHORDS[bar], when, st * 16); this.bass(BASS[bar], when, 2); }
+    if (loop > 0 && (s === 0 || s === 10)) this.doum(when);
+    if (loop > 0 && (s === 4 || s === 12)) this.tek(when, 0.08);
+    const ph = MELODY[(bar + loop) % 4], n = ph[s];
+    if (n >= 0 && (s % 4 === 0 || loop > 1)) this.ney(n + 12, when, st * (s % 4 === 0 ? 3.6 : 1.8));
+    if (loop > 0 && n >= 0 && s % 2 === 0) this.pluck(n, when);
+  },
+  ney(n, when, dur) {
+    const c = this.ctx, f = mt(n), o = c.createOscillator(), g = c.createGain(), vib = c.createOscillator(), vg = c.createGain();
+    o.type = 'sine'; o.frequency.value = f; vib.frequency.value = 5; vg.gain.value = f * 0.01; vib.connect(vg); vg.connect(o.frequency);
+    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(0.05, when + 0.12); g.gain.setValueAtTime(0.05, when + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, when + dur + 0.3);
+    o.connect(g); g.connect(this.gain); g.connect(this.send); o.start(when); o.stop(when + dur + 0.35); vib.start(when); vib.stop(when + dur + 0.35);
+    this.noise(when, dur * 0.5, 0.012, 'bandpass', f * 2, 3);
   },
   osc(type, f, when, dur, vol, out, attack = 0.005, filt) {
     const c = this.ctx, o = c.createOscillator(), g = c.createGain();

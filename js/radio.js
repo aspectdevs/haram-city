@@ -20,7 +20,7 @@ export const Radio = {
     this.out = ctx.createGain(); this.out.gain.value = 0;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500;
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70;
-    this.out.connect(hp); hp.connect(lp); lp.connect(S.master);
+    this.out.connect(hp); hp.connect(lp); lp.connect(S.music);
     // shared reverb-ish echo for the nasheed and prayer stations
     this.echo = ctx.createDelay(1); this.echo.delayTime.value = 0.31; const fb = ctx.createGain(); fb.gain.value = 0.32; const wet = ctx.createGain(); wet.gain.value = 0.35;
     this.echo.connect(fb); fb.connect(this.echo); this.echo.connect(wet); wet.connect(this.out);

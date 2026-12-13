@@ -12,7 +12,10 @@ export const Sound = {
     try {
       const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
       const ctx = (this.ctx = new C());
-      this.master = ctx.createGain(); this.master.gain.value = G.muted ? 0 : 0.8; this.master.connect(ctx.destination);
+      this.master = ctx.createGain(); this.master.gain.value = G.muted ? 0 : 0.8 * this.vol('master'); this.master.connect(ctx.destination);
+      // two buses under the master: music (menu, credits, car radio) and everything else
+      this.music = ctx.createGain(); this.music.gain.value = this.vol('music'); this.music.connect(this.master);
+      this.sfxBus = ctx.createGain(); this.sfxBus.gain.value = this.vol('sfx'); this.sfxBus.connect(this.master);
       // noise buffer
       const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = nb.getChannelData(0);
       let last = 0;
@@ -24,44 +27,54 @@ export const Sound = {
       this.eo1 = ctx.createOscillator(); this.eo1.type = 'sawtooth'; this.eo1.frequency.value = 50;
       this.eo2 = ctx.createOscillator(); this.eo2.type = 'square'; this.eo2.frequency.value = 25;
       const g2 = ctx.createGain(); g2.gain.value = 0.5;
-      this.eo1.connect(this.engF); this.eo2.connect(g2); g2.connect(this.engF); this.engF.connect(this.engGain); this.engGain.connect(this.master);
+      this.eo1.connect(this.engF); this.eo2.connect(g2); g2.connect(this.engF); this.engF.connect(this.engGain); this.engGain.connect(this.sfxBus);
       this.eo1.start(); this.eo2.start();
       // siren
       this.sirGain = ctx.createGain(); this.sirGain.gain.value = 0;
       this.sir = ctx.createOscillator(); this.sir.type = 'triangle'; this.sir.frequency.value = 700;
       this.lfo = ctx.createOscillator(); this.lfo.frequency.value = 0.9; const lg = ctx.createGain(); lg.gain.value = 260;
-      this.lfo.connect(lg); lg.connect(this.sir.frequency); this.sir.connect(this.sirGain); this.sirGain.connect(this.master); this.sir.start(); this.lfo.start();
+      this.lfo.connect(lg); lg.connect(this.sir.frequency); this.sir.connect(this.sirGain); this.sirGain.connect(this.sfxBus); this.sir.start(); this.lfo.start();
       // ambience: city rumble + rain + unease drone
       const amb = ctx.createBufferSource(); amb.buffer = nb; amb.loop = true;
       const af = ctx.createBiquadFilter(); af.type = 'lowpass'; af.frequency.value = 260;
-      this.ambGain = ctx.createGain(); this.ambGain.gain.value = 0.05; amb.connect(af); af.connect(this.ambGain); this.ambGain.connect(this.master); amb.start();
+      this.ambGain = ctx.createGain(); this.ambGain.gain.value = 0.05; amb.connect(af); af.connect(this.ambGain); this.ambGain.connect(this.sfxBus); amb.start();
       const rn = ctx.createBufferSource(); rn.buffer = nb; rn.loop = true; rn.playbackRate.value = 0.7;
       const rf = ctx.createBiquadFilter(); rf.type = 'bandpass'; rf.frequency.value = 2400; rf.Q.value = 0.4;
-      this.rainGain = ctx.createGain(); this.rainGain.gain.value = 0; rn.connect(rf); rf.connect(this.rainGain); this.rainGain.connect(this.master); rn.start();
-      this.droneGain = ctx.createGain(); this.droneGain.gain.value = 0; this.droneGain.connect(this.master);
+      this.rainGain = ctx.createGain(); this.rainGain.gain.value = 0; rn.connect(rf); rf.connect(this.rainGain); this.rainGain.connect(this.sfxBus); rn.start();
+      this.droneGain = ctx.createGain(); this.droneGain.gain.value = 0; this.droneGain.connect(this.sfxBus);
       for (const f of [55, 55.6, 82.4]) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.connect(this.droneGain); o.start(); }
       // horn
-      this.hornGain = ctx.createGain(); this.hornGain.gain.value = 0; this.hornGain.connect(this.master);
+      this.hornGain = ctx.createGain(); this.hornGain.gain.value = 0; this.hornGain.connect(this.sfxBus);
       for (const f of [392, 494]) { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f; const hf = ctx.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 1400; o.connect(hf); hf.connect(this.hornGain); o.start(); }
       Radio.setup(this);
       MenuMusic.setup(this);
       this.ok = true;
     } catch (e) { this.ok = false; }
   },
-  setMuted(m) { G.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.05); },
+  setMuted(m) { G.muted = m; this.applyVolume(); },
+  // volumes from the settings (0..1 each)
+  vol(k) { const v = G.settings && G.settings.vol; return v && typeof v[k] === 'number' ? v[k] : 1; },
+  applyVolume() {
+    if (!this.ctx) return; const t = this.ctx.currentTime;
+    this.master.gain.setTargetAtTime(G.muted ? 0 : 0.8 * this.vol('master'), t, 0.05);
+    this.music.gain.setTargetAtTime(this.vol('music'), t, 0.05); this.sfxBus.gain.setTargetAtTime(this.vol('sfx'), t, 0.05);
+  },
+  // a big low hit for the title card
+  slam() { if (!this.ctx) return; this.tone(48, 1.6, 'sine', 0.55, 0, 30); this.noiseBurst(0.5, 0.3, 700); this.tone(96, 0.5, 'sawtooth', 0.08, 0, 50); },
+  whooshBig() { if (!this.ctx) return; this.noiseBurst(1.1, 0.12, 900); },
   tone(f, dur = 0.15, type = 'sine', vol = 0.15, when = 0, slide) {
     if (!this.ok) return;
     const t = this.ctx.currentTime + when, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+    o.connect(g); g.connect(this.sfxBus); o.start(t); o.stop(t + dur + 0.05);
   },
   noiseBurst(dur, vol, freq = 900) {
     if (!this.ok) return;
     const t = this.ctx.currentTime, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
     s.buffer = this.noise; f.type = 'lowpass'; f.frequency.value = freq;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+    s.connect(f); f.connect(g); g.connect(this.sfxBus); s.start(t, Math.random()); s.stop(t + dur + 0.05);
   },
   blip() { this.tone(880, 0.08, 'triangle', 0.08); },
   coin() { this.tone(988, 0.1, 'square', 0.06); this.tone(1319, 0.25, 'square', 0.06, 0.08); },
@@ -101,7 +114,7 @@ export const Sound = {
   update(dt) {
     if (!this.ok) return;
     const t = this.ctx.currentTime, P = G.player;
-    MenuMusic.update(G.mode === 'title');
+    MenuMusic.update(G.mode === 'title' || !!G.creditsOn, !!G.creditsOn);
     const car = P && (P.car || P.plane) && G.mode === 'play' ? (P.car || P.plane) : null;
     if (car) {
       const s = Math.abs(car.speed), gear = Math.min(5, Math.floor(s / 10)), rpm = clamp((s - gear * 10) / 12 + 0.25 + (G.keys.KeyW ? 0.12 : 0), 0.2, 1.2);

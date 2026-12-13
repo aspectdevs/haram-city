@@ -588,7 +588,15 @@ async function pickWallet(w) {
 }
 
 // ---------- Runner ----------
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+// Saving keeps the start of the current mission (money and soul as they were when it began),
+// so loading mid-mission restarts that mission without paying out twice.
+let curSnap = null;
+function save() {
+  const data = Object.assign({}, S, curSnap && cur ? curSnap : {}, { savedAt: Date.now(), playT: Math.round(S.playT || 0) });
+  try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch (e) { return false; }
+}
+export function clearSave() { try { localStorage.removeItem(KEY); } catch (e) {} }
+
 export function loadSave() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s.mission === 'number') return s; } catch (e) {} return null; }
 function setup(m, teleport) {
   setPhase(m.phase, teleport);
@@ -687,14 +695,19 @@ export const Story = {
     };
     G.onBusted = () => this.busted();
   },
-  async start(fresh) {
-    if (fresh) { Object.assign(S, { mission: 0, money: 0, soul: 0, ending: null, wallets: {}, roam: false }); }
+  // missions for the title screen's chapter list
+  list() { return MISSIONS.map((m) => ({ ch: m.ch, title: m.title })); },
+  saveNow() { return save(); },
+  credits: () => rollCredits(),
+  async start(fresh, data) {
+    if (fresh) { Object.assign(S, { mission: 0, money: 0, soul: 0, ending: null, wallets: {}, roam: false, playT: 0 }); }
+    else if (data) { Object.assign(S, data); }
     G.soulShown = S.soul; HUD.moneyShown = S.money;
     initWallets();
     this.running = true;
     let teleport = true;
     while (S.mission < MISSIONS.length) {
-      const m = MISSIONS[S.mission], snap = { money: S.money, soul: S.soul };
+      const m = MISSIONS[S.mission], snap = { money: S.money, soul: S.soul }; curSnap = snap;
       save();
       cur = { failed: null, npcs: [], cars: [] };
       setup(m, teleport);
@@ -764,6 +777,11 @@ export const Story = {
   },
   update(dt) {
     G.heatSync && G.heatSync(dt);
+    // play time, and an autosave every 45 seconds of story play
+    if (this.running && !G.paused) {
+      S.playT = (S.playT || 0) + dt; this.autoT = (this.autoT || 0) + dt;
+      if (this.autoT > 45 && !G.lock) { this.autoT = 0; if (save()) HUD.saved && HUD.saved(true); }
+    }
     for (const w of G.waiters.slice()) {
       if (!G.waiters.includes(w)) continue;
       let ok;

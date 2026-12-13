@@ -31,8 +31,9 @@ export const Player = {
   update(dt) {
     const lock = G.lock;
     const ax = lock ? { x: 0, y: 0 } : axis();
-    const ldx = G.mouse.dx + G.look.dx, ldy = G.mouse.dy + G.look.dy;
-    const sens = G.aiming ? 0.6 : 1; // finer control while aiming down the sights
+    const ldx = G.mouse.dx + G.look.dx; let ldy = G.mouse.dy + G.look.dy;
+    const sens = (G.aiming ? 0.6 : 1) * ((G.settings && G.settings.sens) || 1); // finer control while aiming down the sights
+    if (G.settings && G.settings.invertY) ldy = -ldy;
     if (ldx || ldy) { this.camYaw -= ldx * 0.0028 * sens; this.camPitch = clamp(this.camPitch + ldy * 0.0022 * sens, this.fp() ? -1.2 : G.armed ? -0.6 : -0.2, 1.15); this.lastLook = G.t; }
     if (!lock && hit('Tab')) this.cycleView();
     G.lastAxis = ax;
