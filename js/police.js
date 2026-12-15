@@ -27,7 +27,7 @@ function colorName(hex) {
   for (const [n, h] of COLS) { const k = new THREE.Color(h), d = (c.r - k.r) ** 2 + (c.g - k.g) ** 2 + (c.b - k.b) ** 2; if (d < bd) { bd = d; best = n; } }
   return best;
 }
-const TYPES = { sedan: 'sedan', hatch: 'hatchback', sports: 'sports car', suv: 'SUV', van: 'van', taxi: 'taxi cab', police: 'police cruiser', gt: 'GT sports car', phantom: 'supercar', ev: 'electric car', moto: 'motorbike', scooter: 'scooter' };
+const TYPES = { sedan: 'sedan', hatch: 'hatchback', sports: 'sports car', suv: 'SUV', van: 'van', taxi: 'taxi cab', police: 'police cruiser', gt: 'GT sports car', phantom: 'supercar', ev: 'electric vehicle', moto: 'gas vehicle', scooter: 'electric vehicle' };
 // short, like a real call: colour, type and at most one thing that stands out
 // returns the words and the recorded radio phrases they are made of
 function carDesc(v) {

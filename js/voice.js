@@ -105,7 +105,7 @@ export const RADIO = [
   'an assault on an officer', 'an officer down', 'a shoplifter', 'a robbery', 'a smash and grab', 'vandalism',
   'the Old Quarter', 'downtown', 'the Strip', 'the docks', 'the industrial zone', 'the suburbs', 'midtown', 'the park', 'the city',
   'a white', 'a black', 'a silver', 'a dark red', 'a red', 'a blue', 'a beige', 'a green', 'an orange', 'a grey', 'a steel blue', 'a yellow', 'a purple', 'a gold',
-  'sedan', 'hatchback', 'sports car', 'SUV', 'van', 'taxi cab', 'police cruiser', 'GT sports car', 'supercar', 'car', 'electric car', 'motorbike', 'scooter',
+  'sedan', 'hatchback', 'sports car', 'SUV', 'van', 'taxi cab', 'police cruiser', 'GT sports car', 'supercar', 'car', 'electric vehicle', 'gas vehicle',
   ', on fire', ', smashed window', ', badly damaged', 'a male on foot, in a thobe',
 ];
 Voice.load();
