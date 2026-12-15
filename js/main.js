@@ -5,7 +5,8 @@ import { Actors } from './actors.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
 import { Sound } from './audio.js';
-import { Story, loadSave } from './story.js';
+import { Story } from './story.js';
+import { Stations } from './stations.js';
 import { Fight } from './fight.js';
 import { Police } from './police.js';
 import { Settings } from './settings.js';
@@ -102,8 +103,6 @@ function setupInput() {
   $('mMap').onclick = openMap;
   $('mGfx').onclick = () => { userGfx = true; resScale = 1; G.quality = { high: 'medium', medium: 'low', low: 'high' }[G.quality] || 'high'; G.settings.quality = G.quality; Settings.save(); applyQuality(); };
   $('mSnd').onclick = () => { Sound.init(); Sound.setMuted(!G.muted); $('mSnd').textContent = 'SOUND: ' + (G.muted ? 'OFF' : 'ON'); };
-  $('mRetry').onclick = () => { closeMenu(); Story.restart(); };
-  $('mSave').onclick = () => { if (Story.running && !G.crewMode && Story.saveNow()) { HUD.saved && HUD.saved(false); $('mSave').textContent = 'SAVED ✓'; setTimeout(() => ($('mSave').textContent = 'SAVE GAME'), 1600); } };
   $('mSet').onclick = () => Menu.openSettings();
   $('mTitle').onclick = () => { try { sessionStorage.setItem('haramcity.back', '1'); } catch (e) {} location.reload(); };
   $('mapView').onclick = closeMenu;
@@ -189,15 +188,6 @@ function startCrew(slot) {
   Crew.begin(slot);
 }
 
-async function startGame(fresh) {
-  Sound.init();
-  if (!fresh) { const s = loadSave(); if (s) Object.assign(G.state, s); }
-  $('title').classList.add('hide');
-  startBlend(); G.mode = 'play'; G.focus = Player.pos; HUD.show(true);
-  if (isTouch) { $('touch').classList.remove('hide'); document.body.classList.add('touch'); $('cutSkip').textContent = 'Tap to skip'; }
-  canvas.focus(); lockPointer();
-  Story.start(fresh);
-}
 
 let last = performance.now(), perfT = 0, perfN = 0, perfSum = 0, userGfx = false;
 function loop(now) {
@@ -240,7 +230,7 @@ function step(dt) {
   } else if (G.mode === 'play' && (!G.paused || G.crewMode)) {
     // online, the world keeps running while the pause menu is open
     G.t += dt;
-    Player.update(dt); Plane.update(dt); Fight.update(dt); Actors.update(dt); Shops.update(dt); Story.update(dt); Outbreak.update(dt); Crew.update(dt); FX.update(dt); Player.updateCamera(dt);
+    Player.update(dt); Plane.update(dt); Fight.update(dt); Actors.update(dt); Shops.update(dt); Story.update(dt); Stations.update(dt); Outbreak.update(dt); Crew.update(dt); FX.update(dt); Player.updateCamera(dt);
     if (blend.t > 0) {
       blend.t = Math.max(0, blend.t - dt); const k = ease(blend.t / blend.dur);
       camera.position.lerp(blend.pos, k); camera.quaternion.slerp(blend.q, k);
@@ -281,7 +271,7 @@ async function boot() {
     if (document.fonts) await Promise.race([document.fonts.load('40px Anton').then(() => document.fonts.ready), sleep(2500)]).catch(() => {});
     progress(0.15, 'Laying out the streets…'); await nextFrame();
     buildWorld(scene, progress); await nextFrame();
-    Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene); FX.init(scene); Plane.init(scene); Outbreak.init(scene); Crew.init(scene); Police.init(scene); Shops.init(scene); Hideouts.init(scene);
+    Actors.init(scene); Fight.init(scene); Player.init(scene); HUD.init(); Story.init(scene); FX.init(scene); Plane.init(scene); Outbreak.init(scene); Crew.init(scene); Police.init(scene); Shops.init(scene); Hideouts.init(scene); Stations.init(scene);
     G.lockPointer = lockPointer; G.sound = Sound; G.toastCar = (m) => HUD.toast(m, 'good');
     Online.init({ startCrew, back: () => $('title').classList.remove('hide') });
     G.focus = titleFocus; Actors.respawnAll(titleFocus);
@@ -304,7 +294,7 @@ async function boot() {
     progress(1, 'Ready');
     $('bOnline').onclick = () => { Sound.init(); Online.open(); };
     Menu.init({
-      story: Story, start: (fresh) => startGame(fresh),
+      story: Story,
       applyQuality: (q) => { userGfx = true; resScale = 1; G.quality = q; applyQuality(); },
       // where the title screen's orbit camera sits once it has settled
       titleCam: () => ({ pos: new THREE.Vector3(titleFocus.x + Math.cos(titleA + 0.5) * 175, 58, titleFocus.z + Math.sin(titleA + 0.5) * 175), look: new THREE.Vector3(titleFocus.x, 12, titleFocus.z) }),
@@ -324,8 +314,6 @@ async function boot() {
       if (back) { const wake = () => { removeEventListener('pointerdown', wake, true); removeEventListener('keydown', wake, true); Sound.init(); Sound.ctx && Sound.ctx.resume && Sound.ctx.resume().catch(() => {}); }; addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true); Sound.init(); }
     }
     else Menu.boot(showTitle);
-    // save on the way out of the page
-    addEventListener('pagehide', () => { if (Story.running && !G.crewMode) Story.saveNow(); });
     const qs = new URLSearchParams(location.search), jc = qs.get('join');
     if (jc || qs.has('online')) Online.open(jc ? jc.toUpperCase().slice(0, 5) : '');
     requestAnimationFrame(loop);
@@ -377,5 +365,5 @@ function glHelp() {
   $('glRetry').onclick = () => location.reload();
 }
 
-if (/[?&]debug\b/.test(location.search)) window.HC = { G, Player, Story, HUD, Actors, Env, setPhase, Plane, Fight, FX, Crew, Online, step: (dt, n = 1) => { for (let i = 0; i < n; i++) step(dt); }, render: () => composer.render() };
+if (/[?&]debug\b/.test(location.search)) window.HC = { G, Player, Story, HUD, Actors, Env, setPhase, Plane, Fight, FX, Crew, Online, startCrew, step: (dt, n = 1) => { for (let i = 0; i < n; i++) step(dt); }, render: () => composer.render() };
 boot();

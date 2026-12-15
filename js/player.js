@@ -106,11 +106,13 @@ export const Player = {
       for (const v of G.vehicles) {
         if (v.wreck) continue;
         // someone else is driving it in a mission: say so instead of showing nothing
-        if (v.kind === 'racer') { if (hyp(v.pos.x, v.pos.z, this.pos.x, this.pos.z) < 3.4 && !best) best = { label: "Not your car. Get in yours (the blue mark)", act: () => {} }; continue; }
-        const mine = v.owned || v.storyAllow || v === G.ownedCar;
+        if (v.kind === 'racer') { if (hyp(v.pos.x, v.pos.z, this.pos.x, this.pos.z) < 3.4 && !best) best = { label: v.remote ? 'A teammate is driving this one' : 'Someone is driving this one', act: () => {} }; continue; }
+        // your car, a crew car, or one you've already broken into: just get in
+        const mine = v.owned || v.storyAllow || v.unlocked || v === G.ownedCar;
         // your own car wins over a stranger's parked right next to it
         const d = hyp(v.pos.x, v.pos.z, this.pos.x, this.pos.z) - (mine ? 2 : 0);
-        if (d < (mine ? 2.4 : 3.6) && d < bd && Math.abs(v.speed) < 9) { bd = d; best = { label: mine ? (v === G.ownedCar ? 'Get in your car' : 'Get in') : v.kind === 'police' ? 'Steal the police car' : v.kind === 'traffic' ? 'Carjack the driver' : 'Steal this car', act: () => this.tryEnter(v) }; }
+        const what = v.bike ? (v.type === 'moto' ? 'motorbike' : 'scooter') : 'car';
+        if (d < (mine ? 2.4 : 3.6) && d < bd && Math.abs(v.speed) < 9) { bd = d; best = { label: mine ? (v === G.ownedCar ? 'Get in your car' : v.bike ? 'Get on' : 'Get in') : v.kind === 'police' ? 'Steal the police car' : v.kind === 'traffic' ? (v.bike ? 'Knock the rider off' : 'Carjack the driver') : 'Steal this ' + what, act: () => this.tryEnter(v) }; }
       }
     }
     // people on the street
@@ -131,12 +133,12 @@ export const Player = {
     }
   },
   tryEnter(v) {
-    if (v.owned || v.storyAllow || v === G.ownedCar) return this.enterCar(v);
+    if (v.owned || v.storyAllow || v.unlocked || v === G.ownedCar) return this.enterCar(v);
     G.onSteal && G.onSteal(v, v.kind === 'traffic' ? 'carjack' : v.kind === 'police' ? 'copcar' : 'steal');
     if (G.fight) G.fight.startJack(v); else this.enterCar(v);
   },
   enterCar(v) {
-    v.ai = null; v.kind = 'player'; v.stun = 0; v.openDoor(-1, 0.55);
+    v.ai = null; v.kind = 'player'; v.stun = 0; v.openDoor(-1, 0.55); v.unlocked = true; // broken into once is enough
     this.car = v; this.human.root.visible = false; this.vx = this.vz = 0;
     Sound.blip();
   },
@@ -271,6 +273,8 @@ export const Player = {
     }
     this._trunkCar = null;
     const view = this.view(), car = this.car || this.rideCar;
+    this.aimK = damp(this.aimK || 0, G.aiming && !car ? 1 : 0, G.aiming ? 9 : 11, dt); this.aimE = this.aimK * this.aimK * (3 - 2 * this.aimK);
+    let aimCam = false;
     // first-person style views
     if (!G.dialogCam && (view === 'First person' || view === 'Driver seat' || view === 'Hood')) {
       const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
@@ -285,16 +289,16 @@ export const Player = {
         lx = -Math.sin(this.camYaw) * cp; lz = -Math.cos(this.camYaw) * cp;
         // eye positions come from each car's own shape, so vans, sports cars and sedans all fit
         const P = car.P, c0 = P.cab[0], c1 = P.cab[1], c2 = P.cab[2], roofY = Math.max(c1[1], c2[1]), eyeZ = (c1[0] + c2[0]) / 2 + 0.1;
-        const fx = car.fx, fz = car.fz, rx = fz, rz = -fx, seat = this.rideCar ? this.rideSeat || [0.38, eyeZ] : [-0.36, eyeZ];
+        const fx = car.fx, fz = car.fz, rx = fz, rz = -fx, seat = this.rideCar ? this.rideSeat || [0.38, eyeZ] : [car.bike ? 0 : -0.36, eyeZ];
         if (view === 'Hood') { const hz = c0[0] + 0.35; px = car.pos.x + fx * hz; py = car.y + c0[1] + 0.32; pz = car.pos.z + fz * hz; }
         else { const sz = this.rideCar ? Math.min(seat[1], eyeZ) : eyeZ; px = car.pos.x + rx * seat[0] + fx * sz; py = car.y + roofY - 0.26; pz = car.pos.z + rz * seat[0] + fz * sz; }
         // from inside, the glass block would show as a dark wall: hide it for this car
         if (car.cab) { car.cab.visible = false; this.hiddenCab = car; }
         fov = 72 + Math.min(Math.abs(car.speed), 40) * 0.3;
-      } else { this._fpCar = null; px = this.pos.x; py = this.pos.y + 1.66 + this.jy; pz = this.pos.z; fov = 74; }
+      } else { this._fpCar = null; px = this.pos.x; py = this.pos.y + 1.66 + this.jy; pz = this.pos.z; fov = 74 + (50 - 74) * this.aimE; }
       if (this.shake > 0) { px += (Math.random() - 0.5) * this.shake * 0.2; py += (Math.random() - 0.5) * this.shake * 0.2; this.shake = Math.max(0, this.shake - dt * 2.5); }
-      cam.position.set(px, py, pz); cam.lookAt(px + lx, py + ly, pz + lz); this.setFov(fov, dt); this.camT = null;
-      this.cockpit(view === 'Driver seat' && this.car && !this.rideCar ? this.car : null, cam);
+      cam.position.set(px, py, pz); cam.lookAt(px + lx, py + ly, pz + lz); this.setFov(fov, this.aimE > 0.01 && this.aimE < 0.99 ? dt * 6 : dt); this.camT = null;
+      this.cockpit(view === 'Driver seat' && this.car && !this.rideCar && !this.car.bike ? this.car : null, cam);
       return;
     }
     this._fpCar = null; this.cockpit(null);
@@ -304,10 +308,11 @@ export const Player = {
       dist = (view === 'Far chase' ? 12.5 : 7.2) + Math.min(s, 40) * 0.07; tx = c.pos.x; ty = c.y + 1.5; tz = c.pos.z; fov = 60 + Math.min(s, 42) * 0.38;
       tx += c.vx * 0.06; tz += c.vz * 0.06; // look slightly ahead of where the car is going
     } else {
-      const F = G.fight, fight = F && (F.move || F.blocking || F.hurtT < 1.5);
-      dist = G.aiming ? 2.1 : view === 'Far' ? 8.5 : G.armed ? 3.7 : fight ? 5.2 : 4.4; fov = G.aiming ? 44 : G.armed ? 57 : this.speed > 4 ? 63 : 58;
+      const F = G.fight, fight = F && (F.move || F.blocking || F.hurtT < 1.5), a = this.aimE;
+      const d0 = view === 'Far' ? 8.5 : G.armed ? 3.7 : fight ? 5.2 : 4.4, f0 = G.armed ? 57 : this.speed > 4 ? 63 : 58, s0 = G.armed ? 0.5 : 0.35;
+      dist = d0 + (2.1 - d0) * a; fov = f0 + (44 - f0) * a; aimCam = true;
       // over-the-shoulder offset (tight over the right shoulder when aiming)
-      const so = G.aiming ? 0.72 : G.armed ? 0.5 : 0.35, sx = Math.cos(this.camYaw) * so, sz = -Math.sin(this.camYaw) * so;
+      const so = s0 + (0.72 - s0) * a, sx = Math.cos(this.camYaw) * so, sz = -Math.sin(this.camYaw) * so;
       tx = this.pos.x - sx; ty = this.pos.y + 1.55 + this.jy * 0.5; tz = this.pos.z - sz;
     }
     if (!this.camT) this.camT = new THREE.Vector3(tx, ty, tz);
@@ -319,12 +324,13 @@ export const Player = {
     // walls pull the camera in quickly but smoothly; poles and trunks are ignored, so running
     // past them no longer makes the camera snap in and out
     const t = rayHit(tx, ty, tz, dx, dy, dz, dist + 0.4, 1.0);
-    const want = Math.max(1.0, Math.min(dist, t - 0.35));
-    this.camD = want < this.camD ? (this.camD - want > 2.5 ? damp(this.camD, want, 30, dt) : damp(this.camD, want, 18, dt)) : damp(this.camD, want, 3, dt);
+    const want = Math.max(1.0, Math.min(dist, t - 0.35)), wall = t - 0.35 < dist;
+    // walls pull in fast; otherwise follow the (already smooth) aim distance closely, both ways
+    this.camD = wall && want < this.camD ? (this.camD - want > 2.5 ? damp(this.camD, want, 30, dt) : damp(this.camD, want, 18, dt)) : damp(this.camD, want, aimCam ? 14 : 3, dt);
     let px = tx + dx * this.camD, py = ty + dy * this.camD, pz = tz + dz * this.camD;
     py = Math.max(py, groundY(px, pz) + 0.4);
     if (this.shake > 0) { px += (Math.random() - 0.5) * this.shake * 0.4; py += (Math.random() - 0.5) * this.shake * 0.4; this.shake = Math.max(0, this.shake - dt * 2.5); }
     cam.position.set(px, py, pz); cam.lookAt(tx, ty + 0.2, tz);
-    this.setFov(fov, dt);
+    this.setFov(fov, aimCam && this.aimE > 0.01 && this.aimE < 0.99 ? dt * 6 : dt);
   },
 };

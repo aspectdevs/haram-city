@@ -6,24 +6,12 @@ import { HUD } from './hud.js';
 
 // ---------- Title screen, settings, saves, credits and the boot intro ----------
 const $ = (id) => document.getElementById(id);
-const WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
 const ease = (t) => t * t * (3 - 2 * t);
-const SAVE_KEY = 'haramcity.save.v1';
-function readSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && typeof s.mission === 'number') return s; } catch (e) {} return null; }
-function ago(t) {
-  if (!t) return ''; const m = Math.round((Date.now() - t) / 60000);
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
-}
-function playTime(s) { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}h ${m}m` : `${m}m`; }
-function soulWord(v) { return v < 15 ? 'Clean' : v < 40 ? 'Slipping' : v < 65 ? 'Compromised' : v < 85 ? 'Lost' : 'Gone'; }
 
 export const Menu = {
   init(o) {
     this.o = o; // { story, start(fresh), applyQuality(q), titleCam() }
     HUD.saved = (auto) => this.savedPip(auto);
-    this.fillFile();
-    $('bNew').onclick = () => { if (readSave()) this.confirm('Start a new story?', 'Your saved progress will be replaced when the new story saves. Clear it for good from Settings.', 'Start over', () => o.start(true)); else o.start(true); };
-    $('bCont').onclick = () => o.start(false);
     $('bSettings').onclick = () => this.openSettings();
     $('bCredits').onclick = () => this.credits();
     this.setupSettings();
@@ -32,37 +20,6 @@ export const Menu = {
       if (!$('confirm').classList.contains('hide')) { $('confirm').classList.add('hide'); G.pressed.Escape = false; }
       else if (!$('settings').classList.contains('hide')) { this.closeSettings(); G.pressed.Escape = false; }
     });
-  },
-  // ---- the case file on the title screen ----
-  fillFile() {
-    const s = readSave(), list = this.o.story.list(), total = list.length;
-    const done = s ? (s.roam ? total : s.mission) : 0, cur = s && !s.roam ? s.mission : -1;
-    const tr = $('fTrack'); tr.innerHTML = '';
-    let lastCh = 0;
-    list.forEach((m, i) => {
-      const li = document.createElement('li'); li.textContent = i + 1; li.dataset.t = `Ch ${m.ch} · ${m.title}`;
-      if (i < done) li.className = 'done'; if (i === cur) li.className = 'now';
-      if (m.ch !== lastCh && i) li.classList.add('ch'); lastCh = m.ch; tr.appendChild(li);
-    });
-    if (!s) { $('fState').textContent = 'NEW FILE'; $('fChap').textContent = 'Chapter One · ' + list[0].title; }
-    else if (s.roam) { $('fState').textContent = s.ending ? `ENDING ${s.ending}` : 'FREE ROAM'; $('fChap').textContent = s.ending === 'A' ? 'King of Haram City' : s.ending === 'B' ? 'The Way Back' : 'Free roam'; }
-    else { const m = list[Math.min(s.mission, total - 1)]; $('fState').textContent = `MISSION ${s.mission + 1} / ${total}`; $('fChap').textContent = `Chapter ${WORDS[m.ch] || m.ch} · ${m.title}`; }
-    const soul = s ? s.soul : 0;
-    $('fSoulMark').style.left = `calc(${clamp(soul, 0, 100)}% - 1px)`;
-    $('fSoulTxt').textContent = soulWord(soul);
-    $('fCash').textContent = '$' + (s ? s.money : 0).toLocaleString('en-US');
-    $('fTime').textContent = playTime(s && s.playT);
-    const w = s && s.wallets ? Object.values(s.wallets) : [];
-    $('fWal').textContent = w.length ? `${w.filter((x) => x === 'returned').length} returned` : 'None yet';
-    $('fWal').previousElementSibling.textContent = 'Wallets';
-    $('fSaved').textContent = s && s.savedAt ? `Saved ${ago(s.savedAt)} · the game autosaves as you play` : 'The game autosaves as you play.';
-    if (s && (s.mission > 0 || s.roam)) {
-      $('bCont').classList.remove('hide');
-      $('contSub').textContent = s.roam ? 'Free roam' : `Mission ${s.mission + 1} of ${total} · ${list[s.mission].title}`;
-      $('bNew').querySelector('small').textContent = 'Start again from Chapter One'; $('bNew').classList.add('alt');
-    } else { $('bCont').classList.add('hide'); $('bNew').classList.remove('alt'); $('bNew').querySelector('small').textContent = 'Seven chapters · two endings'; }
-    const si = $('sSaveInfo'); if (si) si.textContent = s ? `${s.roam ? 'Free roam' : `Mission ${s.mission + 1} of ${total}`} · $${(s.money || 0).toLocaleString('en-US')} · saved ${ago(s.savedAt) || 'earlier'}` : 'No save yet.';
-    $('sClear').disabled = !s;
   },
   savedPip(auto) {
     const p = $('savedPip'); p.textContent = auto ? 'Autosaved' : 'Game saved'; p.classList.remove('hide', 'done');
@@ -76,7 +33,7 @@ export const Menu = {
     $('cfNo').focus();
   },
   // ---- settings ----
-  openSettings() { this.fillFile(); this.syncSettings(); $('settings').classList.remove('hide'); if (document.pointerLockElement) document.exitPointerLock(); },
+  openSettings() { this.syncSettings(); $('settings').classList.remove('hide'); if (document.pointerLockElement) document.exitPointerLock(); },
   closeSettings() { $('settings').classList.add('hide'); this.cancelCapture(); },
   setupSettings() {
     const st = G.settings;
@@ -93,10 +50,6 @@ export const Menu = {
     $('sInv').onchange = () => { st.invertY = $('sInv').checked; Settings.save(); };
     for (const b of document.querySelectorAll('#sGfx button')) b.onclick = () => { st.quality = b.dataset.q; Settings.save(); this.o.applyQuality(b.dataset.q); this.syncSettings(); };
     for (const b of document.querySelectorAll('[data-reset]')) b.onclick = () => { Settings.reset(b.dataset.reset); Sound.applyVolume(); this.syncSettings(); };
-    $('sClear').onclick = () => this.confirm('Clear your progress?', 'Your story save will be deleted for good: missions, cash, soul and wallets. Settings are kept.', 'Delete save', () => {
-      try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
-      this.fillFile(); this.syncSettings();
-    });
     // key binds: click a key, press the new one (Esc cancels). Taking a key from another action swaps them.
     addEventListener('keydown', (e) => {
       if (!this.capture) return;

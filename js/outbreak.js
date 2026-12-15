@@ -1,5 +1,5 @@
 import { G, THREE, hyp, clamp, damp, dampAngle, angDiff, hit, key, rand, pick, rng, resolveCircle, pointBlocked, rayHit, mat, canvasTex } from './core.js';
-import { makeHuman, LOOKS } from './actors.js';
+import { makeHuman, LOOKS, lieDown, getUp } from './actors.js';
 import { bc, groundY, roadPos, N, HALF } from './world.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
@@ -354,11 +354,12 @@ export const Outbreak = {
   pose(e, dt, speed) {
     const h = e.h, r = h.root;
     r.position.copy(e.pos); r.rotation.y = e.heading;
-    if (e.st === 2) { // knocked down
-      e.downT += dt; r.rotation.x = damp(r.rotation.x, -Math.PI / 2, 8, dt); r.position.y = e.pos.y + 0.25 - Math.max(0, e.downT - 8) * 0.25;
+    if (e.st === 2) { // knocked down: a real fall, then still (sinks away after 8 s)
+      e.downT += dt; lieDown(h, r, dt, e.pos.x, e.pos.y - Math.max(0, e.downT - 8) * 0.25, e.pos.z, e.heading);
       return;
     }
-    if (e.st === 3) { r.rotation.x = damp(r.rotation.x, 0, 3, dt); h.anim(0, dt); return; } // cured, standing up
+    if (e.st === 3) { getUp(h); r.rotation.x = damp(r.rotation.x, 0, 3, dt); h.anim(0, dt); return; } // cured, standing up
+    if (h._down) getUp(h, r);
     r.rotation.x = 0; e.downT = 0;
     h.anim(speed, dt);
     if (e.kind === KIND.GOON) return;

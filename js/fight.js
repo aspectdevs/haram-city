@@ -1,5 +1,5 @@
 import { G, THREE, clamp, damp, dampAngle, hit, key, hyp, rand, pick, resolveCircle, pointBlocked } from './core.js';
-import { makeHuman, LOOKS, randomLook } from './actors.js';
+import { makeHuman, LOOKS, randomLook, lieDown, getUp } from './actors.js';
 import { groundY } from './world.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
@@ -30,11 +30,8 @@ function poseMove(h, type, k) {
   else if (type === 'kick' || type === 'flykick') { h.legR.rotation.x = -1.55 * s; h.body.rotation.x = -0.25 * s; h.armL.rotation.x = -0.7 * s; h.armR.rotation.x = 0.5 * s; h.armL.rotation.z = 0.6 * s; h.armR.rotation.z = -0.6 * s; }
 }
 function guardPose(h) { h.armL.rotation.x = -1.95; h.armR.rotation.x = -1.95; h.armL.rotation.z = -0.55; h.armR.rotation.z = 0.55; }
-function layDown(b, dt) {
-  b.h.root.rotation.x = damp(b.h.root.rotation.x, -Math.PI / 2, 9, dt);
-  b.h.root.position.set(b.pos.x, groundY(b.pos.x, b.pos.z) + 0.18, b.pos.z);
-}
-function standUp(b) { b.h.root.rotation.x = 0; b.h.root.rotation.z = 0; b.h.body.rotation.set(0, 0, 0); b.h.body.position.y = 0; b.h.armL.rotation.z = 0.08; b.h.armR.rotation.z = -0.08; }
+function layDown(b, dt) { lieDown(b.h, b.h.root, dt, b.pos.x, groundY(b.pos.x, b.pos.z), b.pos.z, b.heading); }
+function standUp(b) { getUp(b.h, b.h.root); b.h.root.rotation.x = 0; b.h.root.rotation.z = 0; b.h.body.rotation.set(0, 0, 0); b.h.body.position.y = 0; b.h.armL.rotation.z = 0.08; b.h.armR.rotation.z = -0.08; }
 
 const GREET_OK = ['Wa alaikum assalam!', 'Salaam, brother!', 'Wa alaikum salaam. Lovely day.', "Is that Yusuf Paracha? Your mum's shop is the best.", 'Salaam! Tell Karim his bread is too good.', 'Peace be with you too, young man.', 'Salaam! Have you seen my cat? Orange. Judgemental.'];
 const GREET_SCARED = ['Please... I don\'t want any trouble.', 'Stay away from me!', 'I saw what you did. Just... keep walking.', 'Astaghfirullah. Look at you.', 'Are you one of Rayyan\'s people?'];
@@ -258,7 +255,7 @@ export const Fight = {
     const done = () => { standUp(b); b.mode = null; People.stop(b.h); return false; };
     switch (b.mode) {
       case 'down':
-        layDown(b, dt); h.anim(0, dt); b.ko -= dt;
+        layDown(b, dt); b.ko -= dt;
         if (b.ko <= 0) { standUp(b); b.mode = 'flee'; b.hp = 1; b.fightT = 6; }
         return true;
       case 'flung': {
@@ -268,7 +265,7 @@ export const Fight = {
         if (b.fy <= 0 && b.vel.y < 0) {
           b.fy = 0;
           if (b.vel.y < -5) { b.vel.y *= -0.28; b.vel.x *= 0.45; b.vel.z *= 0.45; b.spinV *= 0.4; Sound.thud(); if (G.fx) G.fx.emit('dust', b.pos.x, 0.3, b.pos.z, 3, 1); }
-          else { b.mode = 'down'; h.root.rotation.set(-Math.PI / 2, b.heading, 0); }
+          else { b.mode = 'down'; h.root.rotation.set(0, b.heading, 0); h._down = null; }
         }
         h.root.position.set(b.pos.x, groundY(b.pos.x, b.pos.z) + 0.2 + b.fy, b.pos.z); h.anim(0, dt);
         h.legL.rotation.x = -0.6; h.legR.rotation.x = 0.4; h.armL.rotation.x = -2.2; h.armR.rotation.x = -1.6;
@@ -351,7 +348,7 @@ export const Fight = {
     let side = -1; // the driver's door
     if (pointBlocked(v.pos.x - lx * 1.7, v.pos.z - lz * 1.7, 0.35)) side = 1;
     const door = { x: v.pos.x + lx * 1.55 * side + v.fx * 0.35, z: v.pos.z + lz * 1.55 * side + v.fz * 0.35 };
-    const j = this.jack = { v, t: 0, occupied, side, door, from: P.pos.clone(), lx, lz, done: false };
+    const j = this.jack = { v, t: 0, occupied, side, door, from: P.pos.clone(), lx, lz, done: false, skip: v.bike ? 0.75 : 0 };
     if (occupied) {
       const h = makeHuman(randomLook()); scene.add(h.root);
       j.driver = { h, pos: new THREE.Vector3(v.pos.x, 0, v.pos.z), heading: v.heading, hp: 2, life: 12 };
@@ -372,7 +369,7 @@ export const Fight = {
     } else if (j.occupied) {
       // smash the driver's window with two elbows, reach in, drag the driver out, climb in
       P.heading = face; h.anim(0, dt);
-      const t = j.t - 0.4, dr = j.driver;
+      const t = j.t - 0.4 + j.skip, dr = j.driver;
       if (t < 0.75) this.smashWindow(j, h, t, v);
       else if (t < 1.55) {
         const u = (t - 0.75) / 0.8, reach = clamp(u / 0.3, 0, 1), pull = clamp((u - 0.3) / 0.7, 0, 1);
@@ -396,7 +393,7 @@ export const Fight = {
       } else this.enterJacked(t - 1.55, 0.5);
     } else {
       P.heading = face; h.anim(0, dt);
-      const t = j.t - 0.4;
+      const t = j.t - 0.4 + j.skip;
       if (t < 0.75) this.smashWindow(j, h, t, v);
       else this.enterJacked(t - 0.75, 0.5);
     }

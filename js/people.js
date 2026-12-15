@@ -59,7 +59,7 @@ export const People = {
   },
   // play a motion-capture clip on a person over their walk: a one-shot (opening a door, grabbing
   // something, getting hit) or a loop (talking, sitting) until stop() or another clip
-  act(H, name, o = {}) { H.clipReq = { name, loop: !!o.loop, speed: o.speed || 1, id: ++clipSeq }; },
+  act(H, name, o = {}) { H.clipReq = { name, loop: !!o.loop, hold: !!o.hold, speed: o.speed || 1, id: ++clipSeq }; },
   stop(H) { H.clipReq = null; },
   // drive one person directly (the lobby preview has its own scene and renderer)
   solo(H, dt) {
@@ -405,7 +405,7 @@ function setOn(P, on) {
   if (!P.model) return;
   P.model.visible = on; P.H.skinOn = on;
   P.low.forEach((m, i) => { m.visible = on ? false : P.lowVis[i]; });
-  if (!on && P.H.robe) P.H.robe.position.set(0, 0, 0);
+  if (!on && P.H.robe) { P.H.robe.position.set(0, 0, 0); P.H.robe.quaternion.identity(); }
 }
 function dispose(P) {
   if (P.mixer) P.mixer.stopAllAction();
@@ -473,7 +473,16 @@ function drive(P, dt) {
     const L = H.legPts || (H.legPts = new Float32Array(18));
     // the waist rides on the real hips (the run's bob and lean), not on the invisible rig
     b.pelvis.getWorldPosition(_v); H.body.worldToLocal(_v); _v.sub(P.pelvis0);
-    H.robe.position.set(clamp(_v.x, -0.12, 0.12), clamp(_v.y, -0.25, 0.08), clamp(_v.z, -0.15, 0.15));
+    if (H._down) {
+      // lying down: the robe hangs from the real hips along the real legs, wherever they point
+      H.robe.position.copy(_v);
+      b.calf_l.getWorldPosition(_a); b.calf_r.getWorldPosition(_b); _a.add(_b).multiplyScalar(0.5); H.body.worldToLocal(_a);
+      b.pelvis.getWorldPosition(_c); H.body.worldToLocal(_c);
+      _a.sub(_c); if (_a.lengthSq() > 1e-6) { _q.setFromUnitVectors(_e.set(0, -1, 0), _a.normalize()); H.robe.quaternion.slerp(_q, 0.35); }
+    } else {
+      H.robe.position.set(clamp(_v.x, -0.12, 0.12), clamp(_v.y, -0.25, 0.08), clamp(_v.z, -0.15, 0.15));
+      if (H.robe.quaternion.w < 0.9999) H.robe.quaternion.slerp(_q.identity(), 0.3);
+    }
     H.robe.updateWorldMatrix(true, false); _m4.copy(H.robe.matrixWorld).invert();
     let k = 0;
     for (const sd of ['r', 'l']) for (const n of ['thigh_', 'calf_', 'foot_']) { b[n + sd].getWorldPosition(_v).applyMatrix4(_m4); L[k++] = _v.x; L[k++] = _v.y; L[k++] = _v.z; }
@@ -489,13 +498,13 @@ function actionClip(P, dt) {
     const clip = C[req.name], a = P.mixer.clipAction(clip);
     a.reset(); a.setLoop(req.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true;
     a.timeScale = req.speed; a.setEffectiveWeight(0); a.play();
-    P.cur = { id: req.id, a, w: 0, loop: req.loop, dur: clip.duration, done: false, rate: 12 * Math.max(1, req.speed) };
+    P.cur = { id: req.id, a, w: 0, loop: req.loop, hold: req.hold, dur: clip.duration, done: false, rate: req.hold ? 7 : 12 * Math.max(1, req.speed) };
   }
   let wo = 0;
   for (const k of ['old', 'cur']) {
     const c = P[k]; if (!c) continue;
     if (k === 'cur' && (!req || req.id !== c.id)) c.done = true;
-    if (!c.loop && c.a.time >= c.dur - 0.22) { c.done = true; if (req && req.id === c.id) H.clipReq = null; }
+    if (!c.loop && !c.hold && c.a.time >= c.dur - 0.22) { c.done = true; if (req && req.id === c.id) H.clipReq = null; }
     c.w = damp(c.w, c.done ? 0 : 1, c.done ? 8 : c.rate || 12, dt); // quick clips (punches) snap in faster
     if (c.done && c.w < 0.02) { c.a.stop(); P[k] = null; continue; }
     c.a.setEffectiveWeight(c.w); wo = Math.max(wo, c.w);

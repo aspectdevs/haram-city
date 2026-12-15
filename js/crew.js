@@ -1,5 +1,5 @@
 import { G, THREE, hyp, clamp, damp, dampAngle, hit, key, sleep, pointBlocked, rng } from './core.js';
-import { makeHuman, LOOKS, Vehicle, spawnNPC, Actors } from './actors.js';
+import { makeHuman, LOOKS, Vehicle, spawnNPC, Actors, lieDown, getUp } from './actors.js';
 import { LM, curbO as curb, curb as curbR, bc, setPhase, makeMarker, groundY } from './world.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
@@ -308,9 +308,9 @@ function seatPose(h, holder, car, i, face, k, armed) {
     if (armed && h.gunHeld) holdGun(h, h.gunHeld, 1, 0); else { h.armR.rotation.x = -0.35; h.armL.rotation.x = -0.35; }
     return;
   }
-  const a = clamp(k / 0.55, 0, 1), b = clamp((k - 0.4) / 0.6, 0, 1);
-  const sx = s.x - car.fx * 1.5, sz = s.z - car.fz * 1.5, gy = groundY(sx, sz);
-  holder.position.set(sx + (s.x - sx) * a, gy + (s.y - 0.93 - gy) * b, sz + (s.z - sz) * a);
+  const ss = (v) => v * v * (3 - 2 * v), a = ss(clamp(k / 0.55, 0, 1)), b = ss(clamp((k - 0.4) / 0.6, 0, 1));
+  const sx = s.x - car.fx * 1.5, sz = s.z - car.fz * 1.5, gy = groundY(sx, sz), hop = Math.sin(Math.PI * clamp((k - 0.3) / 0.5, 0, 1)) * 0.18;
+  holder.position.set(sx + (s.x - sx) * a, gy + (s.y - 0.93 - gy) * b + hop, sz + (s.z - sz) * a);
   holder.rotation.set(0, car.heading + Math.PI * b, 0);
   h.legL.rotation.x = -1.45 * b + Math.sin(k * 20) * 0.4 * (1 - b); h.legR.rotation.x = -1.35 * b - Math.sin(k * 20) * 0.4 * (1 - b);
   h.armL.rotation.x = h.armR.rotation.x = -1.3 * (1 - b); h.body.rotation.x = 0.3 * (1 - b); h.body.position.y = 0;
@@ -330,7 +330,7 @@ function remote(id) {
 }
 function dropRemote(id) {
   const r = remotes[id]; if (!r) return;
-  scene.remove(r.h.root); r.tag.remove(); if (r.car) { const cv = r.car; cv.remote = false; cv.story = false; cv.kind = 'parked'; cv.speed = cv.vx = cv.vz = 0; } if (r.jet) scene.remove(r.jet.g); if (r.bombMesh) r.bombMesh.parent && r.bombMesh.parent.remove(r.bombMesh);
+  scene.remove(r.h.root); r.tag.remove(); if (r.car) { const cv = r.car; cv.remote = false; cv.story = false; cv.kind = 'parked'; cv.unlocked = true; cv.speed = cv.vx = cv.vz = 0; } if (r.jet) scene.remove(r.jet.g); if (r.bombMesh) r.bombMesh.parent && r.bombMesh.parent.remove(r.bombMesh);
   delete remotes[id];
 }
 function bombMesh() {
@@ -425,8 +425,13 @@ export const Crew = {
     this.crewCars = [];
     for (let k = 0; k < 6; k++) {
       const spot = curb(1, 7, 'e', -20 + k * 8), v = new Vehicle(['suv', 'van', 'sedan', 'suv', 'van', 'hatch'][k], ['#2f5d8a', '#c3162b', '#e0a526', '#2f7a4a', '#6b3fa0', '#e8e8e8'][k]);
-      Actors.clearNear(spot.x, spot.z, 6); v.place(spot.x, spot.z, spot.h); v.kind = 'parked'; v.storyAllow = true; this.crewCars.push(v);
+      Actors.clearNear(spot.x, spot.z, 6); v.place(spot.x, spot.z, spot.h); v.kind = 'parked'; v.storyAllow = true; v.netId = 'crew' + k; this.crewCars.push(v);
+      v.fuel = 100;
       if (k === n % 6) { v.owned = true; G.ownedCar = v; }
+    }
+    for (const [k, ty, col] of [[6, 'moto', '#d4202f'], [7, 'scooter', '#5ec2ff']]) {
+      const spot = curb(1, 7, 'e', 30 + (k - 6) * 4), v = new Vehicle(ty, col);
+      Actors.clearNear(spot.x, spot.z, 3); v.place(spot.x, spot.z, spot.h); v.kind = 'parked'; v.storyAllow = true; v.netId = 'crew' + k; v.fuel = 100; this.crewCars.push(v);
     }
     // abandoned traffic becomes parked cars
     for (const t of Actors.traffic) if (t.alive && t.kind === 'traffic') { t.kind = 'parked'; t.ai = null; t.vx = t.vz = t.speed = 0; }
@@ -628,13 +633,13 @@ export const Crew = {
     if (Player.car) Player.leaveCar(); if (Player.rideCar) this.exitRide();
     Outbreak.downed = true; G.downed = true; Fight.hp = 0; Outbreak.dropAll();
     if (this.carrying()) { Net.send('drop', { x: Player.pos.x, z: Player.pos.z }); if (Net.isHost()) this.hostBomb({ st: 'item', x: Player.pos.x, z: Player.pos.z }); }
-    Player.human.root.rotation.x = -Math.PI / 2; Player.human.root.position.y = 0.25;
+    Player.human._down = null; // fall from standing
     document.getElementById('downed').classList.remove('hide');
     Sound.fail(); HUD.toast("You're down. A teammate can make dua for you at a prayer mat.", 'bad');
   },
   revive(x, z, by) {
     Outbreak.downed = false; G.downed = false; Fight.hp = 60;
-    Player.human.root.rotation.x = 0; Player.human.root.position.y = 0;
+    getUp(Player.human, Player.human.root); Player.human.root.position.y = 0;
     if (x !== undefined && !pointBlocked(x, z, 0.4)) Player.teleport(x, z, Player.heading);
     Outbreak.give('pistol', 24); Outbreak.equip('pistol');
     document.getElementById('downed').classList.add('hide');
@@ -671,7 +676,7 @@ export const Crew = {
     if (Player.car || Player.rideCar || Outbreak.downed || G.lock || G.t < (this.rideCool || 0)) return false;
     const P = Player.pos;
     for (const r of Object.values(remotes)) {
-      if (!r.car || !r.tgt || r.tgt.rd) continue;
+      if (!r.car || !r.tgt || r.tgt.rd || r.car.bike) continue; // no passengers on bikes
       const c = r.car;
       if (hyp(c.pos.x, c.pos.z, P.x, P.z) > c.P.L / 2 + 2.2 || Math.abs(c.speed) >= 4) continue;
       const riders = Object.values(remotes).filter((o) => o.tgt && o.tgt.rd === r.id);
@@ -705,27 +710,38 @@ export const Crew = {
       G.cutCam = null; HUD.letterbox(false); HUD.cutText(''); G.lock = wasLock;
       Player._trunkCar = null;
     };
+    // one continuous camera move (no hard cuts): every shot is a target the camera glides toward
+    const sm = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+    const tPos = new THREE.Vector3(), tLook = new THREE.Vector3();
+    let started = false;
     G.waiters.push({
       fn: (dt) => {
         cut.t += dt; const t = cut.t;
         if (cut.skip || (t > 0.4 && hit('Space', 'Enter')) || !Player.rideCar) return true;
-        if (t < 1.7) { // climbing in
-          this.trunkK = t / 1.7 * 0.999;
-          cam.pos.copy(local(sx * 2 + 3.4, 1.5, -L - 3.6 + t * 0.6)); cam.look.copy(local(sx, 1.0, -L)); cam.fov = 46;
+        let fovT;
+        if (t < 1.9) { // climbing in: a slow push in from the side as he steps up and turns to sit
+          const k = sm(t / 1.9);
+          this.trunkK = k * 0.999;
+          tPos.copy(local(sx * 2 + 3.2 - k * 0.6, 1.55 - k * 0.15, -L - 3.4 + k * 0.9)); tLook.copy(local(sx, 0.95 + k * 0.2, -L - 0.2)); fovT = 46;
           HUD.cutText('You climb onto the tailgate.');
-        } else if (t < 3.5) { // the straps
+        } else if (t < 3.9) { // the straps: they slide over the shoulders and click home
           this.trunkK = 1;
-          const k = clamp((t - 1.9) / 0.9, 0, 1); this.straps.scale.setScalar(Math.max(0.001, k));
-          if (t > 2.3 && clicks === 0) { clicks = 1; Sound.door(); Sound.tone(1900, 0.03, 'square', 0.07); }
-          if (t > 2.8 && clicks === 1) { clicks = 2; Sound.tone(2100, 0.03, 'square', 0.07); Sound.tone(900, 0.05, 'square', 0.05, 0.04); }
-          cam.pos.copy(local(sx + 0.3, 1.25, -L - 1.7)); cam.look.copy(local(sx, 1.15, -L - 0.3)); cam.fov = 38;
+          const k = clamp((t - 2.0) / 1.1, 0, 1), over = k < 1 ? sm(k) * (1 + 0.08 * Math.sin(k * Math.PI)) : 1;
+          this.straps.scale.setScalar(Math.max(0.001, over));
+          if (t > 2.5 && clicks === 0) { clicks = 1; Sound.door(); Sound.tone(1900, 0.03, 'square', 0.07); }
+          if (t > 3.0 && clicks === 1) { clicks = 2; Sound.tone(2100, 0.03, 'square', 0.07); Sound.tone(900, 0.05, 'square', 0.05, 0.04); }
+          const c = sm((t - 1.9) / 2.0);
+          tPos.copy(local(sx + 0.3 + (1 - c) * 0.8, 1.3, -L - 1.8 - (1 - c) * 0.6)); tLook.copy(local(sx, 1.15, -L - 0.3)); fovT = 38;
           HUD.cutText(clicks >= 2 ? 'Click. Click. Strapped in tight.' : 'Straps across the chest, a belt across the lap...');
-        } else if (t < 4.7) { // pull back to the trunk view
-          const k = (t - 3.5) / 1.2, e = k * k * (3 - 2 * k);
-          const a = local(sx + 0.3, 1.25, -L - 1.7), b = local(0, 3.2, 0.6);
-          cam.pos.lerpVectors(a, b, e); cam.look.copy(local(0, 1.2, -L - 8)); cam.fov = 38 + e * 24;
+        } else if (t < 5.3) { // rise up and back to the trunk view
+          const k = sm((t - 3.9) / 1.4);
+          tPos.lerpVectors(local(sx + 0.3, 1.3, -L - 1.8), local(0, 3.2, 0.6), k); tLook.lerpVectors(local(sx, 1.15, -L - 0.3), local(0, 1.2, -L - 8), k); fovT = 38 + k * 24;
           HUD.cutText('Nobody falls out tonight. Shoot anything that follows the car.');
         } else return true;
+        if (!started) { started = true; cam.pos.copy(G.camera.position); cam.look.copy(tLook); cam.fov = G.camera.fov; }
+        // glide, don't jump (fast enough to keep up with a car that is rolling)
+        const r = 1 - Math.exp(-6 * dt);
+        cam.pos.lerp(tPos, r); cam.look.lerp(tLook, r); cam.fov += (fovT - cam.fov) * r;
         G.cutCam = cam; return false;
       },
       res: done, rej: done,
@@ -775,7 +791,7 @@ export const Crew = {
     if (this.cur && this.cur.items) for (const it of this.cur.items) if (!it.got && hyp(it.x, it.z, Player.pos.x, Player.pos.z) < 120) { if (!it.item.userData.ground) { it.item.rotation.y += dt * 1.5; it.item.position.y = 0.75 + Math.sin(G.t * 2.5 + it.x) * 0.08; } }
     this.updateChatInput();
     this.updateCrewPanel(dt);
-    if (Outbreak.downed) { Player.human.root.rotation.x = -Math.PI / 2; Player.human.root.position.y = 0.25; }
+    if (Outbreak.downed) lieDown(Player.human, Player.human.root, dt, 0, 0, 0, 0);
     let prompted = false;
     if (!G.cutCam) { this.updatePrayer(dt); prompted = G.praying || this.prayT > 0; if (!prompted) prompted = this.updateRideOffer(); }
     const c = this.cur; if (!c || c.done || c.failed) return;
@@ -859,7 +875,9 @@ export const Crew = {
   sendState(dt) {
     this.sendT -= dt; if (this.sendT > 0) return; this.sendT = 0.1;
     const Pl = Player, c = Pl.car, j = Pl.plane, src = j ? j.pos : c ? c.pos : Pl.pos, m = { x: +src.x.toFixed(2), y: +(j || c ? 0 : Pl.pos.y).toFixed(2), z: +src.z.toFixed(2), h: +Pl.heading.toFixed(3), sp: +Pl.speed.toFixed(1), jy: +Pl.jy.toFixed(2), mv: Fight.move ? Fight.move.type : Fight.roll ? 'roll' : '' };
-    if (c) m.c = { ty: c.type, co: c.color, h: +c.heading.toFixed(3), s: +c.speed.toFixed(1), w: c.wreck ? 1 : 0 };
+    // every car a player drives gets a shared id, so all screens move the same car (not a look-alike nearby)
+    if (c && !c.netId) c.netId = Net.id + '.' + (this.carN = (this.carN || 0) + 1);
+    if (c) m.c = { id: c.netId, ty: c.type, co: c.color, h: +c.heading.toFixed(3), s: +c.speed.toFixed(1), w: c.wreck ? 1 : 0, hp: Math.round(c.hp), f: c.fuel !== undefined ? +c.fuel.toFixed(1) : undefined };
     if (j) m.j = { y: +j.yaw.toFixed(3), p: +j.pitch.toFixed(3), r: +j.roll.toFixed(3), py: +j.pos.y.toFixed(1) };
     m.hp = Math.max(0, Math.round(Fight.hp)); if (Outbreak.downed) m.dn = 1;
     if (G.armed && Outbreak.cur) m.wp = Outbreak.cur;
@@ -885,18 +903,22 @@ export const Crew = {
       const first = r.pos.lengthSq() === 0;
       r.pos.set(first ? m.x : damp(r.pos.x, m.x, 12, dt), first ? m.y : damp(r.pos.y, m.y, 12, dt), first ? m.z : damp(r.pos.z, m.z, 12, dt));
       // car
-      const key = m.c ? m.c.ty + m.c.co : '';
+      const key = m.c ? m.c.id || m.c.ty + m.c.co : '';
       if (key !== r.carKey) {
-        // they got out: the car stays where they left it (it used to vanish)
-        if (r.car) { const cv = r.car; cv.remote = false; cv.story = false; cv.kind = 'parked'; cv.speed = cv.vx = cv.vz = 0; r.car = null; }
+        // they got out: the car stays where they left it, unlocked for the whole crew
+        if (r.car) { const cv = r.car; cv.remote = false; cv.story = false; cv.kind = 'parked'; cv.unlocked = true; cv.speed = cv.vx = cv.vz = 0; r.car = null; }
         if (m.c) {
-          // their car is one of the shared crew cars (or a copy we already have nearby): drive that one
-          const near = G.vehicles.find((v) => v.alive && v !== Player.car && v.kind === 'parked' && v.type === m.c.ty && v.color === m.c.co && hyp(v.pos.x, v.pos.z, m.x, m.z) < 25);
-          r.car = near || new Vehicle(m.c.ty, m.c.co);
-          r.car.kind = 'racer'; r.car.story = true; r.car.remote = true; if (!near) r.car.place(m.x, m.z, m.c.h);
+          // the same car on every screen, found by its shared id. Never take over the car we are in ourselves.
+          let same = m.c.id ? G.vehicles.find((v) => v.netId === m.c.id && v.alive) : null;
+          if (same && (same === Player.car || same === Player.rideCar)) same = null;
+          if (same && same.kind === 'racer' && same.remote) same = null; // someone else already has it on our screen
+          r.car = same || new Vehicle(m.c.ty, m.c.co);
+          if (!same) { r.car.netId = m.c.id; r.car.place(m.x, m.z, m.c.h); }
+          r.car.kind = 'racer'; r.car.story = true; r.car.remote = true; r.car.ai = null;
         }
         r.carKey = key;
       }
+      if (r.car && m.c && m.c.hp !== undefined) { r.car.hp = Math.min(r.car.hp, m.c.hp); if (m.c.f !== undefined) r.car.fuel = m.c.f; }
       if (r.car) { const cv = r.car; cv.pos.x = r.pos.x; cv.pos.z = r.pos.z; cv.heading = dampAngle(cv.heading, m.c.h, 12, dt); cv.speed = m.c.s; cv.vx = Math.sin(cv.heading) * m.c.s; cv.vz = Math.cos(cv.heading) * m.c.s; cv.sync(dt); }
       // someone is driving Muhammad's van: our parked copy goes away
       if (m.c && m.c.co === VAN_COL && this.van && Player.car !== this.van) { this.van.remove(); this.van = null; }
@@ -921,10 +943,10 @@ export const Crew = {
       } else if (r.straps && r.straps.parent) { r.straps.parent.remove(r.straps); r.h.legL.rotation.x = r.h.legR.rotation.x = 0; }
       if (r.h.root.visible && !tCar) {
         r.heading = dampAngle(r.heading, m.h, 14, dt);
-        r.h.root.position.set(r.pos.x, r.pos.y + (m.jy || 0) + (m.dn ? 0.25 : 0), r.pos.z); r.h.root.rotation.y = r.heading;
-        r.h.root.rotation.x = m.dn ? -Math.PI / 2 : 0;
         r.h.aimWant = m.sp > 4.2 ? 0 : 1; r.h.aimPitch = 0.05;
         r.h.anim(m.jy > 0 || m.dn ? 0 : m.sp, dt);
+        if (m.dn) lieDown(r.h, r.h.root, dt, r.pos.x, r.pos.y, r.pos.z, r.heading);
+        else { if (r.h._down) getUp(r.h, r.h.root); r.h.root.position.set(r.pos.x, r.pos.y + (m.jy || 0), r.pos.z); r.h.root.rotation.y = r.heading; r.h.root.rotation.x = 0; }
         if (r.h.body.position.y < -0.2) r.h.body.position.y = 0;
         if (m.pr) prayPose(r.h, m.pr);
         else if (m.mv === 'jab' || m.mv === 'cross' || m.mv === 'upper') { r.h.armR.rotation.x = -1.6; r.h.armL.rotation.x = -0.9; }

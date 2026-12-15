@@ -27,13 +27,14 @@ function colorName(hex) {
   for (const [n, h] of COLS) { const k = new THREE.Color(h), d = (c.r - k.r) ** 2 + (c.g - k.g) ** 2 + (c.b - k.b) ** 2; if (d < bd) { bd = d; best = n; } }
   return best;
 }
-const TYPES = { sedan: 'sedan', hatch: 'hatchback', sports: 'sports car', suv: 'SUV', van: 'van', taxi: 'taxi cab', police: 'police cruiser', gt: 'GT sports car', phantom: 'supercar' };
+const TYPES = { sedan: 'sedan', hatch: 'hatchback', sports: 'sports car', suv: 'SUV', van: 'van', taxi: 'taxi cab', police: 'police cruiser', gt: 'GT sports car', phantom: 'supercar', ev: 'electric car', moto: 'motorbike', scooter: 'scooter' };
 // short, like a real call: colour, type and at most one thing that stands out
 // returns the words and the recorded radio phrases they are made of
 function carDesc(v) {
   const extra = v.fireT !== null && v.fireT !== undefined ? ', on fire' : v.smashed ? ', smashed window' : v.hp < 45 ? ', badly damaged' : '';
   const col = `${/^[aeiou]/.test(colorName(v.color)) ? 'an' : 'a'} ${colorName(v.color)}`, ty = TYPES[v.type] || 'car';
-  return { text: `${col} ${ty}${extra}`, parts: extra ? [col, ty, extra] : [col, ty] };
+  const say = Voice.has('Dispatch', ty) ? ty : 'car'; // a vehicle word with no recorded clip is called a car on the radio
+  return { text: `${col} ${ty}${extra}`, parts: extra ? [col, say, extra] : [col, say] };
 }
 const AREA = { old: 'the Old Quarter', downtown: 'downtown', strip: 'the Strip', docks: 'the docks', industrial: 'the industrial zone', suburb: 'the suburbs', mid: 'midtown', park: 'the park' };
 function areaOf(x, z) { const b = blockOf(x, z); return AREA[district(clamp(b.bx, 0, N - 1), clamp(b.bz, 0, N - 1))] || 'the city'; }

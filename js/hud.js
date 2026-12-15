@@ -198,6 +198,23 @@ export const HUD = {
     const car = G.player.car || (fly ? pl : null);
     el.speedo.classList.toggle('hide', !car);
     if (car) el.spd.textContent = Math.round(Math.abs(car.speed) * 3.6);
+    const vb = document.getElementById('vbars'); vb.style.display = car && !fly ? '' : 'none';
+    if (car && !fly) {
+      const hp = Math.max(0, Math.round(car.hp)), fu = Math.round(car.fuel ?? 100), q = (k) => `${hp}|${fu}|${car.electric}`;
+      if (this._vb !== q()) {
+        this._vb = q();
+        const hc = hp > 60 ? '#7fe07a' : hp > 30 ? '#ffc23d' : '#ff4a5a', fc = car.electric ? (fu > 20 ? '#5ec2ff' : '#ff4a5a') : fu > 20 ? '#ffb02e' : '#ff4a5a';
+        const vh = document.getElementById('vHp'); vh.style.width = hp + '%'; vh.style.background = hc; document.getElementById('vHpN').textContent = hp + '%';
+        const vf = document.getElementById('vFuel'); vf.style.width = fu + '%'; vf.style.background = fc; document.getElementById('vFuelN').textContent = fu + '%';
+        document.getElementById('vFuelL').textContent = car.electric ? 'BATTERY' : 'FUEL';
+        document.getElementById('vbHp').classList.toggle('low', hp <= 25); document.getElementById('vbFuel').classList.toggle('low', fu <= 12);
+        // warn once as it runs low, and when it's empty
+        if (fu <= 12 && !car._lowWarn) { car._lowWarn = true; this.toast(car.electric ? 'Battery low. Find a station (orange on the map).' : 'Fuel low. Find a gas station (orange on the map).', 'bad'); }
+        if (fu > 20) car._lowWarn = false;
+        if (fu <= 0 && !car._emptyWarn) { car._emptyWarn = true; this.toast(car.electric ? 'Battery flat. Grab another ride.' : 'Out of gas. Grab another ride.', 'bad'); }
+        if (fu > 0) car._emptyWarn = false;
+      }
+    }
     const alt = document.getElementById('alt'); alt.classList.toggle('hide', !fly); if (fly) alt.textContent = 'ALT ' + Math.round(pl.pos.y * 3.28) + ' FT · THR ' + Math.round(pl.thr * 100) + '%';
     if (G.timer) {
       const rem = G.timer.end - G.t;
@@ -233,6 +250,7 @@ export const HUD = {
     for (const v of G.vehicles) if (v.kind === 'police') b.push({ x: v.pos.x, z: v.pos.z, c: fl ? '#ff3344' : '#3355ff', r: 4.5, edge: true });
     for (const w of G.wallets || []) if (!w.found && hyp(w.x, w.z, G.player.pos.x, G.player.pos.z) < 70) b.push({ x: w.x, z: w.z, c: '#f2c14e', r: 3 });
     if (G.wanted > 0 && G.hideouts) for (const s of G.hideouts.spots) b.push({ x: s.x, z: s.z, c: '#9fb6ff', r: 4, sq: true, edge: hyp(s.x, s.z, G.player.pos.x, G.player.pos.z) < 260 });
+    for (const s of G.stations || []) b.push({ x: s.x, z: s.z, c: '#ff7a3d', r: 4.5, sq: true, edge: hyp(s.x, s.z, G.player.pos.x, G.player.pos.z) < 300 || (G.player.car && G.player.car.fuel < 25) });
     for (const r of G.racers || []) b.push({ x: r.pos.x, z: r.pos.z, c: '#ff8a3d', r: 4 });
     for (const r of G.crewDots || []) b.push({ x: r.x, z: r.z, c: '#3fd8ff', r: 4.5, edge: true });
     return b;
