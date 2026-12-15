@@ -262,11 +262,13 @@ function step(dt) {
   G.pressed = {}; G.mouse.dx = G.mouse.dy = 0; G.look.dx = G.look.dy = 0;
 }
 
+// ?debug&nogl pretends the computer has no WebGL, to check the help screen
+if (/[?&]debug\b/.test(location.search) && /[?&]nogl\b/.test(location.search)) { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : g.call(this, t, ...a); }; }
 async function boot() {
   try {
     progress(0.05, 'Starting the engine…');
     canvas = $('c');
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    renderer = makeRenderer();
     isTouch = matchMedia('(pointer: coarse)').matches; G.touch = isTouch;
     G.quality = isTouch ? 'low' : 'high';
     try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); if (ext && /swiftshader|basic render|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))) G.quality = 'low'; } catch (e) {}
@@ -329,8 +331,45 @@ async function boot() {
     requestAnimationFrame(loop);
   } catch (e) {
     console.error(e);
+    if (e && e.noGL) return glHelp();
     $('ltext').textContent = 'Haram City could not start: ' + (e && e.message ? e.message : e);
   }
+}
+
+// Some computers refuse the fast GPU settings (old drivers, blocklisted graphics, battery saver, remote desktops).
+// Try gentler settings one by one, each on a fresh canvas, before giving up.
+function makeRenderer() {
+  const tries = [
+    { powerPreference: 'high-performance' },
+    {},
+    { powerPreference: 'low-power' },
+    { powerPreference: 'default', failIfMajorPerformanceCaveat: false, depth: true, stencil: false, precision: 'mediump' },
+  ];
+  let last;
+  for (const t of tries) {
+    try {
+      const r = new THREE.WebGLRenderer({ canvas, antialias: false, ...t });
+      if (r.getContext()) return r;
+    } catch (e) {
+      last = e;
+      const fresh = canvas.cloneNode(false); canvas.replaceWith(fresh); canvas = fresh; // a canvas that failed once can stay broken
+    }
+  }
+  const err = new Error((last && last.message) || 'WebGL is not available'); err.noGL = true; throw err;
+}
+function glHelp() {
+  const el = $('ltext'); $('lbar') && ($('lbar').style.display = 'none');
+  el.style.maxWidth = '560px'; el.style.textAlign = 'left'; el.style.lineHeight = '1.5';
+  el.innerHTML = '<b>Your browser blocked 3D graphics (WebGL), so the game can\'t start.</b> A VPN doesn\'t cause this. Try these, in order:' +
+    '<ol style="margin:10px 0 0 18px;padding:0">' +
+    '<li><b>Turn on graphics acceleration.</b> Chrome / Edge: Settings &rarr; System &rarr; turn on <i>Use graphics acceleration when available</i>, then press Relaunch. Firefox: Settings &rarr; Performance &rarr; untick <i>Use recommended</i> and tick <i>Use hardware acceleration</i>.</li>' +
+    '<li><b>Fully close the browser and open it again</b> (too many tabs or a crashed GPU can do this).</li>' +
+    '<li><b>Try another browser</b>: Chrome, Edge or Firefox, up to date.</li>' +
+    '<li><b>Update the graphics driver</b> (Windows Update &rarr; Optional updates, or the NVIDIA / AMD / Intel app).</li>' +
+    '<li>On a school or work computer, 3D graphics may be blocked by the admin.</li></ol>' +
+    '<p style="margin-top:10px;opacity:.75">To check: open <b>chrome://gpu</b> (or edge://gpu). WebGL should say <i>Hardware accelerated</i>.</p>' +
+    '<button id="glRetry" style="margin-top:12px;padding:8px 18px;font:inherit;cursor:pointer">Try again</button>';
+  $('glRetry').onclick = () => location.reload();
 }
 
 if (/[?&]debug\b/.test(location.search)) window.HC = { G, Player, Story, HUD, Actors, Env, setPhase, Plane, Fight, FX, Crew, Online, step: (dt, n = 1) => { for (let i = 0; i < n; i++) step(dt); }, render: () => composer.render() };
