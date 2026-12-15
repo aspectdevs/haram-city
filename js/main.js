@@ -338,6 +338,7 @@ async function boot() {
 
 // Some computers refuse the fast GPU settings (old drivers, blocklisted graphics, battery saver, remote desktops).
 // Try gentler settings one by one, each on a fresh canvas, before giving up.
+let glWhy = '';
 function makeRenderer() {
   const tries = [
     { powerPreference: 'high-performance' },
@@ -347,6 +348,7 @@ function makeRenderer() {
   ];
   let last;
   for (const t of tries) {
+    canvas.addEventListener('webglcontextcreationerror', (ev) => { if (ev.statusMessage) glWhy = ev.statusMessage; }, { once: true });
     try {
       const r = new THREE.WebGLRenderer({ canvas, antialias: false, ...t });
       if (r.getContext()) return r;
@@ -366,7 +368,10 @@ function glHelp() {
     '<li><b>Fully close the browser and open it again</b> (too many tabs or a crashed GPU can do this).</li>' +
     '<li><b>Try another browser</b>: Chrome, Edge or Firefox, up to date.</li>' +
     '<li><b>Update the graphics driver</b> (Windows Update &rarr; Optional updates, or the NVIDIA / AMD / Intel app).</li>' +
+    '<li><b>Your graphics card may be on the browser\'s blocklist</b> (common even with acceleration on). Open <b>chrome://flags/#ignore-gpu-blocklist</b> (or edge://flags/#ignore-gpu-blocklist), set <i>Override software rendering list</i> to <b>Enabled</b>, then Relaunch.</li>' +
     '<li>On a school or work computer, 3D graphics may be blocked by the admin.</li></ol>' +
+    (glWhy ? '<p style="margin-top:10px;font-size:12px;opacity:.75">Browser says: <code style="user-select:all">' + glWhy.replace(/[<>&]/g, '') + '</code></p>' : '') +
+    '<p style="margin-top:6px;font-size:12px;opacity:.75">Browser: <code style="user-select:all">' + navigator.userAgent.replace(/[<>&]/g, '') + '</code></p>' +
     '<p style="margin-top:10px;opacity:.75">To check: open <b>chrome://gpu</b> (or edge://gpu). WebGL should say <i>Hardware accelerated</i>.</p>' +
     '<button id="glRetry" style="margin-top:12px;padding:8px 18px;font:inherit;cursor:pointer">Try again</button>';
   $('glRetry').onclick = () => location.reload();
