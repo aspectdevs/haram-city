@@ -1,3 +1,4 @@
+import { Voice } from './voice.js';
 import { G, THREE, hyp, clamp, damp, dampAngle, hit, key, sleep, pointBlocked, rng } from './core.js';
 import { makeHuman, LOOKS, Vehicle, spawnNPC, Actors, lieDown, getUp } from './actors.js';
 import { LM, curbO as curb, curb as curbR, bc, setPhase, makeMarker, groundY } from './world.js';
@@ -1003,7 +1004,9 @@ export const Crew = {
       el.subs.textContent = '';
       if (sp) { const b = document.createElement('b'); b.textContent = sp + ': '; el.subs.appendChild(b); }
       el.subs.appendChild(document.createTextNode(text));
-      await sleep(lineMs(text));
+      // the recorded Kokoro line, through the radio's speaker; the subtitle waits for it
+      if (Voice.has(sp, text)) { const t0 = performance.now(); await Voice.play(sp, text, { phone: true }); if (this.radioTok !== tok) return; await sleep(Math.max(350, 900 - (performance.now() - t0))); }
+      else await sleep(lineMs(text));
     }
     if (this.radioTok === tok) { el.phone.classList.add('hide'); el.subs.textContent = ''; }
   },

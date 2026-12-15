@@ -1,5 +1,6 @@
 import { G, THREE, hit } from './core.js';
 import { HUD } from './hud.js';
+import { Voice } from './voice.js';
 
 // ---------- Cutscenes: letterboxed camera moves with captions ----------
 // shot = { from:[x,y,z], to:[x,y,z], look:[x,y,z], lookTo?:[x,y,z], dur, text?, fov? }
@@ -17,11 +18,12 @@ export function cutscene(shots, o = {}) {
       const s = shots[i];
       cur = { from: v3(s.from), to: v3(s.to || s.from), look: v3(s.look), lookTo: v3(s.lookTo || s.look), dur: s.dur || 4, fov: s.fov || 50, upd: s.onUpdate };
       HUD.cutText(s.text || '');
+      if (s.text && Voice.has('', s.text)) Voice.play('', s.text); // narrated captions
       if (s.onStart) s.onStart();
       return true;
     };
     const cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, cut: true };
-    const finish = () => { G.cutCam = null; HUD.letterbox(false); HUD.cutText(''); G.lock = o.keepLock ? true : wasLock; resolve(); };
+    const finish = () => { Voice.stop(); G.cutCam = null; HUD.letterbox(false); HUD.cutText(''); G.lock = o.keepLock ? true : wasLock; resolve(); };
     next();
     G.waiters.push({
       fn: (dt) => {

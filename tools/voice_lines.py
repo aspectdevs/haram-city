@@ -46,6 +46,10 @@ for f in FILES:
     for m in re.finditer(r"\bthink\(\s*(['\"`])", s):
         t, _ = read_str(s, m.start(1))
         if '${' not in t: lines[('Yusuf*', t)] = f
+    # cutscene captions: shot objects carry dur: then text:, and the narrator reads them
+    for m in re.finditer(r"\bdur:\s*[\d.]+,\s*text:\s*(['\"`])", s):
+        t, _ = read_str(s, m.start(1))
+        if '${' not in t and spoken(t): lines[('', t)] = f
     for m in re.finditer(r"\bnarrate\(\s*\[", s):
         texts, tpl, _ = strings_until_close(s, m.end())
         for t in texts:
