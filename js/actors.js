@@ -603,6 +603,8 @@ function driverGeo(type, look) {
   }
   return (driverCache[key] = mergeGeometries(parts.map(flat)));
 }
+// a seated driver for things that are not Vehicles (the shipment truck), in van-cab coordinates
+export function seatedDriver(look) { const L = { skin: look.skin, top: look.jacket || look.top, hair: look.hair, beard: look.beard, kufi: look.kufi }; return new THREE.Mesh(driverGeo('van', L), cabinMat); }
 // someone sitting astride a bike, hands on the bars, feet on the pegs
 function riderGeo(type, look) {
   const key = 'r' + type + JSON.stringify(look);
@@ -861,8 +863,8 @@ export class Vehicle {
     const g = this.lightMesh.geometry, a = g.attributes.position.array, c = g.attributes.color.array;
     for (let i = 0; i < a.length; i += 3) if (a[i + 2] * endZ > 0 && (!side || a[i] * side > 0)) { c[i] = 0.05; c[i + 1] = 0.05; c[i + 2] = 0.05; }
     g.attributes.color.needsUpdate = true;
-    if (endZ > 0) for (let i = 0; i < 2; i++) if (!side || (i ? 1 : -1) === side) { this.glows[i].userData.broken = true; this.glows[i].visible = false; }
-    if (endZ > 0 && this.glows.every((q) => q.userData.broken)) { this.beam.userData.broken = true; this.beam.visible = false; }
+    if (endZ > 0) for (let i = 0; i < 2; i++) if (this.glows[i] && (!side || (i ? 1 : -1) === side)) { this.glows[i].userData.broken = true; this.glows[i].visible = false; }
+    if (endZ > 0 && this.beam && this.glows.every((q) => q.userData.broken)) { this.beam.userData.broken = true; this.beam.visible = false; }
   }
   // bits of bumper and panel fly off a hard hit
   shed(x, z, dx, dz, imp) {
@@ -1006,6 +1008,12 @@ export class Vehicle {
     for (const w of this.wheels) { w.w.rotation.x += sp; if (w.front) w.piv.rotation.y = this.steer; }
     this.blob.visible = this._near !== false && this.air < 1.2;
   }
+  burnOut() {
+    this.wreck = true; this.hp = 0; this.fireT = null; this.paint.material = burntMat; this.cab.material = burntGlassMat;
+    this.breakLamps(1, 0); this.breakLamps(-1, 0); this.dent(0, 1.6, 0, 0, -1, 0, 10);
+    for (const w of this.wheels) if (Math.random() < 0.35) { w.off = true; w.piv.visible = false; }
+    this.wheelsOff = this.wheels.some((w) => w.off); this.burnT = 0;
+  }
   remove() {
     if (!this.alive) return;
     this.alive = false; scene.remove(this.mesh);
@@ -1072,6 +1080,7 @@ function spawnParked(v, focus, near) {
     if (G.vehicles.some((o) => o !== v && o.alive && hyp(o.pos.x, o.pos.z, sp.x, sp.z) < 8)) continue;
     if (G.npcs.some((n) => hyp(n.pos.x, n.pos.z, sp.x, sp.z) < 6)) continue;
     v.place(sp.x, sp.z, sp.h + (Math.random() < 0.5 ? 0 : Math.PI)); v.kind = 'parked'; v.ai = null; v.mesh.visible = true;
+    if (G.fewCars && !v.wreck) v.burnOut(); // the outbreak: abandoned cars are burnt-out shells
     return true;
   }
   v.place(0, -9999, 0); v.mesh.visible = false;

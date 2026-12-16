@@ -6,12 +6,19 @@ A 3D online co-op game that runs in the browser. No install, no build step.
 
 **Trailers:** [watch the 1-minute trailer](https://aspectdevs.github.io/haram-city/trailer.mp4) · [Velvet Outbreak co-op trailer (30 s)](https://aspectdevs.github.io/haram-city/coop-trailer.mp4) (made with in-game footage, plus AI shots, voices and music from Higgsfield)
 
-Up to six friends meet at the masjid as the Velvet Outbreak spreads through Haram City. Grab a car, a motorbike or a scooter, strap teammates into the trunk to shoot from the back, knock the infected down (they are still people, and the mist cures them at the end), and keep each other alive with dua at the prayer mats.
+Up to six friends meet at the masjid as the Velvet Outbreak spreads through Haram City. Nine chapters of story, each 10 to 20 minutes long: fight floor by floor through apartment blocks, a clinic, a library, a hospital and Rayyan's own tower, and ride a hijacked shipment truck across the city to his warehouse. Knock the infected down (they are still people, and the mist cures them at the end), and keep each other alive with dua at the prayer mats.
 
 The single-player story mode has been removed: the game is multiplayer only now. A lobby of one still works if you want to play alone.
 
 ## Features
 
+- **Nine chapters:** Last Light, Noor Apartments, House Call, Saba's Notes, Cold Storage, The Shipment, Rayyan's Warehouse, On the Air and The King of Nothing. Each chapter is a few parts long; the chapter card only shows when a new chapter starts, and small objective updates in between
+- **Buildings you can go into:** eight buildings with several floors each (up to five), stairwells, rooms, furniture to hide behind, and loot on every floor. Several chapters are about clearing them floor by floor
+- **The shipment truck:** a whole chapter in the back of a hijacked box truck while Muhammad drives the long way to the port. The broken shutter keeps rolling up, the sides have holes to shoot through, and there's a roadblock, a bus to push past and a checkpoint where you mustn't make a sound
+- **Hardly any cars:** no traffic, and most cars are burnt-out wrecks. The crew gets one weak starter car with little fuel, which comes back each chapter if it's destroyed
+- **Fight your way:** press 4 to put the guns away and fight with fists and kicks (or a cricket bat, if you find one) to save ammo. G throws a grenade
+- **Fires:** the infected knock over grills, lamps and gas cans, and the city burns. New fires start while you play, and standing in one hurts
+- A short opening montage shows how people turned, and how the fires started
 - A big procedural city: 18 × 18 blocks (about 1.5 km across). The Old Quarter, downtown, a neon casino strip and the docks sit in the middle, surrounded by the Hills, West Towers, Palm Gardens, the Westside, the South End and the Yards, all ringed by desert and mountains
 - Walk, run and drive. Arcade handling with drifting and a chase camera: sedans, hatchbacks, SUVs, vans, taxis, sports cars, an electric car, motorbikes and electric scooters. Bikes lean into corners, and the rider is a real figure on the seat (in a helmet on the motorbike)
 - Fuel and charge: every vehicle has a tank or a battery, shown under the speedometer with its condition. Only three gas stations in the city (orange on the map), each with pumps and an EV charger: stop under the canopy to fill up or charge
@@ -48,6 +55,8 @@ The single-player story mode has been removed: the game is multiplayer only now.
 | H | Horn |
 | F / click | Punch (tap twice for a combo) |
 | V | Kick |
+| 4 | Put the guns away: fists, or the cricket bat |
+| G | Throw a grenade |
 | B / right mouse | Block |
 | Q | Dodge roll |
 | Tab | Change camera; in a car this includes first-person from the driver's seat |

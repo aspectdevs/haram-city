@@ -1,6 +1,6 @@
 import { G, THREE, clamp, damp, dampAngle, angDiff, axis, key, hit, resolveCircle, rayHit, pointBlocked, hyp } from './core.js';
 import { makeHuman, LOOKS, pushFromCar } from './actors.js';
-import { groundY, roadPos, HALF, CELL, N, PARK } from './world.js';
+import { groundY, surfY, roadPos, HALF, CELL, N, PARK } from './world.js';
 import { HUD } from './hud.js';
 import { Sound } from './audio.js';
 import { People } from './people.js';
@@ -21,11 +21,11 @@ export const Player = {
     this.root.add(this.human.root); this.outfit = n;
     this.human.root.visible = !this.car;
   },
-  teleport(x, z, h = 0) {
+  teleport(x, z, h = 0, y) {
     if (this.car) this.leaveCar(true);
     if (this.plane) { const pl = this.plane; pl.exit(); pl.reset(); }
     this.camT = null; this.jy = this.jv = 0;
-    this.pos.set(x, groundY(x, z), z); this.heading = h; this.vx = this.vz = 0;
+    this.pos.set(x, y === undefined ? groundY(x, z) : y, z); this.heading = h; this.vx = this.vz = 0;
     this.camYaw = h + Math.PI; this.camPitch = 0.28; this.camD = 4.4;
     this.root.position.copy(this.pos); this.root.rotation.y = h;
   },
@@ -66,12 +66,13 @@ export const Player = {
     this.vx = damp(this.vx, mx * vmax, acc, dt); this.vz = damp(this.vz, mz * vmax, acc, dt);
     this.pos.x += this.vx * dt; this.pos.z += this.vz * dt;
     resolveCircle(this.pos, 0.35);
-    for (const v of G.vehicles) pushFromCar(this.pos, v, 0.35);
+    for (const v of G.vehicles) if (v.alive !== false) pushFromCar(this.pos, v, 0.35);
     for (const n of G.npcs) {
       const dx = this.pos.x - n.pos.x, dz = this.pos.z - n.pos.z, d = Math.hypot(dx, dz);
       if (d < 0.7 && d > 1e-4) { this.pos.x = n.pos.x + (dx / d) * 0.7; this.pos.z = n.pos.z + (dz / d) * 0.7; }
     }
-    this.pos.y = damp(this.pos.y, groundY(this.pos.x, this.pos.z), 18, dt);
+    if (this.cargo) this.cargo.hold(this); // standing in the back of the box truck: it carries you
+    else { const fy = surfY(this.pos.x, this.pos.z, this.pos.y); this.pos.y = fy > this.pos.y ? damp(this.pos.y, fy, 22, dt) : Math.max(fy, this.pos.y - Math.max(0.12, (this.pos.y - fy) * 9) * dt * 2.2); }
     this.speed = Math.hypot(this.vx, this.vz);
     this.root.position.copy(this.pos); this.root.position.y += this.jy; this.root.rotation.y = this.heading;
     this.human.anim(this.jy > 0 ? 0 : this.speed, dt);
@@ -314,10 +315,11 @@ export const Player = {
       // over-the-shoulder offset (tight over the right shoulder when aiming)
       const so = s0 + (0.72 - s0) * a, sx = Math.cos(this.camYaw) * so, sz = -Math.sin(this.camYaw) * so;
       tx = this.pos.x - sx; ty = this.pos.y + 1.55 + this.jy * 0.5; tz = this.pos.z - sz;
+      if (this.cargo) { dist = Math.min(dist, 1.5 + 0.3 * (1 - a)); fov = Math.max(fov, 66 - 18 * a); } // inside the truck: close over the shoulder
     }
     if (!this.camT) this.camT = new THREE.Vector3(tx, ty, tz);
     const tr = this.car ? 14 : 16;
-    this.camT.set(damp(this.camT.x, tx, tr, dt), damp(this.camT.y, ty, 10, dt), damp(this.camT.z, tz, tr, dt));
+    if (this.cargo) this.camT.set(tx, ty, tz); else this.camT.set(damp(this.camT.x, tx, tr, dt), damp(this.camT.y, ty, 10, dt), damp(this.camT.z, tz, tr, dt));
     tx = this.camT.x; ty = this.camT.y; tz = this.camT.z;
     const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
     const dx = Math.sin(this.camYaw) * cp, dy = sp, dz = Math.cos(this.camYaw) * cp;
@@ -328,7 +330,7 @@ export const Player = {
     // walls pull in fast; otherwise follow the (already smooth) aim distance closely, both ways
     this.camD = wall && want < this.camD ? (this.camD - want > 2.5 ? damp(this.camD, want, 30, dt) : damp(this.camD, want, 18, dt)) : damp(this.camD, want, aimCam ? 14 : 3, dt);
     let px = tx + dx * this.camD, py = ty + dy * this.camD, pz = tz + dz * this.camD;
-    py = Math.max(py, groundY(px, pz) + 0.4);
+    py = Math.max(py, surfY(px, pz, ty - 1.4) + 0.4);
     if (this.shake > 0) { px += (Math.random() - 0.5) * this.shake * 0.4; py += (Math.random() - 0.5) * this.shake * 0.4; this.shake = Math.max(0, this.shake - dt * 2.5); }
     cam.position.set(px, py, pz); cam.lookAt(tx, ty + 0.2, tz);
     this.setFov(fov, aimCam && this.aimE > 0.01 && this.aimE < 0.99 ? dt * 6 : dt);

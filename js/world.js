@@ -1,5 +1,6 @@
 import { G, THREE, mat, canvasTex, colliders, clamp, lerp, rng, pick, angDiff, tint } from './core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Interiors, SITE_AT } from './interiors.js';
 
 // ---------- City layout ----------
 export const N = 24, CELL = 80, ROAD = 16, HALF = (N * CELL) / 2, LANE = 4, SEA_X = HALF + 24, PARK = 6.6;
@@ -55,6 +56,8 @@ export function onBlock(x, z) {
   return lx > ROAD / 2 && lx < CELL - ROAD / 2 && lz > ROAD / 2 && lz < CELL - ROAD / 2;
 }
 export const groundY = (x, z) => (onBlock(x, z) ? 0.25 : 0);
+// inside a building, the floor you are standing on (stairs and upper storeys); y is your current height
+export const surfY = (x, z, y) => { const g = groundY(x, z); return Interiors.list.length ? Interiors.surf(x, z, y === undefined ? g : y, g) : g; };
 export function curb(bx, bz, side, off = 0) {
   const k = bc(bx, bz);
   if (side === 'n') return { x: k.x + off, z: k.z - 40 + PARK, h: Math.PI / 2 };
@@ -1108,6 +1111,8 @@ export function buildWorld(sc, progress) {
   for (let bx = 0; bx < N; bx++) for (let bz = 0; bz < N; bz++) {
     const d = district(bx, bz), k = bc(bx, bz), cust = CUSTOM[bx + ',' + bz];
     (d === 'park' ? walks.grass : d === 'old' ? walks.sand : walks.con).push(k);
+    const site = SITE_AT[bx + ',' + bz];
+    if (site) { Interiors.build(site, k, scene); streetProps(bx, bz, k, d); mapData.landmarks.push({ x: site.center.x, z: site.center.z, label: site.name.split(' ')[0], c: '#e0b04a' }); continue; }
     if (d === 'park') { genPark(bx, bz, k); streetProps(bx, bz, k, d); continue; }
     if (cust && cust.whole) { cust.build(k); streetProps(bx, bz, k, d); continue; }
     if (d === 'old') genOld(k, cust && cust.skip);
@@ -1303,8 +1308,8 @@ export function makeMarker() {
   let r0 = 3;
   return {
     g, get visible() { return g.visible; },
-    set(x, z, r, color) {
-      r0 = r; g.position.set(x, groundY(x, z) + 0.05, z); beam.scale.set(r * 0.7, 36, r * 0.7);
+    set(x, z, r, color, y) {
+      r0 = r; g.position.set(x, (y === undefined ? groundY(x, z) : y) + 0.05, z); beam.scale.set(r * 0.7, 36, r * 0.7);
       ringMat.color.set(color).multiplyScalar(1.6); beamMat.color.set(color).multiplyScalar(1.4); arrowMat.color.set(color);
       const small = r < 2; beam.visible = !small; arrow.visible = small; beamMat.opacity = r > 5 ? 0.42 : 0.32;
       g.visible = true;

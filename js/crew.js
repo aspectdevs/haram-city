@@ -11,6 +11,9 @@ import { Net, cleanText } from './net.js';
 import { cutscene } from './cutscene.js';
 import { Outbreak, GUNS, TOWER, lookFor, KIND } from './outbreak.js';
 import { arm, disarm, holdGun, crateMesh, lootIcon, lootBeam } from './gear.js';
+import { Interiors, SITE } from './interiors.js';
+import { Truck } from './truck.js';
+import { Fires } from './fires.js';
 
 // ---------- Crew mode: the online co-op story "Velvet Outbreak" ----------
 // The host runs the story and the infected; everyone else follows the host's messages.
@@ -43,6 +46,19 @@ function places() {
   PL.park = bc(7, 12);
   PL.zaid = curbR(12, 19, 'n', 0);
   G.mosqueSpot = off(LM.mosque, 3, 4);
+  // the buildings you go into
+  const door = (id) => ({ ...SITE[id].doorOut }), top = (id) => Interiors.topFloor(id);
+  const inside = (id, f, u, v) => { const q = SITE[id], w = q.toW(q.W * u, q.D * v); return { x: w.x, z: w.z, y: q.floorY(f) }; };
+  PL.starter = curbR(11, 13, 'w', 12);
+  PL.apts = door('apts'); PL.huda = top('apts'); PL.lobby = inside('apts', 0, 0, 0.3);
+  PL.clinicDoor = door('clinic'); PL.clinic = top('clinic'); PL.clinicIn = inside('clinic', 0, 0, 0.3);
+  PL.libDoor = door('library'); PL.reading = top('library');
+  PL.hospDoor = door('hospital'); PL.generator = inside('hospital', 0, -0.25, 0.75);
+  PL.depot = door('depot'); PL.depotIn = inside('depot', 0, 0, 0.5);
+  PL.warehouse = door('warehouse'); { const q = SITE.warehouse, w = q.toW(0, q.D + 6); PL.dock = { x: w.x, z: w.z }; }
+  PL.relay = door('relay');
+  PL.yard = door('hq'); PL.boss = { ...top('hq'), site: 'hq' }; { const w = SITE.hq.toW(9, -10); PL.vanSpot = { x: w.x, z: w.z }; const b = SITE.hq.toW(-3, -4); PL.bombOut = { x: b.x, z: b.z }; }
+  PL.notes = [curbR(13, 8, 'w', -10), curbR(13, 9, 'n', 0), door('library')];
 }
 // pickups for "collect" objectives, spread along the streets of a district (same for everyone)
 const AREAS = { oldq: [9, 12, 12, 15], port: [21, 23, 7, 13], west: [0, 3, 10, 15] };
@@ -57,119 +73,239 @@ function areaItems(area, count, seed) {
   return out;
 }
 
-// ---- the story: about an hour or two for a full crew ----
+// ---- the story: nine chapters, each a few parts long (10 to 20 minutes a chapter) ----
+// ch: the chapter number. The big title card and CHAPTER COMPLETE only show when the chapter changes.
 // sac: Muhammad can come back and save the crew during this part, if they are all about to go down.
 // alt: lines to use instead once Muhammad is gone (Zaid takes over the radio).
+export const CHAPTERS = ['', 'Last Light', 'Noor Apartments', 'House Call', "Saba's Notes", 'Cold Storage', 'The Shipment', "Rayyan's Warehouse", 'On the Air', 'The King of Nothing'];
+const OUT = { max: 8, rate: 2.4, runners: 0.1 }; // a few in the streets while the fight is inside
 const STEPS = [
+  // ===== 1 · LAST LIGHT =====
   {
-    title: 'Last Light', phase: 'plague', cut: 'intro', type: 'horde', where: 'mosque', need: (n) => 14 + 6 * n, guide: 'spawn',
+    ch: 1, title: 'Hold the Masjid', phase: 'plague', cut: 'intro', type: 'horde', where: 'mosque', need: (n) => 22 + 8 * n, guide: 'spawn',
     text: 'Hold the masjid with Muhammad · knock down the infected', dir: { max: 14, rate: 1.3, runners: 0.08, at: 'mosque', rMin: 30, rMax: 55 },
     tips: [
       [1.5, [['Muhammad', "Salaam! You made it. I'm Muhammad, Karim's son. From the bakery."], ['Muhammad', "Stick with me tonight. I'll show you how this works."]]],
-      [13, [['Muhammad', 'Hold right click to aim, left click to shoot. 1, 2 and 3 switch guns, R reloads. Out of bullets? Your fists still work: click to punch, V to kick.']]],
-      [28, [['Muhammad', "And remember: they're not monsters. They're our neighbours. Knock them down. Don't give up on them."]]],
+      [14, [['Muhammad', 'Right click to aim, left click to shoot. 1, 2 and 3 switch guns, R reloads.']]],
+      [30, [['Muhammad', 'Want to save bullets? Press 4 and fight with your hands. Click to punch, V to kick. G throws a grenade.']]],
+      [48, [['Muhammad', "And remember: they're not monsters. They're our neighbours. Knock them down. Don't give up on them."]]],
     ],
-    after: [['Muhammad', 'Alhamdulillah. The doors held.'], ['Muhammad', 'We need supplies before we go anywhere. The shops in the Old Quarter left crates out on the street.']],
+    after: [['Muhammad', 'Alhamdulillah. The doors held.'], ['Muhammad', 'We need medicine and food before anyone else gets here. The shops in the Old Quarter left crates out on the street.']],
   },
   {
-    title: 'Stock Up', phase: 'plague', type: 'collect', area: 'oldq', count: (n) => 5 + n, item: 'crate', text: 'Grab the supply crates around the Old Quarter',
-    dir: { max: 14, rate: 1.2, runners: 0.12 },
+    ch: 1, title: 'Stock Up', phase: 'plague', type: 'collect', area: 'oldq', count: (n) => 6 + n, item: 'crate', text: 'Grab the supply crates around the Old Quarter',
+    dir: { max: 16, rate: 1.1, runners: 0.12 },
     tips: [
-      [2, [['Muhammad', 'Orange rings are guns, yellow is ammo, green is medkits. They come back after a while.']]],
-      [16, [['Muhammad', 'See the teal beams? Prayer mats. If one of us goes down, stand on a mat and hold E to make dua for them.']]],
-      [32, [['Muhammad', 'T to chat. X pings the map, so everyone knows where to go.']]],
+      [2, [['Muhammad', 'Orange rings are guns, yellow is ammo, green is medkits, red is grenades. Most of the good stuff is inside the buildings.']]],
+      [18, [['Muhammad', 'See the teal beams? Prayer mats. If one of us goes down, stand on a mat and hold E to make dua for them.']]],
+      [36, [['Muhammad', 'Watch the fires. The infected knock things over without knowing it. Do not stand in them.']]],
+      [56, [['Muhammad', 'T to chat. X pings the map, so everyone knows where to go.']]],
     ],
-    after: [['Muhammad', 'That should keep us going.'], ['Muhammad', 'Dr. Saba at the Old Quarter clinic was working on a cure. A mist. If anyone can fix this, it is her.']],
+    after: [['Muhammad', 'People saw our lights. Families are on their way to the masjid right now.'], ['Muhammad', 'We keep the doors open until they are inside.']],
   },
   {
-    title: 'House Call', phase: 'plague', type: 'reach', where: 'clinic', text: "Fight your way to Dr. Saba's clinic", r: 9,
-    dir: { max: 16, rate: 1.1, runners: 0.18 }, endCut: 'clinic', guide: 'leave',
-    tips: [
-      [2, [['Muhammad', 'Take a car if you want. Every car seats six: four inside, and two strapped into the trunk.']]],
-      [14, [['Muhammad', "In the trunk you face backwards and shoot anything chasing the car. Walk up behind a crewmate's car and press E."]]],
-      [28, [['Muhammad', 'Tab changes your camera. Driver seat, hood, chase. Try them.']]],
-    ],
-    after: [['Dr. Saba (recording)', "If you're watching this, Rayyan has taken the cure. And me with it."], ['Dr. Saba (recording)', 'There is only one mist bomb. It has to go off from the water tower in the central park, the highest point in the city.'], ['Dr. Saba (recording)', "I made one prototype. A single canister. I left it at Karim's bakery, for Karim. It only works up close, opened by hand."], ['Dr. Saba (recording)', "Muhammad... I'm so sorry. Your father was my first patient. He's one of them."], ['Muhammad', '...Baba?'], ['Muhammad', "The canister. I'm going to the bakery. I'm going to find him."], ['Muhammad', "Her notes will be at her lab downtown. Go. I'll be on the radio, I promise."]],
+    ch: 1, title: 'Open Doors', phase: 'plague', type: 'hold', where: 'mosque', r: 26, time: 120, text: 'Keep the masjid doors open until the families are inside',
+    dir: { max: 24, rate: 0.6, runners: 0.2, at: 'mosque', rMin: 28, rMax: 52 },
+    radio: [['Imam Yusuf', 'Bring them in! Old ones first, then the children. There is room for everyone.']],
+    after: [['Imam Yusuf', 'Everyone is inside. May Allah reward you.'], ['Muhammad', "There's one car left that still runs. Baba's old delivery car, behind the shops. Low on fuel, and it coughs. But it's ours."]],
   },
   {
-    title: "Saba's Notes", phase: 'plague', type: 'route', route: 'notes', r: 11, sac: true, text: "Follow Dr. Saba's notes across Downtown",
+    ch: 1, title: "Baba's Car", phase: 'plague', type: 'reach', where: 'starter', r: 6, text: "Find Karim's old delivery car by the shops", starter: true,
+    dir: { max: 16, rate: 1.1, runners: 0.15 },
+    after: [['Muhammad', "Be gentle with it. It can't take many hits, and there's barely any fuel. The gas stations still pump if you find one."], ['Muhammad', 'Wait. My phone. Aunt Huda, from Noor Apartments. She is still in there.']],
+  },
+  // ===== 2 · NOOR APARTMENTS =====
+  {
+    ch: 2, title: 'Noor Apartments', phase: 'plague', type: 'reach', where: 'apts', r: 7, text: 'Get to Noor Apartments',
+    dir: { max: 16, rate: 1, runners: 0.16 },
+    radio: [['Aunt Huda', "Muhammad? It's Aunt Huda. I'm on the top floor. They're in the stairwell, I can hear them on the stairs."], ['Muhammad', "Stay where you are, Auntie. We're coming up."]],
+    after: [['Muhammad', 'Every floor, every room. We go up together. The stairs are at the back.']],
+  },
+  {
+    ch: 2, title: 'Floor by Floor', phase: 'plague', type: 'clear', site: 'apts', per: (n) => 4 + n, text: 'Clear Noor Apartments floor by floor',
+    dir: OUT,
+    tips: [[6, [['Muhammad', "Tight rooms. Shotguns are good in here. Or your fists, if you're brave."]]], [40, [['Muhammad', 'Check behind the counters. People hide things.']]]],
+    after: [['Aunt Huda', "I hear you! I'm behind the sofa. Don't shoot the sofa!"]],
+  },
+  {
+    ch: 2, title: 'Aunt Huda', phase: 'plague', type: 'reach', where: 'huda', r: 4, text: 'Find Aunt Huda on the top floor', endCut: 'huda',
+    dir: OUT,
+    after: [['Aunt Huda', "My neighbours left medicine in their flats. Take it. Someone will need it more than me."], ['Muhammad', "Then we take you to the masjid, Auntie. You're not staying here."]],
+  },
+  {
+    ch: 2, title: 'Neighbours', phase: 'plague', type: 'collect', site: 'apts', count: (n) => 3 + n, item: 'crate', text: "Collect the medicine boxes in the neighbours' flats",
+    dir: { ...OUT, site: 'apts', max: 10, rate: 3 },
+    after: [['Muhammad', "They heard all that shooting. They're coming in through the lobby."]],
+  },
+  {
+    ch: 2, title: 'The Lobby', phase: 'plague', type: 'hold', where: 'lobby', r: 12, time: 90, text: 'Hold the lobby while Aunt Huda gets out the back',
+    dir: { max: 24, rate: 0.55, runners: 0.25, at: 'apts', rMin: 24, rMax: 46 },
+    after: [['Aunt Huda', "I'm out! I'm going to the masjid. Muhammad, go and see Dr. Saba at the clinic. She was working on something. A cure."]],
+  },
+  // ===== 3 · HOUSE CALL =====
+  {
+    ch: 3, title: 'House Call', phase: 'plague', type: 'reach', where: 'clinicDoor', r: 7, text: "Get to Dr. Saba's clinic",
+    dir: { max: 16, rate: 1, runners: 0.18 },
+    radio: [['Muhammad', "The clinic is just south of here. If the car's still alive, use it. If not, run."]],
+    after: [['Muhammad', 'The lights are off. The door is open. Not good.']],
+  },
+  {
+    ch: 3, title: 'Waiting Room', phase: 'plague', type: 'clear', site: 'clinic', per: (n) => 5 + n, text: 'Clear the clinic',
+    dir: OUT,
+    tips: [[8, [['Muhammad', "Some of these are her patients. Knock them down gently. The cure is for them too."]]]],
+    after: [['Muhammad', 'Her office is upstairs. Come on.']],
+  },
+  {
+    ch: 3, title: 'The Recording', phase: 'plague', type: 'reach', where: 'clinic', r: 4, text: "Find Dr. Saba's office upstairs", endCut: 'clinic',
+    dir: OUT,
+    after: [['Dr. Saba (recording)', "If you're watching this, Rayyan has taken the cure. And me with it."], ['Dr. Saba (recording)', 'There is only one mist bomb. It has to go off from the water tower in the central park, the highest point in the city.'], ['Dr. Saba (recording)', "My notes are in the Central Library. Top floor, the reading room. Rayyan doesn't read, so that is where I hid them."]],
+  },
+  {
+    ch: 3, title: 'They Heard Us', phase: 'plague', type: 'hold', where: 'clinicIn', r: 12, time: 100, text: 'Hold the clinic. They followed the noise',
+    dir: { max: 26, rate: 0.5, runners: 0.28, at: 'clinicDoor', rMin: 24, rMax: 48 }, guide: 'leave',
+    radio: [['Muhammad', "That recording was loud. They're all coming. Hold the doors!"]],
+    after: [['Muhammad', "Baba made her a canister. A tiny one. It's at the bakery. I'll get it and meet you at the library."], ['Muhammad', "Don't wait for me. Go."]],
+  },
+  // ===== 4 · SABA'S NOTES =====
+  {
+    ch: 4, title: "Saba's Notes", phase: 'plague', type: 'route', route: 'notes', r: 11, text: "Follow Dr. Saba's trail to the Central Library",
     dir: { max: 18, rate: 1, runners: 0.22 },
-    radio: [['Muhammad', "I'm at the bakery. The door's been kicked in. Baba isn't here... but the canister is. I've got it."], ['Muhammad', 'Keep moving. Her lab first, then the library, then the hospital.']],
-    after: [['Muhammad', 'The hospital freezer! She kept the cure samples cold. If the power dies, we lose them.']],
-    alt: { after: [['Zaid', 'The hospital freezer. Her samples are in there. If the power dies, we lose them.']] },
+    radio: [['Muhammad', "I'm at the bakery. The door's been kicked in. Baba isn't here... but the canister is. I've got it."], ['Muhammad', 'Her lab first, then the library. I will catch up.']],
+    after: [['Muhammad', 'The library. Four floors. Her notes are at the very top.']],
   },
   {
-    title: 'Cold Storage', phase: 'plague', type: 'hold', where: 'hospital', r: 24, time: 90, sac: true, text: 'Hold the hospital while the generator restarts the freezer',
-    dir: { max: 26, rate: 0.6, runners: 0.3, at: 'hospital', rMin: 28, rMax: 52 },
-    after: [['Muhammad', "Samples are safe. Her notes say the bomb needs canisters, and Rayyan shipped them east. To the new container port."]],
-    alt: { after: [['Zaid', 'Samples are safe. Her notes say the bomb needs canisters from the container port in the east.']] },
+    ch: 4, title: 'Quiet Please', phase: 'plague', type: 'clear', site: 'library', per: (n) => 3 + n, text: 'Clear the Central Library, all four floors',
+    dir: OUT,
+    tips: [[10, [['Muhammad', "Use the shelves as cover. And don't throw grenades near the books. Please."]]], [60, [['Muhammad', 'Keep going up. The stairs are at the back of every floor.']]]],
+    after: [['Muhammad', 'The reading room. Find her desk.']],
   },
   {
-    title: 'Container Port', phase: 'plague', type: 'reach', where: 'port', r: 16, sac: true, text: 'Get to the container port on the east side of the city',
-    dir: { max: 18, rate: 0.95, runners: 0.28 },
-    radio: [['Muhammad', "It's a long way. Put two in the trunk and shoot whatever follows you."]],
-    after: [['Muhammad', 'Look for crates with a green cross. Rayyan hid the canisters among the containers.']],
-    alt: { radio: [['Zaid', "Long drive. Put two in the trunk and shoot whatever follows."]], after: [['Zaid', 'Crates with a green cross. The canisters are in the container yards.']] },
+    ch: 4, title: 'Reading Room', phase: 'plague', type: 'reach', where: 'reading', r: 5, text: 'Find Dr. Saba\'s notes in the reading room on the top floor',
+    dir: OUT,
+    after: [['Muhammad', "Pages and pages. I'm photographing everything. Give me two minutes."]],
   },
   {
-    title: 'Canisters', phase: 'plague', type: 'collect', area: 'port', count: (n) => 4 + n, item: 'canister', sac: true, text: 'Find the mist canisters in the container yards',
-    dir: { max: 22, rate: 0.8, runners: 0.3 },
-    after: [['Muhammad', "That's all of them. Now people need to know a cure is coming."], ['Muhammad', 'There is an old radio mast in the west suburbs. Fix it and we can reach every survivor in the city.']],
-    alt: { after: [['Zaid', "That's all of them. There's a radio mast in the west suburbs. Fix it and every survivor hears there's a cure."]] },
+    ch: 4, title: 'Two Minutes', phase: 'plague', type: 'hold', where: 'reading', r: 14, time: 120, text: 'Hold the reading room while Muhammad photographs the notes',
+    dir: { ...OUT, site: 'library', max: 18, rate: 1.4 },
+    after: [['Muhammad', "Got it. Her cure samples are in the freezer at City Hospital, right next door. If the power dies, they're gone."]],
+  },
+  // ===== 5 · COLD STORAGE =====
+  {
+    ch: 5, title: 'Cold Storage', phase: 'plague', type: 'reach', where: 'hospDoor', r: 8, text: 'Get into City Hospital',
+    dir: { max: 18, rate: 0.95, runners: 0.24 },
+    after: [['Muhammad', 'The emergency lights are already flickering. We need to move fast.']],
   },
   {
-    title: 'The Long Way Round', phase: 'plague', type: 'route', route: 'west', r: 14, sac: true, text: 'Cross the whole city to the west suburbs',
-    dir: { max: 20, rate: 0.85, runners: 0.3 },
-    after: [['Muhammad', 'The mast needs fuses. The houses around it should have some.']],
-    alt: { after: [['Zaid', 'The mast needs fuses. Check the houses around it.']] },
+    ch: 5, title: 'Wards', phase: 'plague', type: 'clear', site: 'hospital', per: (n) => 4 + n, text: 'Clear the hospital wards',
+    dir: OUT,
+    tips: [[12, [['Muhammad', "Nurses. Doctors. Patients. They stayed to help people. Don't forget that."]]]],
+    after: [['Muhammad', "The generator's dead. It needs fuses. There should be spares on every floor."]],
   },
   {
-    title: 'Fuses', phase: 'plague', type: 'collect', area: 'west', count: (n) => 3 + n, item: 'fuse', sac: true, text: 'Find the fuses around the west suburbs',
+    ch: 5, title: 'Fuses', phase: 'plague', type: 'collect', site: 'hospital', count: (n) => 3 + n, item: 'fuse', text: 'Find spare fuses around the hospital',
+    dir: { ...OUT, site: 'hospital', max: 10, rate: 3 },
+    after: [['Muhammad', "Fuses in. It's going to be loud. Everything for a mile will hear it."]],
+  },
+  {
+    ch: 5, title: 'Generator', phase: 'plague', type: 'hold', where: 'generator', r: 14, time: 150, text: 'Hold the generator room while the freezer cools down',
+    dir: { max: 28, rate: 0.5, runners: 0.3, at: 'hospDoor', rMin: 26, rMax: 50 },
+    after: [['Muhammad', "Samples are safe. Her notes say the bomb needs canisters, and Rayyan has them in his warehouse at the port."], ['Muhammad', "His trucks bring them there every night from his depot. We can't fight our way through the port. But we can ride in."]],
+  },
+  // ===== 6 · THE SHIPMENT =====
+  {
+    ch: 6, title: 'The Shipment', phase: 'plague', type: 'reach', where: 'depot', r: 9, text: 'Get to Rayyan Logistics in the south-east',
+    dir: { max: 18, rate: 1, runners: 0.26 },
+    radio: [['Muhammad', 'One truck leaves tonight. We take it, I drive, you ride in the back. Nobody at the port looks twice at his own truck.']],
+    after: [["Rayyan's man", 'Who is that? Hey! Nobody comes in here!']],
+  },
+  {
+    ch: 6, title: 'Guards', phase: 'plague', type: 'clear', site: 'depot', per: (n) => 6 + n, goons: 3, text: "Knock out Rayyan's men guarding the truck",
+    dir: OUT,
+    tips: [[4, [['Muhammad', "Rayyan's men aren't infected. Just knock them out. Fists work fine."]]]],
+    after: [['Muhammad', "The keys. Let's go."]],
+  },
+  {
+    ch: 6, title: 'The Long Way to the Port', phase: 'plague', cut: 'hijack', type: 'truck', text: 'Ride to the port in the back of the truck', endCut: 'arrive',
+    after: [['Muhammad', "We're in. Canisters are somewhere in this warehouse. Quietly, if you can. Loudly, if you can't."]],
+  },
+  // ===== 7 · RAYYAN'S WAREHOUSE =====
+  {
+    ch: 7, title: "Rayyan's Warehouse", phase: 'plague', type: 'clear', site: 'warehouse', per: (n) => 6 + n, goons: 2, text: 'Clear the warehouse, both floors', sac: true,
+    dir: OUT,
+    tips: [[10, [['Muhammad', 'Use the containers for cover. Rayyan stores everything here, even people he used to call friends.']]]],
+    after: [['Muhammad', 'The canisters have a green band. Find all of them.']],
+  },
+  {
+    ch: 7, title: 'Canisters', phase: 'plague', type: 'collect', site: 'warehouse', count: (n) => 4 + n, item: 'canister', text: 'Find the mist canisters in the warehouse', sac: true,
+    dir: { ...OUT, site: 'warehouse', max: 12, rate: 2.5 },
+    after: [['Muhammad', "That's all of them. A boat is waiting at the dock behind the warehouse. Zaid sent it."]],
+  },
+  {
+    ch: 7, title: 'The Dock', phase: 'plague', type: 'reach', where: 'dock', r: 10, text: 'Get the canisters to the dock behind the warehouse', sac: true,
     dir: { max: 22, rate: 0.8, runners: 0.32 },
-    after: [['Muhammad', 'Get them into the mast and hold it while it warms up.']],
-    alt: { after: [['Zaid', 'Fuses in. Hold the mast while it warms up.']] },
   },
   {
-    title: 'On the Air', phase: 'plague', type: 'hold', where: 'mast', r: 24, time: 80, sac: true, text: 'Hold the radio mast while the broadcast goes out',
-    dir: { max: 30, rate: 0.5, runners: 0.36, at: 'mast', rMin: 28, rMax: 52 },
-    radio: [['Muhammad', 'To anyone listening: stay inside. Lock your doors. There is a cure, and it is coming.']],
-    after: [['Muhammad', '...It worked. People are answering. Families. Kids.'], ['Muhammad', "Head for the park. I'll meet you there. I've still got the canister."]],
-    alt: { radio: [['Zaid', 'To anyone listening: stay inside. Lock your doors. There is a cure, and it is coming.']], after: [['Zaid', "It worked. People are answering. Come to the ambulance station in the south."]] },
+    ch: 7, title: 'Surrounded', phase: 'plague', type: 'last', where: 'dock', r: 30, time: 60, sac: true, skipIfSac: true, text: 'Survive',
+    dir: { max: 40, rate: 0.22, runners: 0.6, at: 'dock', rMin: 18, rMax: 40 },
+    radio: [['Muhammad', "Too many! I'm coming to you! Just hold on!"]],
   },
+  // ===== 8 · ON THE AIR =====
   {
-    title: 'Surrounded', phase: 'plague', type: 'last', where: 'park', r: 30, time: 75, sac: true, skipIfSac: true, text: 'Survive',
-    dir: { max: 40, rate: 0.22, runners: 0.6, at: 'park', rMin: 18, rMax: 40 },
-    radio: [['Muhammad', "I'm close! Hold on! Just hold on!"]],
-  },
-  {
-    title: 'For Muhammad', phase: 'plague2', type: 'reach', where: 'zaid', r: 14, text: 'Meet Zaid at the ambulance station in the south',
+    ch: 8, title: 'For Muhammad', phase: 'plague2', type: 'reach', where: 'zaid', r: 14, text: 'Meet Zaid at the ambulance station in the south',
     dir: { max: 18, rate: 1, runners: 0.3 },
     radio: [['Zaid', "This is Zaid. I'm a paramedic. I heard all of it on the radio."], ['Zaid', 'Muhammad told me about you. He wanted you to finish this. Come to the ambulance station.']],
-    after: [['Zaid', "Rayyan has Dr. Saba and the mist bomb in his compound in the Yards."], ['Zaid', "I've got bolt cutters and an ambulance. Let's end this."]],
+    after: [['Zaid', 'People are hiding all over the city. They need to know a cure is coming, or they will open their doors to the wrong people.'], ['Zaid', 'There is an old relay station in the west suburbs, with a radio mast. Fix it, and every radio in the city hears us.']],
   },
   {
-    title: 'The Yards', phase: 'plague2', type: 'reach', where: 'yard', text: "Get to Rayyan's compound in the Yards", r: 14,
-    dir: { max: 18, rate: 1, runners: 0.28 }, endCut: 'gate',
+    ch: 8, title: 'The Long Way Round', phase: 'plague2', type: 'route', route: 'west', r: 14, text: 'Cross the whole city to the west suburbs',
+    dir: { max: 20, rate: 0.85, runners: 0.3 },
+    after: [['Zaid', "The relay station. Two floors. Rayyan's people took it over to listen to everyone."]],
   },
   {
-    title: 'The Gate', phase: 'plague2', type: 'hold', where: 'yard', r: 26, time: 60, text: 'Hold them off while Zaid cuts the lock',
-    dir: { max: 28, rate: 0.5, runners: 0.34, at: 'yard', rMin: 28, rMax: 52 },
-    radio: [['Zaid', 'Give me sixty seconds on this chain. Keep them off me!']],
-    after: [['Zaid', "We're in! Rayyan's in the yard. Be careful."]],
+    ch: 8, title: 'Relay Station', phase: 'plague2', type: 'clear', site: 'relay', per: (n) => 5 + n, goons: 1, text: 'Clear the west relay station',
+    dir: OUT,
+    after: [['Zaid', 'They pulled the fuses out of everything. They must still be in the building.']],
   },
   {
-    title: 'The King of Nothing', phase: 'plague2', cut: 'rayyan', type: 'boss', where: 'boss', text: 'Take down Rayyan and his men',
-    dir: { max: 8, rate: 2.6, runners: 0.2 }, endCut: 'fall',
+    ch: 8, title: 'Fuses', phase: 'plague2', type: 'collect', site: 'relay', count: (n) => 3 + n, item: 'fuse', text: 'Find the fuses inside the relay station',
+    dir: { ...OUT, site: 'relay', max: 10, rate: 3 },
+    after: [['Zaid', 'Fuses in. Now hold the mast while it warms up.']],
+  },
+  {
+    ch: 8, title: 'On the Air', phase: 'plague2', type: 'hold', where: 'mast', r: 24, time: 120, text: 'Hold the radio mast while the broadcast goes out',
+    dir: { max: 30, rate: 0.5, runners: 0.36, at: 'mast', rMin: 28, rMax: 52 },
+    radio: [['Zaid', 'To anyone listening: stay inside. Lock your doors. There is a cure, and it is coming. This is for Muhammad, the baker\'s son.']],
+    after: [['Zaid', 'People are answering. Families. Kids.'], ['Zaid', 'And one more. Dr. Saba is alive. Rayyan is keeping her at the top of Rayyan Holdings, with the bomb.']],
+  },
+  // ===== 9 · THE KING OF NOTHING =====
+  {
+    ch: 9, title: 'Rayyan Holdings', phase: 'plague2', type: 'reach', where: 'yard', r: 12, text: 'Get to the Rayyan Holdings tower', endCut: 'gate',
+    dir: { max: 18, rate: 1, runners: 0.3 },
+  },
+  {
+    ch: 9, title: 'The Gate', phase: 'plague2', type: 'hold', where: 'yard', r: 22, time: 75, text: 'Hold them off while Zaid cuts the chains on the door',
+    dir: { max: 28, rate: 0.5, runners: 0.34, at: 'yard', rMin: 26, rMax: 50 },
+    radio: [['Zaid', 'Give me a minute on this chain. Keep them off me!']],
+    after: [['Zaid', "We're in! Five floors. He's at the top. Be careful."]],
+  },
+  {
+    ch: 9, title: 'Five Floors', phase: 'plague2', type: 'clear', site: 'hq', per: (n) => 3 + n, goons: 2, text: 'Fight your way up Rayyan Holdings',
+    dir: OUT,
+    tips: [[10, [['Zaid', 'His men are on every floor. Use grenades if you have them.']]]],
+  },
+  {
+    ch: 9, title: 'The King of Nothing', phase: 'plague2', cut: 'rayyan', type: 'boss', where: 'boss', text: 'Take down Rayyan and his men',
+    dir: { max: 6, rate: 3, runners: 0.2, site: 'hq' }, endCut: 'fall',
     after: [['Rayyan', 'You think I wanted money? I took Velvet X first. I wanted to feel like a king.'], ['Rayyan', 'The bomb was never for sale. It was for me. I was too scared to share it.'], ['Rayyan', 'Take it. Get it to the tower. ...Tell my mother I tried.'], ['Dr. Saba', "Go! I'll stay with him. If you make it, the mist will reach us here too."]],
   },
   {
-    title: 'Six Seats', phase: 'plague2', type: 'carry', where: 'tower', r: 16, text: "Get the mist bomb to the water tower · Zaid's ambulance seats six",
+    ch: 9, title: 'Six Seats', phase: 'plague2', type: 'carry', where: 'tower', r: 16, text: "Get the mist bomb to the water tower · Zaid's ambulance seats six",
     dir: { max: 22, rate: 0.75, runners: 0.4 }, endCut: 'tower',
-    radio: [['Zaid', 'Take my ambulance, it seats six! Two of you in the back, strap in and shoot. Go, go, go!']],
+    radio: [['Zaid', 'The bomb is by the front door! Take my ambulance, it seats six. Two of you in the back, strap in and shoot. Go, go, go!']],
     after: [['Zaid', "Arm the bomb. I'll keep them off the ladder."], ['Zaid', 'For Muhammad.']],
   },
   {
-    title: 'Mist', phase: 'dawn', type: 'arm', where: 'tower', r: 3.2, time: 10, text: 'Hold E at the tower to arm the mist bomb · everyone else, hold the line',
+    ch: 9, title: 'Mist', phase: 'dawn', type: 'arm', where: 'tower', r: 3.2, time: 10, text: 'Hold E at the tower to arm the mist bomb · everyone else, hold the line',
     dir: { max: 30, rate: 0.45, runners: 0.42, at: 'tower', rMin: 30, rMax: 56 }, endCut: 'mist',
     after: [['Karim', 'Where am I? Why is the bakery dark?'], ['Karim', '...Where is my son?'], ['Zaid', "Uncle Karim. Come and sit with us. There's something we need to tell you."]],
   },
@@ -178,24 +314,85 @@ const STEPS = [
 // ---- cutscenes (each player plays them locally) ----
 const props = [];
 function prop(look, x, z, h, o = {}) {
-  const hm = makeHuman(look); scene.add(hm.root); hm.root.position.set(x, groundY(x, z), z); hm.root.rotation.y = h || 0;
+  const hm = makeHuman(look); scene.add(hm.root); hm.root.position.set(x, o.y !== undefined ? o.y : groundY(x, z), z); hm.root.rotation.y = h || 0;
   if (o.zombie) { hm.armL.rotation.x = -1.4; hm.armR.rotation.x = -1.3; hm.body.rotation.x = 0.2; }
   if (o.lie) hm.root.rotation.x = -Math.PI / 2, hm.root.position.y += 0.25;
   props.push(hm); return hm;
 }
 function clearProps() { for (const p of props) scene.remove(p.root); props.length = 0; }
-const at = (p, dx, y, dz) => [p.x + dx, y, p.z + dz];
+const at = (p, dx, y, dz) => [p.x + dx, y + (p.y || 0), p.z + dz];
 const mist = (x, z, n, r) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, d = Math.random() * r; G.fx && G.fx.emit('mist', x + Math.cos(a) * d, 0.5 + Math.random() * 2.5, z + Math.sin(a) * d, 1, 1.5, 3); } };
+const vialMat = new THREE.MeshStandardMaterial({ color: '#8a2be2', emissive: '#6a1bb0', emissiveIntensity: 1.4, roughness: 0.2 });
+function montage() {
+  const A = { x: bc(9, 14).x + 40, z: bc(9, 14).z - 40 }, mk = {};
+  const stall = { x: A.x + 6, z: A.z + 16 };
+  return [
+    { from: at(A, 2.2, 1.75, 2.0), to: at(A, 1.6, 1.7, 1.4), look: at(A, 0, 1.6, 0), dur: 2.6, fov: 38, text: 'Velvet X. One taste.',
+      onStart: () => {
+        mk.h = prop(LOOKS.tariq, A.x, A.z, Math.PI / 4); mk.h.anim(0, 0.016);
+        const v = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.12, 8), vialMat); v.position.set(0, -0.3, 0.06); mk.h.elbowR.add(v);
+        mk.h.armR.rotation.x = -2.4; mk.h.armR.rotation.z = -0.3; mk.h.head && (mk.h.head.rotation.x = -0.4);
+      } },
+    { from: at(A, 3.4, 1.4, 2.6), to: at(A, 2.4, 1.3, 1.8), look: at(A, 0, 1.2, 0), dur: 3.2, fov: 42, text: 'Then the shaking. Then the purple in the eyes.',
+      onStart: () => { mk.h.armR.rotation.set(0, 0, 0); },
+      onUpdate: (k) => {
+        const r = mk.h.root, j = Math.min(1, k * 1.4) * 0.25;
+        r.rotation.z = (Math.random() - 0.5) * j; r.rotation.x = (Math.random() - 0.5) * j; mk.h.body.rotation.x = 0.5 * Math.min(1, k * 2);
+        mk.h.armL.rotation.x = -0.4 - Math.random() * 1.2 * k; mk.h.armR.rotation.x = -0.4 - Math.random() * 1.2 * k;
+        if (Math.random() < 0.5 && G.fx) G.fx.emit('velvet', A.x, 1.2 + Math.random() * 0.6, A.z, 1, 0.4);
+        if (k > 0.7 && !mk.z) {
+          mk.z = prop(lookFor(2), A.x, A.z, Math.PI / 4, { zombie: true }); mk.h.root.visible = false;
+          if (G.fx) { G.fx.emit('velvet', A.x, 1.4, A.z, 18, 0.8); G.fx.emit('dark', A.x, 1, A.z, 6, 0.6); } Sound.groan && Sound.groan();
+        }
+        if (mk.z) mk.z.root.rotation.z = Math.sin(G.t * 30) * 0.05;
+      } },
+    { from: at(stall, -7, 2.6, -6), to: at(stall, -5, 2.2, -4), look: at(stall, 0, 1, 0), dur: 2.6, text: "They don't mean to. A grill tips over. A lamp falls.",
+      onStart: () => {
+        for (let i = 0; i < 3; i++) { const z = prop(lookFor(i + 4), stall.x - 2 + i * 1.6, stall.z - 1.5, 0.2, { zombie: true }); z.body.rotation.x = 0.4; }
+        mk.f = Fires.add(stall.x, stall.z, 1.3, 'stall'); Sound.crash && Sound.crash();
+      } },
+    { from: at(A, 140, 90, 120), to: at(A, 110, 75, 95), look: at(A, 0, 10, 0), dur: 2.8, text: 'By the third night, Haram City was burning.',
+      onStart: () => { for (const f of Fires.list.slice(0, 20)) G.fx && G.fx.emit('plume', f.x, 4, f.z, 4, 2); } },
+  ];
+}
 const CUTS = {
   intro() {
     const Y = PL.yard, M = PL.mosque, me = Player.pos;
-    return [
+    return [...montage(),
       { from: at(Y, 70, 75, 60), to: at(Y, 25, 45, 30), look: at(Y, 0, 0, 0), dur: 5.5, text: 'Rayyan always wanted more. More money. More power. A stronger Velvet.' },
       { from: at(M, -62, 5, -8), to: at(M, -30, 3.5, -3), look: at(M, 0, 2, 0), dur: 6, text: 'He called it Velvet X. One taste and you never stop wanting. Three days later, Haram City stopped sleeping.',
         onStart: () => { for (let i = 0; i < 7; i++) prop(lookFor(i), M.x - 40 + i * 3.2, M.z - 4 + (i % 3) * 3, Math.PI / 2, { zombie: true }); } },
       { from: at(M, 34, 26, 30), to: at(M, 14, 10, 9), look: at(M, -6, 6, 0), dur: 5, text: "The only lights still on are at the masjid. That's where you found each other." },
       { from: [me.x + 4.5, me.y + 2.2, me.z + 4.5], to: [me.x + 2.6, me.y + 1.8, me.z + 2.6], look: [me.x, me.y + 1.5, me.z], dur: 4.5, fov: 44, text: 'Muhammad, the baker’s son, hands out whatever he could find. One night. One crew. One city left to save.',
         onStart: () => { const m = prop(LOOKS.muhammad, me.x + 1.6, me.z - 1.2, -0.6); m.armR.rotation.x = -1.2; } },
+    ];
+  },
+  // Aunt Huda behind a barricade of furniture on the top floor
+  huda() {
+    const H = PL.huda;
+    return [
+      { from: at(H, 6, 2.2, -5), to: at(H, 3.5, 1.8, -3), look: at(H, 0, 1, 0), dur: 4.5, text: 'Behind a wall of sofas and a fridge, an old woman holds a frying pan like a cricket bat.',
+        onStart: () => { const h = prop({ ...LOOKS.mom, hijab: '#2f5d62', top: '#5a4a6a', long: '#5a4a6a' }, H.x, H.z, Math.PI * 0.8, { y: H.y }); h.armR.rotation.x = -1.9; } },
+      { from: at(H, 2, 1.75, -1.6), to: at(H, 1.5, 1.7, -1.2), look: at(H, 0, 1.6, 0), dur: 4.5, fov: 38, text: '"Muhammad? Karim\'s boy? Ya Allah. I thought you were them."' },
+    ];
+  },
+  // the crew takes Rayyan's shipment truck at the depot
+  hijack() {
+    const D = PL.depot;
+    Truck.build(); if (!Truck.pts) Truck.buildPath(); Truck.place(0); Truck.g.visible = true;
+    const T = Truck.pos, h = Truck.heading, bx = T.x - Math.sin(h) * 7, bz = T.z - Math.cos(h) * 7;
+    return [
+      { from: [T.x + 14, 6, T.z + 10], to: [T.x + 9, 4, T.z + 6], look: [T.x, 1.5, T.z], dur: 4.5, text: "Rayyan's shipment truck. His name on the side, his canisters in the back, his warehouse at the end of the road." },
+      { from: [bx + 3, 2, bz - 3], to: [bx + 2, 1.8, bz - 1.5], look: [T.x, 1.6, T.z], dur: 4.5, fov: 44, text: 'Muhammad takes the keys from a goon who will wake up with a headache. "Everyone in the back."',
+        onStart: () => { prop(LOOKS.muhammad, bx + 1.2, bz, h); const g = prop(LOOKS.goon, bx - 1.5, bz + 1, 0, { lie: true }); void g; } },
+      { from: [bx, 2.6, bz - 2], to: [bx, 2.3, bz - 0.5], look: [T.x, 2, T.z], dur: 4, fov: 50, text: 'The shutter rattles down. The latch is broken. It will not stay shut for long.', onStart: () => { Sound.door(); } },
+    ];
+  },
+  arrive() {
+    const W = PL.warehouse;
+    return [
+      { from: at(W, -30, 18, -24), to: at(W, -18, 10, -14), look: at(W, 6, 3, 0), dur: 5, text: "Bay 9. The guards wave Rayyan's own truck straight through the gate." },
+      { from: at(W, -6, 1.8, -5), to: at(W, -4, 1.7, -3.5), look: at(W, 2, 1.6, 0), dur: 4, fov: 44, text: 'Muhammad kills the engine. Inside, something is moving between the shelves.' },
     ];
   },
   clinic() {
@@ -213,16 +410,17 @@ const CUTS = {
   rayyan() {
     const B = PL.boss;
     return [
-      { from: at(B, 16, 6, 16), to: at(B, 8, 3, 9), look: at(B, 0, 1.5, 0), dur: 5, text: 'Rayyan waits in the yard. The mist bomb is chained to his wrist.',
-        onStart: () => { prop({ ...LOOKS.rayyan, eye: '#c04dff' }, B.x, B.z, Math.PI / 4); for (let i = 0; i < 4; i++) prop(LOOKS.goon, B.x + Math.cos(i * 1.6) * 4, B.z + Math.sin(i * 1.6) * 4, Math.PI / 4); } },
+      { from: at(B, 9, 2.8, 7), to: at(B, 6, 2.2, 5), look: at(B, 0, 1.5, 0), dur: 5, text: 'Top floor of Rayyan Holdings. He waits by the window. The mist bomb is chained to his wrist.',
+        onStart: () => { prop({ ...LOOKS.rayyan, eye: '#c04dff' }, B.x, B.z, Math.PI / 4, { y: B.y }); for (let i = 0; i < 4; i++) prop(LOOKS.goon, B.x + Math.cos(i * 1.6) * 4, B.z + Math.sin(i * 1.6) * 4, Math.PI / 4, { y: B.y }); } },
       { from: at(B, 2.6, 1.9, 2.6), to: at(B, 1.9, 1.85, 1.9), look: at(B, 0, 1.75, 0), dur: 4.5, fov: 36, text: '"Look at you. The little crew from the masjid. Whoever owns the cure owns the city."' },
       { from: at(B, 1.9, 1.85, 1.9), to: at(B, 1.6, 1.8, 1.6), look: at(B, 0, 1.75, 0), dur: 3, fov: 32, text: '"Come and take it."' },
     ];
   },
   fall() {
     const B = Outbreak.boss ? Outbreak.boss.pos : PL.boss;
-    return [{ from: [B.x + 3, 1.4, B.z + 3], to: [B.x + 2, 1.1, B.z + 2], look: [B.x, 0.6, B.z], dur: 5, fov: 40, text: 'Rayyan falls to his knees. His eyes flicker purple.',
-      onStart: () => { prop(LOOKS.saba, B.x - 2.5, B.z + 1, Math.PI / 2); } }];
+    const by = B.y || 0;
+    return [{ from: [B.x + 3, by + 1.4, B.z + 3], to: [B.x + 2, by + 1.1, B.z + 2], look: [B.x, by + 0.6, B.z], dur: 5, fov: 40, text: 'Rayyan falls to his knees. His eyes flicker purple. In the corner, Dr. Saba pulls at her ropes.',
+      onStart: () => { prop(LOOKS.saba, B.x - 2.5, B.z + 1, Math.PI / 2, { y: by }); } }];
   },
   tower() {
     const T = PL.tower;
@@ -396,9 +594,14 @@ export const Crew = {
       if (m.got) { c.got = new Set(m.got); this.syncGot(m.by); }
     });
     Net.on('fail', (m) => this.showFail(m.reason));
+    Net.on('done', (m) => { if (!Net.isHost()) { const st = STEPS[m.s]; if (st) this.showDone(st, !!m.end); } });
     Net.on('end', (m) => this.finish(m.secs));
     Net.on('here', (m) => { if (Net.isHost() && this.cur && now(m)) this.cur.hereIds.add(m.f); });
     Net.on('z', (m) => Outbreak.onPacket(m));
+    Net.on('trk', (m) => { if (Truck.on) Truck.onPacket(m); });
+    Net.on('nade', (m) => Outbreak.throwNade(m));
+    Net.on('fire', (m) => Fires.onPacket(m));
+    G.crewRadio = (lines) => { Net.send('radio', { lines }); this.radio(lines); };
     Net.on('zd', (m) => { if (Net.isHost()) Outbreak.hurtEnt(Outbreak.ents.get(m.id), m.d, m.kx, m.kz, m.f); });
     Net.on('zhit', (m) => { if (m.to === Net.id) Outbreak.hurtMe(m.d, { x: m.x, z: m.z }); });
     Net.on('revive', (m) => { if (m.to === Net.id) this.revive(m.x, m.z, this.nameOf(m.f)); else this.addChat('', `${this.nameOf(m.f)} made dua for ${this.nameOf(m.to)}. They're back up!`, 'sys'); });
@@ -420,23 +623,12 @@ export const Crew = {
     const n = Math.max(0, slot);
     const s = off(LM.mosque, 4 + (n % 3) * 1.5, -3 + n * 1.5);
     Player.setOutfit(Net.look); Player.teleport(s.x, s.z, Math.PI / 2);
-    // everyone gets a car outside; every car seats six (four inside, two strapped in the trunk)
-    // every player's car is created on every screen, in the same spots, so teammates see the
-    // same six cars (before, each player only had their own, and the others were invisible)
-    this.crewCars = [];
-    for (let k = 0; k < 6; k++) {
-      const spot = curb(1, 7, 'e', -20 + k * 8), v = new Vehicle(['suv', 'van', 'sedan', 'suv', 'van', 'hatch'][k], ['#2f5d8a', '#c3162b', '#e0a526', '#2f7a4a', '#6b3fa0', '#e8e8e8'][k]);
-      Actors.clearNear(spot.x, spot.z, 6); v.place(spot.x, spot.z, spot.h); v.kind = 'parked'; v.storyAllow = true; v.netId = 'crew' + k; this.crewCars.push(v);
-      v.fuel = 100;
-      if (k === n % 6) { v.owned = true; G.ownedCar = v; }
-    }
-    for (const [k, ty, col] of [[6, 'moto', '#d4202f'], [7, 'scooter', '#5ec2ff']]) {
-      const spot = curb(1, 7, 'e', 30 + (k - 6) * 4), v = new Vehicle(ty, col);
-      Actors.clearNear(spot.x, spot.z, 3); v.place(spot.x, spot.z, spot.h); v.kind = 'parked'; v.storyAllow = true; v.netId = 'crew' + k; v.fuel = 100; this.crewCars.push(v);
-    }
-    // abandoned traffic becomes parked cars
-    for (const t of Actors.traffic) if (t.alive && t.kind === 'traffic') { t.kind = 'parked'; t.ai = null; t.vx = t.vz = t.speed = 0; }
-    Outbreak.start();
+    this.slot = n; this.crewCars = [];
+    // the streets are dead: no traffic, and most parked cars are burnt-out shells
+    G.fewCars = true;
+    for (const t of Actors.traffic.slice()) if (t.alive && t !== Player.car) { if (Math.random() < 0.45) { t.kind = 'parked'; t.ai = null; t.vx = t.vz = t.speed = 0; t.burnOut(); } else t.remove(); }
+    for (const v of Actors.parked) if (v.alive && v !== Player.car && !v.wreck) v.burnOut();
+    Outbreak.start(); Fires.seed();
     this.buildMast();
     HUD.setChapter('CREW · Velvet Outbreak');
     this.crewPanel = document.getElementById('crewPanel'); this.crewPanel.classList.remove('hide');
@@ -447,6 +639,17 @@ export const Crew = {
     this.addChat('', 'T or Enter to chat · X to ping · Tab to change camera · 1-3 weapons · R reload', 'sys');
     if (Net.isHost()) setTimeout(() => this.runStep(0), 1500);
   },
+  starterCar(ch, at) {
+    const old = this.starter;
+    if (old && old.alive && !old.wreck && old.hp > 0) return old;
+    if (old && old.alive && old !== Player.car) old.remove();
+    const sp = at ? { x: at[0], z: at[1], h: at[2] } : PL.starter;
+    Actors.clearNear(sp.x, sp.z, 5);
+    const v = new Vehicle('hatch', '#c9b48a'); v.place(sp.x, sp.z, sp.h || 0); v.kind = 'parked'; v.storyAllow = true; v.unlocked = true;
+    v.netId = 'starter' + ch; v.hp = 38; v.maxHp = 38; v.fuel = 35; v.weak = true; this.starter = v; this.crewCars = [v];
+    v.mapIcon = { x: sp.x, z: sp.z, c: '#c9b48a', r: 2.4 }; G.mapIcons = G.mapIcons || [];
+    return v;
+  },
   // ================= host: story flow =================
   async runStep(i, o = {}) {
     if (!Net.isHost()) return;
@@ -455,17 +658,23 @@ export const Crew = {
     const st = STEPS[i];
     this.step = i;
     if (st.cut && !o.noCut) { Net.send('cut', { id: st.cut }); await this.playCut(st.cut); }
+    if (!Net.isHost() || this.step !== i) return;
     const n = Net.list().length || 1, where = PL[st.where];
-    const msg = { force: true, sac: this.sacDone ? 1 : 0, i, title: st.title, phase: st.phase, text: st.text, type: st.type, mark: where && st.type !== 'horde' && st.type !== 'boss' ? { x: where.x, z: where.z, r: st.r || 8 } : null, need: st.need ? st.need(n) : 0, time: st.time || 0 };
+    const msg = { force: true, sac: this.sacDone ? 1 : 0, i, ch: st.ch, title: st.title, phase: st.phase, text: st.text, type: st.type, mark: where && st.type !== 'horde' && st.type !== 'boss' ? { x: where.x, z: where.z, r: st.r || 8, y: where.y } : null, need: st.need ? st.need(n) : 0, time: st.time || 0 };
+    if (st.type === 'clear') { const q = SITE[st.site]; msg.site = st.site; msg.mark = { x: q.doorOut.x, z: q.doorOut.z, r: 4 }; }
+    if (st.type === 'collect' && st.site) msg.site = st.site;
+    if (o.noCut) msg.retry = 1;
+    if (i > 0 && STEPS[i - 1].ch !== st.ch && this.lastSafe && !(this.starter && this.starter.alive && !this.starter.wreck)) msg.car = [+this.lastSafe.x.toFixed(1), +this.lastSafe.z.toFixed(1), +(this.lastSafe.h || 0).toFixed(2)];
     if (st.type === 'route') { msg.route = PL[st.route].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); msg.r = st.r; msg.mark = null; }
-    if (st.type === 'collect') { msg.items = areaItems(st.area, st.count(n), 786 + i); msg.item = st.item; }
+    if (st.type === 'collect') { msg.items = st.site ? Interiors.itemPoints(st.site, st.count(n), 786 + i).map(([x, z, y]) => [+x.toFixed(1), +z.toFixed(1), +y.toFixed(2)]) : areaItems(st.area, st.count(n), 786 + i); msg.item = st.item; }
     const keepGot = o.noCut && this.cur && this.cur.i === i && this.cur.got ? [...this.cur.got] : [];
     Net.send('obj', msg); this.applyObj(msg);
     if (keepGot.length) { for (const k of keepGot) this.cur.got.add(k); this.syncGot(); }
     const d = st.dir && { ...st.dir, at: st.dir.at ? PL[st.dir.at] : null };
     Outbreak.setDirector(d); Outbreak.paused = false;
     if (st.type === 'boss') Outbreak.spawnBoss(PL.boss, 2 + 2 * n);
-    if (st.type === 'carry') this.hostBomb({ st: 'item', x: PL.boss.x + 2, z: PL.boss.z });
+    if (st.type === 'clear') { Outbreak.clearSite && Outbreak.clearSite(st.site); this.cur.need = Outbreak.fillSite(st.site, st.per(n), st.goons || 0); }
+    if (st.type === 'carry') this.hostBomb({ st: 'item', x: PL.bombOut.x, z: PL.bombOut.z });
     if (st.guide === 'spawn' && !Outbreak.guide && !this.sacDone) { const g = off(PL.mosque, 3, 2); Outbreak.spawnGuide(g.x, g.z, true); }
     const lines = (k) => (this.sacDone && st.alt && st.alt[k]) || (this.sacDone && (st[k] || []).some((l) => l[0] === 'Muhammad') ? null : st[k]);
     const radio = lines('radio');
@@ -507,14 +716,21 @@ export const Crew = {
   async stepDone() {
     if (!this.cur || this.cur.done) return;
     this.cur.done = true; const st = STEPS[this.step], i = this.step;
-    Sound.win(); HUD.banner('MISSION COMPLETE', st.title, false, 2400);
-    Outbreak.setDirector(null);
-    await sleep(1800);
+    const next = STEPS[i + 1], endCh = !next || next.ch !== st.ch;
+    Net.send('done', { s: i, end: endCh ? 1 : 0 }); this.showDone(st, endCh);
+    Outbreak.setDirector(endCh ? null : { max: 6, rate: 3, runners: 0.1 });
+    await sleep(endCh ? 1800 : 600);
     if (st.endCut) { Net.send('cut', { id: st.endCut }); await this.playCut(st.endCut); }
     const after = (this.sacDone && st.alt && st.alt.after) || (this.sacDone && (st.after || []).some((l) => l[0] === 'Muhammad') ? null : st.after);
     if (after) { Net.send('radio', { lines: after }); this.radio(after); await sleep(talkMs(after) + 600); }
     if (st.guide === 'leave') Outbreak.guideLeave(PL.bakery);
     this.runStep(i + 1);
+  },
+  showDone(st, endCh) {
+    if (endCh) { Sound.win(); HUD.banner('CHAPTER COMPLETE', `${st.ch} · ${CHAPTERS[st.ch]}`, false, 3000); }
+    else { Sound.coin(); HUD.toast(`Done · ${st.title}`, 'good'); }
+    // a safe place for the starter car to come back to, next to where the crew is
+    const me = Player.pos; if (Net.isHost() && !Interiors.siteAt(me.x, me.z) && !Player.cargo) { const c = curbR(clamp(Math.floor((me.x + 960) / 80), 0, 23), clamp(Math.floor((me.z + 960) / 80), 0, 23), 'n', 0); this.lastSafe = c; }
   },
   async playCut(id, arg) {
     const f = CUTS[id]; if (!f) return;
@@ -561,8 +777,9 @@ export const Crew = {
     if (this.sacOpen()) { this.hostSacrifice(); return; }
     this.cur.failed = true; Net.send('fail', { reason }); this.showFail(reason);
     const i = this.step, st = STEPS[i], c = this.cur;
+    if (c.type === 'truck') { setTimeout(() => { const m = { x: Truck.pos.x, z: Truck.pos.z, trk: 1 }; Net.send('revall', m); this.reviveAll(m); c.failed = false; c.allDown = 0; }, 4000); return; }
     const left = c.items && c.items.find((it) => !it.got), wpt = c.route && c.route[Math.min(c.wi, c.route.length - 1)];
-    const cp = PL[st.where] || (wpt && { x: wpt[0] - 10, z: wpt[1] - 10 }) || (left && { x: left.x - 8, z: left.z - 8 }) || PL.mosque;
+    const cp = (st.site && SITE[st.site].doorOut) || PL[st.where] || (wpt && { x: wpt[0] - 10, z: wpt[1] - 10 }) || (left && { x: left.x - 8, z: left.z - 8 }) || PL.mosque;
     setTimeout(() => {
       Outbreak.clearEnts();
       const m = { x: cp.x + 6, z: cp.z + 6 };
@@ -582,14 +799,19 @@ export const Crew = {
     this.step = m.i; this.prog = null;
     this.cur = { ...m, t: 0, hereIds: new Set(), k0: Outbreak.kills, held: 0, arm: 0, done: false, failed: false, wi: 0, got: new Set() };
     setPhase(m.phase);
-    HUD.setChapter(`CREW · ${m.i + 1}/${STEPS.length} · ${m.title}`); HUD.card(`VELVET OUTBREAK · PART ${m.i + 1}`, m.title, '');
+    const ch = m.ch || 1, newCh = ch !== this.chapter;
+    HUD.setChapter(`CHAPTER ${ch} · ${CHAPTERS[ch]}`);
+    if (newCh) { this.chapter = ch; HUD.card(`VELVET OUTBREAK · CHAPTER ${ch} OF 9`, CHAPTERS[ch], m.title); this.starterCar(ch, m.car); }
+    else if (!m.retry) HUD.toast(`New objective · ${m.title}`, '');
     HUD.setObjective(m.text);
-    if (m.mark) { this.marker.set(m.mark.x, m.mark.z, m.type === 'arm' ? 2.6 : m.mark.r, m.type === 'hold' || m.type === 'last' ? '#ff4a5a' : '#ffd23f'); G.objective = m.mark; }
+    if (m.mark) { this.marker.set(m.mark.x, m.mark.z, m.type === 'arm' ? 2.6 : m.mark.r, m.type === 'hold' || m.type === 'last' ? '#ff4a5a' : '#ffd23f', m.mark.y); G.objective = m.mark; }
+    if (Truck.on && m.type !== 'truck') { Truck.unboard(this.slot || 0); Truck.stop(); }
+    if (m.type === 'truck') { Truck.start(); Truck.board(this.slot || 0); }
     if (m.route) this.applyWaypoint();
     if (m.items) this.makeItems(m.items, m.item);
     Outbreak.padOn = m.type === 'arm';
     if (m.type === 'carry' && !this.van) {
-      const s = off(PL.yard, -10, 0); Actors.clearNear(s.x, s.z, 8);
+      const s = PL.vanSpot; Actors.clearNear(s.x, s.z, 8);
       const v = new Vehicle('van', VAN_COL); v.place(s.x, s.z, Math.PI / 2); v.kind = 'parked'; v.storyAllow = true; this.van = v;
     }
   },
@@ -597,8 +819,8 @@ export const Crew = {
     const c = this.cur, col = kind === 'fuse' ? '#ffd23f' : kind === 'canister' ? '#7dffb0' : '#ff9a3d';
     c.itemName = kind === 'fuse' ? 'a fuse' : kind === 'canister' ? 'a canister' : 'a supply crate';
     const ring = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
-    c.items = list.map(([x, z]) => {
-      const g = new THREE.Group(), y = groundY(x, z);
+    c.items = list.map(([x, z, fy]) => {
+      const g = new THREE.Group(), y = fy !== undefined ? fy : groundY(x, z);
       let item;
       if (kind === 'canister') { item = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.7, 14), new THREE.MeshStandardMaterial({ color: '#e9efe9', metalness: 0.4, roughness: 0.35 })); const band = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.1, 14), new THREE.MeshBasicMaterial({ color: '#2fd17a' })); item.add(band); }
       else if (kind === 'fuse') { item = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.5, 0.22), new THREE.MeshStandardMaterial({ color: '#30343a', metalness: 0.5, roughness: 0.4 })); const cap = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.26), new THREE.MeshBasicMaterial({ color: '#ffd23f' })); cap.position.y = 0.25; item.add(cap); }
@@ -608,7 +830,7 @@ export const Crew = {
       g.add(lootBeam(col, 6)); const ic = lootIcon(kind === 'crate' || !kind ? 'crate' : kind, col); ic.position.y = 2.2; ic.scale.setScalar(1.1); g.add(ic);
       g.position.set(x, y, z); scene.add(g);
       const icon = { x, z, c: col, r: 3.2, edge: true }; (G.mapIcons || (G.mapIcons = [])).push(icon);
-      return { x, z, mesh: g, item, icon, got: false };
+      return { x, z, y, mesh: g, item, icon, got: false };
     });
   },
   // ================= bomb =================
@@ -642,11 +864,13 @@ export const Crew = {
     Outbreak.downed = false; G.downed = false; Fight.hp = 60;
     getUp(Player.human, Player.human.root); Player.human.root.position.y = 0;
     if (x !== undefined && !pointBlocked(x, z, 0.4)) Player.teleport(x, z, Player.heading);
+    if (Truck.on && x !== undefined && Truck.pos && hyp(x, z, Truck.pos.x, Truck.pos.z) < 7) Truck.board(this.slot || 0);
     Outbreak.give('pistol', 24); Outbreak.equip('pistol');
     document.getElementById('downed').classList.add('hide');
     HUD.banner('BACK ON YOUR FEET', by ? `${by} made dua for you` : 'The crew regroups', false, 2600); Sound.chime();
   },
   reviveAll(m) {
+    if (m.trk) { if (Outbreak.downed) this.revive(); Truck.board(this.slot || 0); Fight.hp = Math.max(Fight.hp, 70); if (!Outbreak.inv.pistol) Outbreak.give('pistol', 24); return; }
     if (Outbreak.downed) this.revive(m.x + Math.random() * 3, m.z + Math.random() * 3);
     else { Fight.hp = Math.max(Fight.hp, 60); }
     if (!Outbreak.inv.pistol) Outbreak.give('pistol', 24);
@@ -782,6 +1006,8 @@ export const Crew = {
   // ================= every frame =================
   update(dt) {
     if (!this.active) return;
+    Truck.update(dt);
+    if (this.starter && this.starter.mapIcon) { const v = this.starter, ic = v.mapIcon; ic.x = v.pos.x; ic.z = v.pos.z; if (!G.mapIcons.includes(ic) && v.alive && !v.wreck) G.mapIcons.push(ic); if ((!v.alive || v.wreck) && G.mapIcons.includes(ic)) G.mapIcons.splice(G.mapIcons.indexOf(ic), 1); }
     this.sendState(dt);
     this.updateRemotes(dt);
     this.marker.update && this.marker.update(); this.bombMarker.update && this.bombMarker.update();
@@ -814,10 +1040,11 @@ export const Crew = {
       if (host) { const k = Outbreak.kills - c.k0; sendProg({ n: k, need: c.need }); if (k >= c.need) this.stepDone(); }
       const p = this.prog; HUD.setObjective(`${c.text} · ${p ? Math.min(p.n, p.need) : 0}/${c.need}`);
     } else if (c.type === 'reach') {
-      const inside = hyp(me.x, me.z, c.mark.x, c.mark.z) < c.mark.r * (Player.car ? 1.6 : 1) && !Outbreak.downed;
+      const inside = hyp(me.x, me.z, c.mark.x, c.mark.z) < c.mark.r * (Player.car ? 1.6 : 1) && !Outbreak.downed && (c.mark.y === undefined || Math.abs(Player.pos.y - c.mark.y) < 1.8);
       if (inside && (!c.sentHere || c.t - c.sentHere > 2)) { c.sentHere = c.t || 0.01; Net.send('here', { s: this.step }); if (host) c.hereIds.add(Net.id); }
       if (host && c.hereIds.size > 0) this.stepDone();
-      HUD.setObjective(`${c.text} · ${Math.round(hyp(me.x, me.z, c.mark.x, c.mark.z))} m`);
+      const up = c.mark.y > 1 ? Math.round((c.mark.y - Player.pos.y) / 4.2) : 0;
+      HUD.setObjective(`${c.text} · ${Math.round(hyp(me.x, me.z, c.mark.x, c.mark.z))} m${up > 0 ? ` · ${up} floor${up > 1 ? 's' : ''} up` : ''}`);
     } else if (c.type === 'hold') {
       if (host) {
         const inZone = (p) => hyp(p.x, p.z, c.mark.x, c.mark.z) < c.mark.r;
@@ -828,6 +1055,15 @@ export const Crew = {
       }
       const p = this.prog, left = p ? Math.max(0, p.need - p.n) : c.time;
       HUD.setObjective(`${c.text} · ${left}s${p && p.away ? ' · get back to the gate!' : ''}`);
+    } else if (c.type === 'clear') {
+      if (host && c.need !== undefined && c.t > 1.5) { const left = Outbreak.leftIn(c.site); sendProg({ n: left, need: c.need }); if (left === 0) this.stepDone(); }
+      const p = this.prog, left = p ? p.n : c.need || 0, q = SITE[c.site], inB = Interiors.siteAt(Player.pos.x, Player.pos.z) === q;
+      if (inB) { this.marker.hide(); G.objective = null; } else if (c.mark) { this.marker.set(c.mark.x, c.mark.z, c.mark.r, '#ffd23f'); G.objective = c.mark; }
+      const fl = inB ? ` · you are on floor ${Interiors.floorOf(q, Player.pos.y) + 1} of ${q.floors}` : ' · go inside';
+      HUD.setObjective(`${c.text} · ${left} left${fl}`);
+    } else if (c.type === 'truck') {
+      if (host && Truck.arrived) { c.arrT = c.arrT || c.t; if (c.t - c.arrT > 2.5) this.stepDone(); }
+      if (Player.cargo !== Truck && !Outbreak.downed && Truck.on && !Truck.arrived) Truck.board(this.slot || 0);
     } else if (c.type === 'boss') {
       HUD.setObjective(c.text);
     } else if (c.type === 'route') {
@@ -839,13 +1075,14 @@ export const Crew = {
       }
     } else if (c.type === 'collect') {
       if (c.items && !Outbreak.downed && !Player.rideTrunk) c.items.forEach((it, k) => {
-        if (it.got || c.sent === k + '@' + Math.floor(c.t) || hyp(it.x, it.z, me.x, me.z) > (Player.car ? 3.2 : 1.9)) return;
+        if (it.got || c.sent === k + '@' + Math.floor(c.t) || hyp(it.x, it.z, me.x, me.z) > (Player.car ? 3.2 : 1.9) || Math.abs((it.y || 0) - (Player.car ? it.y || 0 : Player.pos.y)) > 1.7) return;
         c.sent = k + '@' + Math.floor(c.t);
         if (host) this.hostGot(k, Net.id); else Net.send('got', { k, s: this.step });
       });
-      let near = null, nd = 1e9; if (c.items) for (const it of c.items) { if (it.got) continue; const d = hyp(it.x, it.z, me.x, me.z); if (d < nd) { nd = d; near = it; } }
+      let near = null, nd = 1e9; if (c.items) for (const it of c.items) { if (it.got) continue; const d = hyp(it.x, it.z, me.x, me.z) + Math.abs((it.y || 0) - Player.pos.y) * 3; if (d < nd) { nd = d; near = it; } }
       G.objective = near ? { x: near.x, z: near.z } : null;
-      HUD.setObjective(`${c.text} · ${c.got.size}/${c.items ? c.items.length : 0}${near ? ` · nearest ${Math.round(nd)} m` : ''}`);
+      const fl = near && near.y > 1 ? ` · floor ${Math.round((near.y - 0.25) / 4.2) + 1}` : '';
+      HUD.setObjective(`${c.text} · ${c.got.size}/${c.items ? c.items.length : 0}${near ? ` · nearest ${Math.round(nd)} m${fl}` : ''}`);
     } else if (c.type === 'last') {
       if (host && c.t > c.time && this.sacOpen()) this.hostSacrifice();
       HUD.setObjective(this.sacDone ? c.text : `${c.text} · Muhammad is on his way`);
@@ -884,6 +1121,7 @@ export const Crew = {
     if (G.armed && Outbreak.cur) m.wp = Outbreak.cur;
     if (Pl.rideCar) { m.rd = Pl.rideId; if (Pl.rideTrunk) m.tk = Pl.rideTrunk; }
     if (G.cutCam) m.ct = 1;
+    if (Pl.cargo && Pl.cargoUV) m.cg = [+Pl.cargoUV.u.toFixed(2), +Pl.cargoUV.v.toFixed(2)];
     if (G.praying) m.pr = +Math.min(1, (this.prayT || 0) / 5).toFixed(2);
     if (this.cur && this.cur.arm > 0 && !this.cur.done) m.ar = +this.cur.arm.toFixed(2);
     Net.send('s', m);
@@ -903,6 +1141,7 @@ export const Crew = {
       }
       const first = r.pos.lengthSq() === 0;
       r.pos.set(first ? m.x : damp(r.pos.x, m.x, 12, dt), first ? m.y : damp(r.pos.y, m.y, 12, dt), first ? m.z : damp(r.pos.z, m.z, 12, dt));
+      if (m.cg && Truck.on && Truck.pos) { const w = Truck.world(m.cg[0], m.cg[1]); r.pos.set(w.x, Truck.y + 1.05, w.z); }
       // car
       const key = m.c ? m.c.id || m.c.ty + m.c.co : '';
       if (key !== r.carKey) {

@@ -43,6 +43,7 @@ CAST = {
         'Omar': ('am_michael', 1.05), 'Muhammad': ('am_puck', 1.08), 'Rayyan': ('am_michael', 0.98),
         'Tariq': ('am_fenrir', 0.95), 'Leila': ('af_bella', 1.0), 'Officer Noor': ('af_nicole', 1.0),
         'Dr. Saba': ('af_aoede', 1.0), 'Zaid': ('am_puck', 1.05),
+        'Aunt Huda': ('af_sarah', 0.92), 'Imam Yusuf': ('hm_omega', 0.95), "Rayyan's man": ('am_onyx', 1.05),
         '': ('af_heart', 0.98),  # narrator
     },
 }

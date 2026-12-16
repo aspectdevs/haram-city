@@ -1,6 +1,7 @@
 import { G, THREE, hyp, clamp, damp, dampAngle, angDiff, hit, key, rand, pick, rng, resolveCircle, pointBlocked, rayHit, mat, canvasTex } from './core.js';
 import { makeHuman, LOOKS, lieDown, getUp } from './actors.js';
-import { bc, groundY, roadPos, N, HALF } from './world.js';
+import { bc, groundY, surfY, roadPos, N, HALF } from './world.js';
+import { Interiors, SITE } from './interiors.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
 import { Sound } from './audio.js';
@@ -33,9 +34,24 @@ export const GUNS = {
   rifle: { name: 'Carbine', mag: 30, dmg: 0.75, rate: 0.1, spread: 0.022, range: 95, pellets: 1, max: 180, reload: 1.6, slot: 3, auto: true },
 };
 const ORDER = ['pistol', 'shotgun', 'rifle'];
+export const NADE_MAX = 4;
+// a cricket bat: swings hit harder and reach further than fists
+export function batMesh(s = 1) {
+  const g = new THREE.Group(), wood = mat('#d9b47a', { roughness: 0.6 }), grip = mat('#2b2b2b', { roughness: 0.9 });
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11 * s, 0.55 * s, 0.04 * s), wood); blade.position.y = -0.42 * s; g.add(blade);
+  const h = new THREE.Mesh(new THREE.CylinderGeometry(0.018 * s, 0.02 * s, 0.3 * s, 8), grip); h.position.y = -0.05 * s; g.add(h);
+  g.traverse((o) => { o.castShadow = true; }); return g;
+}
+export function nadeMesh(s = 1) {
+  const g = new THREE.Group(), body = new THREE.Mesh(new THREE.SphereGeometry(0.07 * s, 10, 8), mat('#3d4a2c', { roughness: 0.55, metalness: 0.3 }));
+  body.scale.y = 1.2; g.add(body);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.025 * s, 0.03 * s, 0.05 * s, 8), mat('#9a9a94', { metalness: 0.7, roughness: 0.3 })); top.position.y = 0.09 * s; g.add(top);
+  const pin = new THREE.Mesh(new THREE.TorusGeometry(0.025 * s, 0.006 * s, 4, 10), mat('#c9ccd1', { metalness: 0.8 })); pin.position.set(0.03 * s, 0.1 * s, 0); g.add(pin);
+  return g;
+}
 export const Outbreak = {
   on: false, ents: new Map(), nextId: 1, inv: {}, cur: null, cd: 0, reloadT: 0, downed: false, spawnT: 0, dir: null, kills: 0,
-  pickups: [], mats: [], bomb: null, sendT: 0, lastPacket: 0,
+  pickups: [], mats: [], bomb: null, sendT: 0, lastPacket: 0, nades: 1, bat: false, flying: [],
   init(sc) {
     scene = sc; G.outbreakApi = this;
     // tracers
@@ -79,26 +95,33 @@ export const Outbreak = {
     const r = rng(786), icons = [];
     const ringMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
     const rings = {};
-    const make = (type, x, z) => {
-      const g = new THREE.Group(), y = groundY(x, z), gun = !(type === 'med' || type === 'ammo');
-      const col = type === 'med' ? '#5dff8f' : type === 'ammo' ? '#ffd23f' : '#ff8a3d';
+    const make = (type, x, z, y = groundY(x, z)) => {
+      const g = new THREE.Group(), gun = !(type === 'med' || type === 'ammo');
+      const col = type === 'med' ? '#5dff8f' : type === 'ammo' ? '#ffd23f' : type === 'nade' ? '#ff5d3d' : type === 'bat' ? '#e0c080' : '#ff8a3d';
       // ammo cans and med kits sit on the pavement; guns float over an open case
       const base = crateMesh(gun ? 'case' : type); base.rotation.y = r() * Math.PI * 2; g.add(base);
       let item = base;
-      if (gun) { item = gunMesh(type, 1.6); item.position.y = 0.75; g.add(item); }
+      if (gun) { item = type === 'nade' ? nadeMesh(2.4) : type === 'bat' ? batMesh(1.3) : gunMesh(type, 1.6); item.position.y = type === 'bat' ? 1.15 : 0.75; g.add(item); }
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 40).rotateX(-Math.PI / 2), rings[col] || (rings[col] = ringMat(col))); ring.position.y = 0.04; g.add(ring);
       g.add(lootBeam(col, 4.5));
       const icon = lootIcon(type, col); icon.position.y = 2.1; g.add(icon);
       g.position.set(x, y, z); scene.add(g);
-      const p = { type, x, z, g, item, gun, iconS: icon, back: 0, icon: { x, z, c: col, r: 2.6 } };
+      const p = { type, x, z, y, g, item, gun, iconS: icon, back: 0, icon: { x, z, c: col, r: 2.6 } };
       this.pickups.push(p); icons.push(p.icon);
     };
-    const types = ['pistol', 'shotgun', 'shotgun', 'rifle', 'rifle', 'ammo', 'ammo', 'ammo', 'ammo', 'med', 'med', 'med'];
+    const types = ['pistol', 'shotgun', 'shotgun', 'rifle', 'rifle', 'ammo', 'ammo', 'ammo', 'ammo', 'med', 'med', 'med', 'nade', 'nade', 'bat'];
     for (let i = 3; i <= N - 3; i++) for (let j = 3; j <= N - 3; j++) {
       if (r() > 0.42) continue;
       const sx = r() < 0.5 ? -1 : 1, sz = r() < 0.5 ? -1 : 1, x = roadPos(i) + sx * 10.6, z = roadPos(j) + sz * 10.6;
       if (pointBlocked(x, z, 0.6)) continue;
       make(types[Math.floor(r() * types.length)], x, z);
+    }
+    // inside the buildings: something on every floor, so going in is worth it
+    for (const st of Interiors.list) for (let f = 0; f < st.floors; f++) {
+      const sp = st.spawns[f] || []; if (!sp.length) continue;
+      const a = sp[Math.floor(r() * sp.length)], b = sp[Math.floor(r() * sp.length)];
+      make(pick(['ammo', 'med', 'nade', 'ammo', 'shotgun', 'rifle']), a.x, a.z, a.y);
+      if (b !== a && hyp(a.x, a.z, b.x, b.z) > 4) make(pick(['ammo', 'med', 'nade']), b.x, b.z, b.y);
     }
     // prayer mats: one at the masjid, one at the tower, the rest spread across the city
     const rugTex = canvasTex(128, 256, (c, w, h) => {
@@ -148,9 +171,10 @@ export const Outbreak = {
   updateWeaponHud() {
     const el = $('wpn'); if (!el) return;
     const c = this.cur && this.inv[this.cur];
-    $('wName').textContent = this.cur ? GUNS[this.cur].name : 'Fists';
-    $('wAmmo').textContent = c ? `${c.mag} / ${c.res}` : 'Click punch · V kick';
-    $('wSlots').innerHTML = ORDER.map((k) => `<span class="${this.inv[k] ? (k === this.cur ? 'on' : 'has') : ''}">${GUNS[k].slot}</span>`).join('');
+    $('wName').textContent = this.cur ? GUNS[this.cur].name : this.bat ? 'Cricket bat' : 'Fists';
+    $('wAmmo').textContent = c ? `${c.mag} / ${c.res}` : this.bat ? 'Click swing · V kick · saves ammo' : 'Click punch · V kick · saves ammo';
+    $('wSlots').innerHTML = ORDER.map((k) => `<span class="${this.inv[k] ? (k === this.cur ? 'on' : 'has') : ''}">${GUNS[k].slot}</span>`).join('')
+      + `<span class="${this.cur ? 'has' : 'on'}" title="Fists">4</span><span class="nade ${this.nades ? 'has' : ''}" title="Grenades">G×${this.nades}</span>`;
     $('wReload').classList.toggle('hide', !(this.reloadT > 0));
   },
   // ================= every frame =================
@@ -174,6 +198,7 @@ export const Outbreak = {
     this.updateMelee();
     this.updatePickups(dt);
     this.updateTracers(dt);
+    this.updateNades(dt);
     this.updateEnts(dt);
     if (Net.isHost() && !this.paused) this.simulate(dt);
     this.poseGuide(dt);
@@ -189,6 +214,8 @@ export const Outbreak = {
     this.cd -= dt;
     // number keys work with fists up too: take a gun out, or press the held gun's key again to put it away
     if (!busy) for (const k of ORDER) if (hit('Digit' + GUNS[k].slot) && this.inv[k]) { if (k === this.cur) { this.holster(true); return; } this.equip(k); this.fistsByChoice = false; }
+    if (!busy && (hit('Digit4') || G.pressed.Melee)) { if (this.cur) { this.holster(true); HUD.toast(this.bat ? 'Cricket bat out. Saving ammo.' : 'Fists up. Saving ammo.', ''); } else this.fistsByChoice = true; }
+    if (!busy && !Player.car && !this.downed && (hit('KeyG') || G.pressed.Nade)) this.throwNade();
     if (!this.cur) return;
     const d = GUNS[this.cur], s = this.inv[this.cur];
     if (!busy) {
@@ -245,7 +272,7 @@ export const Outbreak = {
     if (best) dir.set(dir.x * 0.4 + best.tx * 0.6, dir.y * 0.4 + best.ty * 0.6, dir.z * 0.4 + best.tz * 0.6).normalize();
     for (let p = 0; p < d.pellets; p++) {
       const v = dir.clone(); v.x += (Math.random() - 0.5) * d.spread * 2; v.y += (Math.random() - 0.5) * d.spread * 2; v.z += (Math.random() - 0.5) * d.spread * 2; v.normalize();
-      const wall = Math.min(d.range, rayHit(o.x, o.y, o.z, v.x, v.y, v.z, d.range));
+      const wall = Math.min(d.range, rayHit(o.x, o.y, o.z, v.x, v.y, v.z, d.range), G.truck && Player.cargo ? G.truck.shotLimit(o, v, d.range) : d.range);
       let hitE = null, ht = wall;
       for (const e of this.ents.values()) {
         if (e.st >= 2 || !e.alive) continue;
@@ -269,15 +296,61 @@ export const Outbreak = {
     const pos = t.l.geometry.attributes.position; pos.setXYZ(0, a.x, a.y, a.z); pos.setXYZ(1, b.x, b.y, b.z); pos.needsUpdate = true;
     t.l.visible = true; t.t = 0.07; t.l.material.opacity = 0.9;
   },
+  // ---- grenades: thrown along the camera, bounce, and knock down everything close ----
+  throwNade(net) {
+    if (!net) {
+      if (this.nades <= 0) { HUD.toast('No grenades. Red markers on the map have them.', ''); return; }
+      this.nades--; this.updateWeaponHud();
+      const dir = new THREE.Vector3(); G.camera.getWorldDirection(dir);
+      const o = { x: Player.pos.x + dir.x * 0.6, y: Player.pos.y + 1.6, z: Player.pos.z + dir.z * 0.6 };
+      const v = { x: dir.x * 15, y: dir.y * 15 + 4.5, z: dir.z * 15 };
+      if (Player.cargo) { v.x += Player.cargo.vx || 0; v.z += Player.cargo.vz || 0; }
+      net = { ...o, vx: v.x, vy: v.y, vz: v.z, mine: true };
+      Net.send('nade', { x: +o.x.toFixed(2), y: +o.y.toFixed(2), z: +o.z.toFixed(2), vx: +v.x.toFixed(2), vy: +v.y.toFixed(2), vz: +v.z.toFixed(2) });
+      Sound.whoosh(); if (Player.human) { Player.human.armR.rotation.x = -2.6; }
+    }
+    const m = nadeMesh(1.3); scene.add(m);
+    this.flying.push({ m, p: new THREE.Vector3(net.x, net.y, net.z), v: new THREE.Vector3(net.vx, net.vy, net.vz), t: 1.9, mine: !!net.mine });
+  },
+  updateNades(dt) {
+    for (let i = this.flying.length - 1; i >= 0; i--) {
+      const n = this.flying[i]; n.t -= dt;
+      n.v.y -= 16 * dt; n.p.addScaledVector(n.v, dt);
+      const fy = surfY(n.p.x, n.p.z, n.p.y + 0.3);
+      if (n.p.y < fy + 0.08) { n.p.y = fy + 0.08; n.v.y = Math.abs(n.v.y) * 0.35; n.v.x *= 0.6; n.v.z *= 0.6; }
+      const hit = rayHit(n.p.x, n.p.y, n.p.z, Math.sign(n.v.x) || 1, 0, 0, 0.15) < 0.15 || rayHit(n.p.x, n.p.y, n.p.z, 0, 0, Math.sign(n.v.z) || 1, 0.15) < 0.15;
+      if (hit) { n.v.x *= -0.4; n.v.z *= -0.4; }
+      n.m.position.copy(n.p); n.m.rotation.x += dt * 9;
+      if (n.t > 0) continue;
+      scene.remove(n.m); this.flying.splice(i, 1);
+      if (G.fx) { G.fx.blast ? G.fx.blast(n.p.x, n.p.y + 0.3, n.p.z) : G.fx.emit('flash', n.p.x, n.p.y, n.p.z, 2, 0.5); }
+      if (hyp(n.p.x, n.p.z, Player.pos.x, Player.pos.z) < 60) { Sound.explode(); Player.shake = Math.max(Player.shake, 0.6); }
+      if (!n.mine) continue; // the thrower's screen decides who it hits
+      for (const e of this.ents.values()) {
+        if (e.st >= 2 || !e.alive) continue;
+        const d = hyp(e.pos.x, e.pos.z, n.p.x, n.p.z); if (d > 7 || Math.abs(e.pos.y - n.p.y) > 2.5) continue;
+        const kx = (e.pos.x - n.p.x) / (d || 1), kz = (e.pos.z - n.p.z) / (d || 1);
+        this.damage(e, e.kind === KIND.RAYYAN ? 6 : 9, kx, kz, 1.5);
+      }
+    }
+  },
   updateTracers(dt) { for (const t of this.tracers) if (t.t > 0) { t.t -= dt; t.l.material.opacity = Math.max(0, t.t / 0.07) * 0.9; if (t.t <= 0) t.l.visible = false; } },
   // punches and kicks also knock the infected back
-  updateMelee() {
+  updateMelee(force) {
+    // the bat in the right hand whenever the guns are away
+    const want = this.bat && !this.cur && !this.downed && !Player.car ? Player.human : null;
+    if (force || (this.batOn || null) !== want) {
+      if (this.batMeshH && this.batMeshH.parent) this.batMeshH.parent.remove(this.batMeshH);
+      if (want) { this.batMeshH = this.batMeshH || batMesh(1); this.batMeshH.position.set(0, -0.3, 0.05); this.batMeshH.rotation.set(-1.2, 0, 0); (want.elbowR || want.armR).add(this.batMeshH); }
+      this.batOn = want;
+    }
     const m = Fight.move; if (!m || !m.landed || m._z) return; m._z = true;
-    const fx = Math.sin(Player.heading), fz = Math.cos(Player.heading), dmg = m.type === 'kick' || m.type === 'flykick' ? 1.6 : m.type === 'upper' ? 1.3 : 0.9;
+    const bat = this.bat && !this.cur && m.type !== 'kick' && m.type !== 'flykick';
+    const fx = Math.sin(Player.heading), fz = Math.cos(Player.heading), dmg = bat ? 2.4 : m.type === 'kick' || m.type === 'flykick' ? 1.7 : m.type === 'upper' ? 1.4 : 1.1, reach = bat ? 2.5 : 1.9;
     for (const e of this.ents.values()) {
       if (e.st >= 2 || !e.alive) continue;
       const dx = e.pos.x - Player.pos.x, dz = e.pos.z - Player.pos.z, d = Math.hypot(dx, dz);
-      if (d < 1.9 && (dx * fx + dz * fz) / (d || 1) > 0.2) { this.damage(e, dmg, fx, fz, 1.2); Sound.punch && Sound.punch(); }
+      if (d < reach && Math.abs(e.pos.y - Player.pos.y) < 1.4 && (dx * fx + dz * fz) / (d || 1) > 0.2) { this.damage(e, dmg, fx, fz, bat ? 1.8 : 1.2); Sound.punch && Sound.punch(); if (bat) Sound.thud(); }
     }
   },
   damage(e, d, kx, kz, push = 0.35) {
@@ -291,7 +364,7 @@ export const Outbreak = {
     for (const p of this.pickups) {
       if (p.back > 0) { if (t > p.back) { p.back = 0; p.icon.r = 2.6; } else { if (p.g.visible) p.g.visible = false; continue; } }
       // far loot is not drawn (keeps the draw calls down); the map still shows it
-      const d = hyp(me.x, me.z, p.x, p.z), show = d < 120;
+      const d = hyp(me.x, me.z, p.x, p.z) + Math.abs((p.y || 0) - me.y) * 2, show = d < 120;
       if (p.g.visible !== show) p.g.visible = show;
       if (!show) continue;
       if (p.gun) { p.item.rotation.y += dt * 1.6; p.item.position.y = 0.75 + Math.sin(t * 2.4 + p.x) * 0.08; }
@@ -299,6 +372,8 @@ export const Outbreak = {
       if (this.downed || Player.car || d > 1.8) continue;
       let ok = false, msg = '';
       if (p.type === 'med') { if (Fight.hp < 100) { Fight.hp = Math.min(100, Fight.hp + 45); ok = true; msg = '+45 health'; } }
+      else if (p.type === 'nade') { if (this.nades < NADE_MAX) { this.nades = Math.min(NADE_MAX, this.nades + 2); ok = true; msg = `Grenades ×${this.nades} · G to throw`; } }
+      else if (p.type === 'bat') { if (!this.bat) { this.bat = true; ok = true; msg = 'Cricket bat · press 4 to fight hand to hand'; this.updateMelee(true); } }
       else if (p.type === 'ammo') { for (const k of ORDER) if (this.inv[k]) ok = this.give(k, GUNS[k].mag * 2) || ok; msg = 'Ammo'; if (!Object.keys(this.inv).length) ok = false; }
       else { const had = !!this.inv[p.type]; ok = this.give(p.type, GUNS[p.type].mag * 2); msg = had ? `${GUNS[p.type].name} ammo` : `Picked up the ${GUNS[p.type].name.toLowerCase()} · ${GUNS[p.type].slot} to equip`; if (!had) this.equip(p.type); }
       if (ok) { p.g.visible = false; p.back = t + 45; p.icon.r = 0; Sound.coin(); HUD.toast(msg, 'good'); this.updateWeaponHud(); }
@@ -317,12 +392,12 @@ export const Outbreak = {
   onPacket(m) {
     if (Net.isHost()) return;
     this.lastPacket = G.t; const seen = new Set();
-    for (const [id, x, z, h, st, kind] of m.l) {
+    for (const [id, x, z, h, st, kind, y10] of m.l) {
       seen.add(id);
       let e = this.ents.get(id); const fresh = !e;
       if (!e) e = this.makeEnt(id, kind);
-      e.tpos = { x: x / 10, z: z / 10 }; e.th = h / 100; e.st = st;
-      if (fresh) { e.pos.set(e.tpos.x, groundY(e.tpos.x, e.tpos.z), e.tpos.z); e.heading = e.th; }
+      e.tpos = { x: x / 10, z: z / 10, y: y10 !== undefined ? y10 / 10 : groundY(x / 10, z / 10) }; e.th = h / 100; e.st = st;
+      if (fresh) { e.pos.set(e.tpos.x, e.tpos.y, e.tpos.z); e.heading = e.th; }
     }
     for (const e of [...this.ents.values()]) if (!seen.has(e.id)) this.dropEnt(e);
     this.setBoss(m.b);
@@ -345,7 +420,7 @@ export const Outbreak = {
     for (const e of this.ents.values()) {
       if (!host && e.tpos) {
         e.sp = hyp(e.pos.x, e.pos.z, e.tpos.x, e.tpos.z) / Math.max(dt, 1e-3);
-        e.pos.x = damp(e.pos.x, e.tpos.x, 9, dt); e.pos.z = damp(e.pos.z, e.tpos.z, 9, dt); e.pos.y = groundY(e.pos.x, e.pos.z);
+        e.pos.x = damp(e.pos.x, e.tpos.x, 9, dt); e.pos.z = damp(e.pos.z, e.tpos.z, 9, dt); e.pos.y = damp(e.pos.y, e.tpos.y, 12, dt);
         e.heading = dampAngle(e.heading, e.th, 10, dt);
       }
       this.pose(e, dt, host ? e.speed : Math.min(e.sp, 6));
@@ -374,13 +449,13 @@ export const Outbreak = {
   clearEnts() { for (const e of [...this.ents.values()]) this.dropEnt(e); this.setBoss(null); },
   crewTargets() {
     const out = [];
-    if (!this.downed && !G.cutCam) out.push({ id: Net.id, pos: Player.car ? Player.car.pos : Player.pos, car: Player.car || Player.rideCar });
-    for (const r of Object.values(G.remotes || {})) if (r.tgt && !r.tgt.dn && !r.tgt.ct) out.push({ id: r.id, pos: r.pos, car: r.car, remote: r });
+    if (!this.downed && !G.cutCam) out.push({ id: Net.id, pos: Player.car ? Player.car.pos : Player.pos, car: Player.car || Player.rideCar, cargo: !!Player.cargo });
+    for (const r of Object.values(G.remotes || {})) if (r.tgt && !r.tgt.dn && !r.tgt.ct) out.push({ id: r.id, pos: r.pos, car: r.car, remote: r, cargo: !!r.tgt.cg });
     return out;
   },
-  spawnOne(kind, x, z) {
+  spawnOne(kind, x, z, y) {
     const e = this.makeEnt(this.nextId++, kind);
-    e.pos.set(x, groundY(x, z), z); e.hp = kind === KIND.RAYYAN ? this.bossHp : kind === KIND.GOON ? 4 : rand(2, 3.2);
+    e.pos.set(x, y === undefined ? groundY(x, z) : y, z); e.hp = kind === KIND.RAYYAN ? this.bossHp : kind === KIND.GOON ? 4 : rand(2, 3.2);
     e.maxHp = e.hp; e.run = kind !== KIND.RAYYAN && Math.random() < (this.dir ? this.dir.runners : 0.2);
     e.vmax = kind === KIND.RAYYAN ? 4.2 : kind === KIND.GOON ? 4.6 : e.run ? rand(3.6, 4.6) : rand(1.3, 2.1);
     e.groanT = rand(2, 9);
@@ -392,6 +467,28 @@ export const Outbreak = {
       if (!pointBlocked(x, z, 0.6) && Math.abs(x) < HALF + 100 && Math.abs(z) < HALF + 100) return this.spawnOne(Math.floor(Math.random() * 6), x, z);
     }
   },
+  // spawn inside a building, on a floor away from the crew (they come up the stairs and through the doors)
+  spawnInside(id, targets, kind, floor) {
+    const s = SITE[id]; if (!s) return null;
+    for (let k = 0; k < 12; k++) {
+      const f = floor !== undefined ? floor : Math.floor(Math.random() * s.floors), list = s.spawns[f]; if (!list || !list.length) continue;
+      const p = list[Math.floor(Math.random() * list.length)];
+      if (floor === undefined && targets.some((t) => hyp(t.pos.x, t.pos.z, p.x, p.z) < 9 && Math.abs(t.pos.y - p.y) < 2)) continue;
+      const e = this.spawnOne(kind !== undefined ? kind : Math.floor(Math.random() * 6), p.x + (Math.random() - 0.5), p.z + (Math.random() - 0.5), p.y);
+      e.site = id; return e;
+    }
+    return null;
+  },
+  // fill every floor of a building (a "clear the building" objective); goons mixed in if asked
+  fillSite(id, perFloor, goons = 0) {
+    const s = SITE[id]; let n = 0;
+    for (let f = 0; f < s.floors; f++) for (let i = 0; i < perFloor; i++) {
+      const e = this.spawnInside(id, [], i < goons ? KIND.GOON : undefined, f);
+      if (e) { e.clear = id; e.run = false; e.vmax = e.kind === KIND.GOON ? 3.8 : rand(1.4, 2.4); n++; }
+    }
+    return n;
+  },
+  leftIn(id) { let n = 0; for (const e of this.ents.values()) if (e.clear === id && e.st < 2) n++; return n; },
   simulate(dt) {
     const targets = this.crewTargets(), n = Net.list().length || 1;
     this.simGuide(dt, targets);
@@ -403,8 +500,8 @@ export const Outbreak = {
       this.spawnT -= dt;
       if (live < max && this.spawnT <= 0) {
         this.spawnT = D.rate / (0.8 + 0.25 * n);
-        const c = D.at ? D.at : pick(targets).pos;
-        this.spawnAround(c.x, c.z, D.rMin || 34, D.rMax || 62);
+        if (D.site) this.spawnInside(D.site, targets);
+        else { const c = D.at ? D.at : pick(targets).pos; this.spawnAround(c.x, c.z, D.rMin || 34, D.rMax || 62); }
       }
     }
     // move, attack, get hit by cars
@@ -415,26 +512,36 @@ export const Outbreak = {
     for (const e of list) {
       if (e.st === 2) { if (e.downT > 10) this.dropEnt(e); continue; }
       if (e.st === 3) { e.curedT = (e.curedT || 0) + dt; if (e.curedT > 16) this.dropEnt(e); continue; }
-      let best = null, bd = 1e9;
-      for (const t of targets) { const d = hyp(t.pos.x, t.pos.z, e.pos.x, e.pos.z); if (d < bd) { bd = d; best = t; } }
+      if (e.passive) { e.speed = 0; e.st = 0; continue; } // Rayyan's men at the checkpoint, not looking
+      let best = null, bd = 1e9, bs = 1e9;
+      for (const t of targets) { const d = hyp(t.pos.x, t.pos.z, e.pos.x, e.pos.z), sc = d + Math.abs((t.pos.y || 0) - e.pos.y) * 4; if (sc < bs) { bs = sc; bd = d; best = t; } }
       if (!best) { e.speed = 0; continue; }
-      if (bd > 160 && !D?.at && e.kind < 7) { this.dropEnt(e); continue; }
-      const dx = best.pos.x - e.pos.x, dz = best.pos.z - e.pos.z, want = Math.atan2(dx, dz);
+      if (bd > 160 && !D?.at && !D?.site && !e.site && e.kind < 7) { this.dropEnt(e); continue; }
+      // the ones waiting in a building stay put until someone comes onto their floor or close
+      if (e.clear && !e.woke) { if (bs < 16 || (bd < 22 && Math.abs(best.pos.y - e.pos.y) < 2)) e.woke = true; else { e.speed = 0; continue; } }
+      const same = Math.abs((best.pos.y || 0) - e.pos.y) < 1.6;
+      const goal = Interiors.list.length ? Interiors.nav(e.pos, best.pos) : best.pos;
+      const gx = e.unstick > 0 ? e.ux : goal.x, gz = e.unstick > 0 ? e.uz : goal.z;
+      const dx = gx - e.pos.x, dz = gz - e.pos.z, want = Math.atan2(dx, dz);
       e.heading = dampAngle(e.heading, want, 6, dt);
       const reach = e.kind === KIND.RAYYAN ? 1.6 : 1.15;
       if (e.atk > 0) {
         e.atk -= dt; e.speed = 0; e.st = 1;
         if (e.atk <= 0) {
           e.st = 0;
-          if (bd < reach + 0.4 && !(best.car && Math.abs(best.car.speed) > 3)) {
+          if (bd < reach + 0.4 && same && !(best.car && Math.abs(best.car.speed) > 3) && !(best.cargo && G.truck && !G.truck.canReach(e.pos))) {
             const dmg = e.kind === KIND.RAYYAN ? 18 : e.kind === KIND.GOON ? 11 : e.run ? 7 : 9;
             if (best.id === Net.id) this.hurtMe(dmg, e.pos); else Net.send('zhit', { to: best.id, d: dmg, x: +e.pos.x.toFixed(1), z: +e.pos.z.toFixed(1) });
           }
         }
-      } else if (bd < reach) { e.atk = e.kind === KIND.RAYYAN ? 0.65 : 0.5; }
+      } else if (bd < reach && same && !(best.cargo && G.truck && !G.truck.canReach(e.pos))) { e.atk = e.kind === KIND.RAYYAN ? 0.65 : 0.5; }
       else {
         const sp = e.vmax * (e.flinch > 0 ? 0.2 : 1); e.speed = sp; e.st = 0;
-        e.pos.x += Math.sin(e.heading) * sp * dt; e.pos.z += Math.cos(e.heading) * sp * dt;
+        const hx = Math.sin(want), hz = Math.cos(want), ox = e.pos.x, oz = e.pos.z;
+        e.pos.x += hx * sp * dt; e.pos.z += hz * sp * dt;
+        // stuck on a wall or furniture: walk sideways for a moment
+        e.wantMove = sp * dt; e.ox = ox; e.oz = oz;
+        if (e.unstick > 0) e.unstick -= dt;
       }
       e.groanT -= dt; if (e.groanT <= 0) { e.groanT = rand(4, 12); if (hyp(e.pos.x, e.pos.z, Player.pos.x, Player.pos.z) < 25) Sound.groan(); }
       // cars plough through them
@@ -451,13 +558,21 @@ export const Outbreak = {
         const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d2 = dx * dx + dz * dz;
         if (d2 < 0.56 && d2 > 1e-6) { const d = Math.sqrt(d2), p = (0.75 - d) / 2; a.pos.x -= (dx / d) * p; a.pos.z -= (dz / d) * p; b.pos.x += (dx / d) * p; b.pos.z += (dz / d) * p; }
       }
-      resolveCircle(a.pos, 0.35); a.pos.y = groundY(a.pos.x, a.pos.z);
+      resolveCircle(a.pos, 0.35);
+      if (G.truck && G.truck.on) G.truck.pushOut(a.pos, 0.4);
+      a.pos.y = surfY(a.pos.x, a.pos.z, a.pos.y);
+      if (a.wantMove > 0.01) {
+        const moved = hyp(a.pos.x, a.pos.z, a.ox, a.oz);
+        a.stuckT = moved < a.wantMove * 0.3 ? (a.stuckT || 0) + dt : 0;
+        if (a.stuckT > 0.7 && !(a.unstick > 0)) { const s = Math.random() < 0.5 ? 1 : -1, h = a.heading + s * 1.4; a.ux = a.pos.x + Math.sin(h) * 4; a.uz = a.pos.z + Math.cos(h) * 4; a.unstick = 0.9; a.stuckT = 0; }
+        a.wantMove = 0;
+      }
     }
     // broadcast
     this.sendT -= dt;
     if (this.sendT <= 0) {
       this.sendT = 0.1;
-      const l = []; for (const e of this.ents.values()) l.push([e.id, Math.round(e.pos.x * 10), Math.round(e.pos.z * 10), Math.round(e.heading * 100), e.st, e.kind]);
+      const l = []; for (const e of this.ents.values()) l.push([e.id, Math.round(e.pos.x * 10), Math.round(e.pos.z * 10), Math.round(e.heading * 100), e.st, e.kind, Math.round(e.pos.y * 10)]);
       const boss = this.boss && this.ents.has(this.boss.id) ? [Math.max(0, Math.round(this.boss.hp)), Math.round(this.boss.maxHp)] : null;
       const g = this.guide, gp = g ? [Math.round(g.pos.x * 10), Math.round(g.pos.z * 10), Math.round(g.heading * 100), Math.round(g.speed * 10), g.shotN, g.shotId, ...(g.mode === 'leave' ? [Math.round(g.leaveTo.x), Math.round(g.leaveTo.z)] : [])] : null;
       Net.send('z', { l, b: boss, g: gp }); this.setBoss(boss);
@@ -510,14 +625,14 @@ export const Outbreak = {
       if (bd > 75) {
         // the crew drove off: he catches up (out of sight behind them)
         for (let k = 0; k < 8; k++) { const a = Math.random() * 6.28, x = best.pos.x + Math.cos(a) * 9, z = best.pos.z + Math.sin(a) * 9; if (!pointBlocked(x, z, 0.5)) { g.pos.set(x, groundY(x, z), z); break; } }
-      } else if (bd > 4.5) { gx = best.pos.x; gz = best.pos.z; run = bd > 14 ? 6.8 : 4.4; }
+      } else if (bd > 4.5) { const w = Interiors.list.length ? Interiors.nav(g.pos, best.pos) : best.pos; gx = w.x; gz = w.z; run = bd > 14 ? 6.8 : 4.4; }
     }
     if (gx !== null) {
       const want = Math.atan2(gx - g.pos.x, gz - g.pos.z);
       if (g.aimT <= 0) g.heading = dampAngle(g.heading, want, 8, dt);
       g.speed = run; g.pos.x += Math.sin(want) * run * dt; g.pos.z += Math.cos(want) * run * dt;
     } else g.speed = 0;
-    resolveCircle(g.pos, 0.35); g.pos.y = groundY(g.pos.x, g.pos.z);
+    resolveCircle(g.pos, 0.35); g.pos.y = surfY(g.pos.x, g.pos.z, g.pos.y);
     // shoot the nearest infected within range (never the boss: that fight is the crew's)
     g.shotT -= dt;
     if (g.shotT <= 0 && g.mode !== 'leave') {
@@ -554,8 +669,8 @@ export const Outbreak = {
   spawnBoss(at, goons) {
     const n = Net.list().length || 1;
     this.bossHp = Math.round(26 * (0.7 + 0.45 * n));
-    this.boss = this.spawnOne(KIND.RAYYAN, at.x, at.z);
-    for (let i = 0; i < goons; i++) { const a = (i / goons) * Math.PI * 2; this.spawnOne(KIND.GOON, at.x + Math.cos(a) * 6, at.z + Math.sin(a) * 6); }
+    this.boss = this.spawnOne(KIND.RAYYAN, at.x, at.z, at.y); if (at.site) this.boss.site = at.site;
+    for (let i = 0; i < goons; i++) { const a = (i / goons) * Math.PI * 2, r = at.site ? 3.5 : 6, g = this.spawnOne(KIND.GOON, at.x + Math.cos(a) * r, at.z + Math.sin(a) * r, at.y); if (at.site) g.site = at.site; }
   },
   // ---- Muhammad's canister: every infected near the crew wakes up as themselves ----
   cureNear(x, z, r) {

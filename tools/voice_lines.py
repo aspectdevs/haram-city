@@ -3,7 +3,7 @@ Prints JSON: [{"sp": speaker, "text": text, "file": f}], plus lines it could not
 import re, json, sys, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent / 'js'
-FILES = ['story.js', 'crew.js', 'outbreak.js', 'cutscene.js']
+FILES = ['story.js', 'crew.js', 'outbreak.js', 'cutscene.js', 'truck.js']
 
 def read_str(s, i):
     q = s[i]; j = i + 1; out = []

@@ -96,7 +96,9 @@ export const colliders = new Grid(24);
 export function resolveCircle(p, r) {
   const list = colliders.query(p.x, p.z, r + 1);
   let hit = null;
+  const py = p.y || 0;
   for (const b of list) {
+    if (b.y0 !== undefined && (b.ray || py + 1.6 < b.y0 || py > b.h - 0.35)) continue;
     const cx = clamp(p.x, b.x0, b.x1), cz = clamp(p.z, b.z0, b.z1);
     let dx = p.x - cx, dz = p.z - cz;
     const d2 = dx * dx + dz * dz;
@@ -117,7 +119,7 @@ export function resolveCircle(p, r) {
 }
 export function pointBlocked(x, z, pad = 0) {
   for (const b of colliders.query(x, z, pad + 0.5))
-    if (x > b.x0 - pad && x < b.x1 + pad && z > b.z0 - pad && z < b.z1 + pad) return true;
+    if (!b.ray && x > b.x0 - pad && x < b.x1 + pad && z > b.z0 - pad && z < b.z1 + pad && !(b.y0 > 2)) return true;
   return false;
 }
 // Ray vs boxes (3D, boxes from y=0 to b.h). Returns nearest t (<= maxT)
@@ -129,7 +131,7 @@ export function rayHit(ox, oy, oz, dx, dy, dz, maxT, minW = 0) {
     if (!(b.h > 0)) continue;
     if (minW && (b.x1 - b.x0 < minW || b.z1 - b.z0 < minW)) continue;
     let t0 = 0, t1 = best;
-    const ax = [[ox, dx, b.x0, b.x1], [oy, dy, 0, b.h], [oz, dz, b.z0, b.z1]];
+    const ax = [[ox, dx, b.x0, b.x1], [oy, dy, b.y0 || 0, b.h], [oz, dz, b.z0, b.z1]];
     let ok = true;
     for (const [o, d, lo, hi] of ax) {
       if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { ok = false; break; } continue; }
