@@ -82,7 +82,7 @@ export const Net = {
   async setMe(patch) {
     if (!this.room) return;
     const me = this.players[this.id] || {};
-    await this.room.track({ name: this.name, look: this.look, ready: !!me.ready, host: !!me.host, joined: this.joinedAt, ...patch });
+    await this.room.track({ name: this.name, look: this.look, ready: !!me.ready, host: !!me.host, joined: this.joinedAt, run: me.run || null, ...patch });
   },
   syncPlayers() {
     const st = this.room.presenceState(), next = {};

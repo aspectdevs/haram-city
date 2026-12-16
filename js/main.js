@@ -181,14 +181,15 @@ function updateRadioHud(dt) {
 }
 
 // Crew Online: same city, no story missions; the crew mission runs instead
-function startCrew(slot) {
+function startCrew(slot, resume) {
   Sound.init();
   $('online').classList.add('hide'); $('title').classList.add('hide');
   startBlend(); G.mode = 'play'; G.crewMode = true; G.focus = Player.pos; HUD.show(true);
   if (isTouch) { $('touch').classList.remove('hide'); document.body.classList.add('touch'); $('tC').classList.remove('hide'); }
-  $('mRetry').textContent = 'LEAVE CREW'; $('mRetry').onclick = () => { location.href = location.pathname + '?online'; };
+  $('mRetry').textContent = 'SAVE & LEAVE CREW'; $('mRetry').onclick = () => { Crew.saveRun(false); setTimeout(() => { location.href = location.pathname + '?online'; }, 400); };
+  $('mSave').classList.remove('hide'); $('mSave').onclick = () => { const r = Crew.saveRun(false); $('mSave').textContent = r ? 'PROGRESS SAVED' : 'NOTHING TO SAVE YET'; setTimeout(() => { $('mSave').textContent = 'SAVE PROGRESS'; }, 1800); };
   canvas.focus(); lockPointer();
-  Crew.begin(slot);
+  Crew.begin(slot, resume);
 }
 
 

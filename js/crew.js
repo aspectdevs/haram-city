@@ -14,6 +14,7 @@ import { arm, disarm, holdGun, crateMesh, lootIcon, lootBeam } from './gear.js';
 import { Interiors, SITE } from './interiors.js';
 import { Truck } from './truck.js';
 import { Fires } from './fires.js';
+import { Runs } from './runs.js';
 
 // ---------- Crew mode: the online co-op story "Velvet Outbreak" ----------
 // The host runs the story and the infected; everyone else follows the host's messages.
@@ -311,6 +312,8 @@ const STEPS = [
   },
 ];
 
+export const STEP_CH = STEPS.map((st) => st.ch);
+export const STEP_TITLE = STEPS.map((st) => st.title);
 // ---- cutscenes (each player plays them locally) ----
 const props = [];
 function prop(look, x, z, h, o = {}) {
@@ -615,14 +618,20 @@ export const Crew = {
   },
   nameOf(id) { const p = Net.players[id]; return id === Net.id ? Net.name : p ? p.name : 'Someone'; },
   // ---- start ----
-  begin(slot) {
+  begin(slot, resume) {
     places();
-    this.active = true; this.startT = Date.now(); G.crewMode = true;
+    this.active = true; G.crewMode = true;
+    // a saved run picks up where it left off: same id, play time carried over, back at the start of the saved part
+    this.runId = resume && resume.id ? resume.id : Net.isHost() ? Runs.newId() : null;
+    this.startT = Date.now() - (resume && resume.secs ? resume.secs * 1000 : 0); this.elBase = resume ? resume.secs || 0 : 0; this.elAt = Date.now();
+    if (resume && resume.sac) this.sacDone = true;
+    this.resume = resume || null;
     // who is here and who hosts, so a later host hand-over is noticed (also for players who join mid-mission)
     this.seen = new Set(Net.list().map((p) => p.id)); this._wasHost = Net.isHost();
     const n = Math.max(0, slot);
     const s = off(LM.mosque, 4 + (n % 3) * 1.5, -3 + n * 1.5);
     Player.setOutfit(Net.look); Player.teleport(s.x, s.z, Math.PI / 2);
+    if (resume && resume.at) { const a = (n / 6) * Math.PI * 2, x = resume.at[0] + Math.cos(a) * 2.5, z = resume.at[1] + Math.sin(a) * 2.5; if (!pointBlocked(x, z, 0.5)) Player.teleport(x, z, 0); else Player.teleport(resume.at[0], resume.at[1], 0); }
     this.slot = n; this.crewCars = [];
     // the streets are dead: no traffic, and most parked cars are burnt-out shells
     G.fewCars = true;
@@ -637,7 +646,15 @@ export const Crew = {
     G.onBusted = () => {};
     Player.rideUpdate = (dt) => this.rideUpdate(dt);
     this.addChat('', 'T or Enter to chat · X to ping · Tab to change camera · 1-3 weapons · R reload', 'sys');
-    if (Net.isHost()) setTimeout(() => this.runStep(0), 1500);
+    // your own kit from that run (each player keeps their own copy of the save)
+    const mine = this.runId && Runs.get(this.runId), kit = mine && mine.kit;
+    if (kit) setTimeout(() => {
+      if (kit.inv) for (const [k, v] of Object.entries(kit.inv)) if (GUNS[k]) Outbreak.inv[k] = { mag: Math.min(GUNS[k].mag, v.mag), res: Math.min(GUNS[k].max, v.res) };
+      if (kit.nades !== undefined) Outbreak.nades = kit.nades; if (kit.bat) Outbreak.bat = true;
+      const k0 = Object.keys(Outbreak.inv)[0]; if (k0) Outbreak.equip(k0); Outbreak.updateWeaponHud();
+    }, 300);
+    if (resume) this.addChat('', `Picking up the run at chapter ${STEPS[resume.step] ? STEPS[resume.step].ch : 1}. Welcome back.`, 'sys');
+    if (Net.isHost()) setTimeout(() => this.runStep(resume ? Math.min(STEPS.length - 1, Math.max(0, resume.step | 0)) : 0), 1500);
   },
   starterCar(ch, at) {
     const old = this.starter;
@@ -664,6 +681,7 @@ export const Crew = {
     if (st.type === 'clear') { const q = SITE[st.site]; msg.site = st.site; msg.mark = { x: q.doorOut.x, z: q.doorOut.z, r: 4 }; }
     if (st.type === 'collect' && st.site) msg.site = st.site;
     if (o.noCut) msg.retry = 1;
+    msg.run = this.runId; msg.el = Math.round(this.playSecs()); msg.at = this.lastSafe ? [+this.lastSafe.x.toFixed(1), +this.lastSafe.z.toFixed(1)] : null;
     if (i > 0 && STEPS[i - 1].ch !== st.ch && this.lastSafe && !(this.starter && this.starter.alive && !this.starter.wreck)) msg.car = [+this.lastSafe.x.toFixed(1), +this.lastSafe.z.toFixed(1), +(this.lastSafe.h || 0).toFixed(2)];
     if (st.type === 'route') { msg.route = PL[st.route].map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]); msg.r = st.r; msg.mark = null; }
     if (st.type === 'collect') { msg.items = st.site ? Interiors.itemPoints(st.site, st.count(n), 786 + i).map(([x, z, y]) => [+x.toFixed(1), +z.toFixed(1), +y.toFixed(2)]) : areaItems(st.area, st.count(n), 786 + i); msg.item = st.item; }
@@ -793,6 +811,7 @@ export const Crew = {
   applyObj(m) {
     if (this.cur && m.i === this.step && !m.force) return;
     this.lastObj = m;
+    if (m.run) { this.runId = m.run; if (!Net.isHost()) { this.elBase = m.el || 0; this.elAt = Date.now(); } if (m.at) this.runAt = m.at; }
     if (m.sac && !this.sacDone) { this.sacDone = true; if (Outbreak.guide) Outbreak.removeGuide(); }
     this.marker.hide(); G.objective = null; HUD.setTimer(null);
     this.clearItems();
@@ -804,6 +823,7 @@ export const Crew = {
     if (newCh) { this.chapter = ch; HUD.card(`VELVET OUTBREAK · CHAPTER ${ch} OF 9`, CHAPTERS[ch], m.title); this.starterCar(ch, m.car); }
     else if (!m.retry) HUD.toast(`New objective · ${m.title}`, '');
     HUD.setObjective(m.text);
+    if (m.run && !m.retry) setTimeout(() => this.saveRun(true), 400);
     if (m.mark) { this.marker.set(m.mark.x, m.mark.z, m.type === 'arm' ? 2.6 : m.mark.r, m.type === 'hold' || m.type === 'last' ? '#ff4a5a' : '#ffd23f', m.mark.y); G.objective = m.mark; }
     if (Truck.on && m.type !== 'truck') { Truck.unboard(this.slot || 0); Truck.stop(); }
     if (m.type === 'truck') { Truck.start(); Truck.board(this.slot || 0); }
@@ -1224,7 +1244,7 @@ export const Crew = {
     for (const id of ids) if (!seen.has(id)) {
       seen.add(id); this.addChat('', `${this.nameOf(id)} joined the crew`, 'sys');
       if (nowHost) { Net.send('start', { to: id, slot: ids.indexOf(id) }); setTimeout(() => {
-          if (this.lastObj) Net.send('obj', { ...this.lastObj, force: false, sac: this.sacDone ? 1 : 0 });
+          if (this.lastObj) Net.send('obj', { ...this.lastObj, force: false, sac: this.sacDone ? 1 : 0, el: Math.round(this.playSecs()) });
           if (this.bomb) Net.send('bomb', this.bomb);
           const c = this.cur; if (c && !c.done) setTimeout(() => { if (c.route) Net.send('prog', { wi: c.wi, s: this.step }); if (c.items) Net.send('prog', { got: [...c.got], s: this.step }); }, 600);
         }, 2500); }
@@ -1309,7 +1329,31 @@ export const Crew = {
     this.addChat('', `${who} pinged the map`, 'sys'); Sound.tone(1500, 0.12, 'sine', 0.05); Sound.tone(1900, 0.12, 'sine', 0.05, 0.1);
   },
   // ---- the end ----
+  playSecs() { return Net.isHost() || !this.elAt ? (Date.now() - this.startT) / 1000 : this.elBase + (Date.now() - this.elAt) / 1000; },
+  // write this run to the save list on this computer (auto: at every new objective; otherwise from the pause menu)
+  saveRun(auto, status) {
+    if (!this.runId || this.step < 0) return null;
+    const old = Runs.get(this.runId) || {}, hid = Net.hostId(), st = STEPS[Math.max(0, Math.min(STEPS.length - 1, this.step))];
+    // everyone who has ever played this run with you, newest first
+    const crew = Net.list().map((p) => ({ name: p.name, look: p.look, host: p.id === hid, me: p.id === Net.id }));
+    if (!crew.some((c) => c.me)) crew.unshift({ name: Net.name, look: Net.look, host: !crew.length, me: true });
+    for (const c of old.crew || []) if (!crew.some((x) => x.name === c.name)) crew.push({ ...c, host: false, me: false, away: true });
+    const me = Player.pos, out = !Interiors.siteAt(me.x, me.z) && !Player.cargo && !Player.car;
+    const at = (Net.isHost() && this.lastSafe ? [+this.lastSafe.x.toFixed(1), +this.lastSafe.z.toFixed(1)] : this.runAt) || (out ? [+me.x.toFixed(1), +me.z.toFixed(1)] : old.at || null);
+    const inv = {}; for (const [k, v] of Object.entries(Outbreak.inv)) inv[k] = { mag: v.mag, res: v.res };
+    const run = {
+      id: this.runId, created: old.created || Date.now(), updated: Date.now(), status: status || 'saved',
+      step: status === 'finished' ? STEPS.length : this.step, total: STEPS.length, ch: status === 'finished' ? 9 : st.ch, title: status === 'finished' ? 'The city is cured' : st.title,
+      secs: Math.round(this.playSecs()), crew, hostName: (crew.find((c) => c.host) || {}).name || Net.name, code: Net.code, sac: this.sacDone ? 1 : 0, at,
+      kit: { inv, nades: Outbreak.nades, bat: !!Outbreak.bat }, saves: (old.saves || 0) + (auto ? 0 : 1),
+    };
+    Runs.put(run);
+    if (!G.cutCam && HUD.saved) HUD.saved(auto);
+    if (!auto) HUD.toast(`Progress saved · Chapter ${run.ch}, ${run.title}. Find it under Runs on the Crew Online screen.`, 'good');
+    return run;
+  },
   finish(secs) {
+    this.saveRun(true, 'finished');
     this.marker.hide(); G.objective = null; this.cur = null; Outbreak.setDirector(null); HUD.setObjective(''); HUD.setTimer(null);
     const names = Net.list().map((p) => p.name);
     const mm = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;

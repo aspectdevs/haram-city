@@ -310,6 +310,32 @@ body.touch #prompt{bottom:180px}
 .look.on{border-color:var(--gold);background:rgba(242,193,78,.16)}
 .empty{color:#bba996;font-weight:500;margin:4px 0}
 #oLobbies{display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto}
+.ocard.full{grid-column:1/-1}
+.ocard .hint{margin:-4px 0 12px;color:#bba996;font-weight:500;font-size:14px}
+#oRuns{display:flex;flex-direction:column;gap:10px;max-height:520px;overflow:auto}
+.run{border:1px solid var(--line);border-radius:8px;background:rgba(0,0,0,.28);padding:14px 16px;display:grid;grid-template-columns:1fr auto;gap:10px 18px}
+.run.live{border-color:#2ec4b6;box-shadow:0 0 0 1px rgba(46,196,182,.35) inset}
+.run .rh small{display:block;font:800 12px Barlow;letter-spacing:.16em;color:var(--gold);text-transform:uppercase}
+.run .rh b{display:block;font:400 26px/1.05 Anton,sans-serif;letter-spacing:.02em;margin:3px 0 2px}
+.run .rh span{color:#d8c8b4;font-weight:600}
+.run .pill{align-self:start;justify-self:end;padding:5px 10px;border-radius:99px;font:800 12px Barlow;letter-spacing:.1em;text-transform:uppercase;background:rgba(255,255,255,.1);color:#e9dccb;white-space:nowrap}
+.run .pill.go{background:#123b37;color:#7ff0e3}.run .pill.won{background:#3b2f10;color:var(--gold)}
+.run .bar{grid-column:1/-1;display:flex;gap:3px;height:8px}
+.run .bar i{flex:1;border-radius:2px;background:rgba(255,255,255,.12)}.run .bar i.d{background:var(--gold)}.run .bar i.c{background:#2ec4b6}
+.run dl{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 14px;margin:0}
+.run dt{font:700 11px Barlow;letter-spacing:.14em;text-transform:uppercase;color:#a8977f}.run dd{margin:2px 0 0;font:700 16px Barlow}
+.run .who{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.run .who span{display:flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:99px;border:1px solid var(--line);background:rgba(255,255,255,.05);font:700 14px Barlow}
+.run .who span.on{border-color:#2ec4b6}.run .who span.away{opacity:.7}
+.run .who img,.run .who i{width:24px;height:24px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,.5)}
+.run .who em{font-style:normal;color:#a8977f;font-weight:600;font-size:12px}
+.run .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.run .acts .btn{width:auto;margin:0;padding:10px 18px;font-size:18px}
+.run .acts .note{color:#bba996;font-weight:500;font-size:14px}
+#lRun{border:1px solid #2ec4b6;border-radius:8px;background:rgba(46,196,182,.08);padding:10px 12px;margin:0 0 10px}
+#lRun small{display:block;font:800 12px Barlow;letter-spacing:.16em;color:#7ff0e3;text-transform:uppercase}
+#lRun b{display:block;font:400 22px/1.1 Anton,sans-serif;margin:2px 0 6px}
+#lRun .who{display:flex;flex-wrap:wrap;gap:6px}#lRun .who span{padding:3px 9px;border-radius:99px;border:1px solid var(--line);font:700 13px Barlow}#lRun .who span.on{border-color:#2ec4b6;color:#7ff0e3}
 .lob{display:grid;grid-template-columns:1fr auto auto;grid-template-rows:auto auto;gap:2px 14px;text-align:left;padding:10px 14px;border-radius:6px;border:1px solid var(--line);background:rgba(0,0,0,.25)}
 .lob:hover:not(:disabled){border-color:var(--gold)}
 .lob b{font-size:16px}.lob span{grid-row:2;color:#bba996;font-weight:500;font-size:14px}
@@ -500,11 +526,13 @@ body.touch #hpBar{bottom:auto;top:8px;width:40vw}
       <label for="oCode">Join with a code</label>
       <div class="row"><input id="oCode" maxlength="5" placeholder="ABCDE" autocomplete="off" spellcheck="false"><button class="btn alt" id="oJoin">JOIN</button></div>
     </section>
+    <section class="ocard full" id="oRunsCard"><h3>Runs <em id="oRunsN"></em></h3><p class="hint">Your crew's saved progress. It saves at every new objective, or from the pause menu. Jump back in with the same crew, or host the run again and they'll see it here.</p><div id="oRuns"></div></section>
     <section class="ocard wide"><h3>Open lobbies</h3><div id="oLobbies"></div></section>
     <section class="ocard wide"><h3>Fastest crews</h3><div id="oBoard"><p class="empty">Loading…</p></div></section>
   </div>
   <div id="oLobby" class="hide">
     <section class="ocard"><h3>Lobby <code id="lCode"></code> <em id="lCount"></em></h3>
+      <div id="lRun" class="hide"></div>
       <div id="lSlots"></div>
       <p id="lHint"></p>
       <div class="row"><button class="mini" id="lCopy">Copy invite link</button><button class="mini" id="lVis">Public lobby</button><button class="mini" id="lLeave">Leave</button></div>
@@ -550,6 +578,7 @@ body.touch #hpBar{bottom:auto;top:8px;width:40vw}
   <button class="btn alt" id="mSet">SETTINGS</button>
   <button class="btn alt" id="mGfx">GRAPHICS: HIGH</button>
   <button class="btn alt" id="mSnd">SOUND: ON</button>
+  <button class="btn alt hide" id="mSave">SAVE PROGRESS</button>
   <button class="btn alt" id="mRetry">RESTART MISSION</button>
   <button class="btn alt" id="mTitle">QUIT TO TITLE</button>
 </div></div>

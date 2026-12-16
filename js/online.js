@@ -1,6 +1,7 @@
 import { G } from './core.js';
 import { Net, MAX_PLAYERS, newCode, cleanName, cleanText } from './net.js';
-import { Crew, CREW_LOOKS, LOOK_NAMES, lookColor, esc } from './crew.js';
+import { Crew, CREW_LOOKS, LOOK_NAMES, lookColor, esc, CHAPTERS, STEP_CH, STEP_TITLE } from './crew.js';
+import { Runs, fmtLong, fmtClock, ago } from './runs.js';
 import { Sound } from './audio.js';
 import { Preview } from './preview.js';
 
@@ -48,14 +49,14 @@ export const Online = {
     // network events
     G.lobbyChat = (name, text) => this.lobbyLine(name, text);
     Net.onPlayers = () => { if (Crew.active) Crew.onPlayersChanged(); else this.renderLobby(); this.updateAdvert(); };
-    Net.onLobbies = (list) => this.renderLobbies(list);
+    Net.onLobbies = (list) => { this.renderLobbies(list); this.renderRuns(); };
     Net.onStatus = (s) => { if (s === 'full') { this.showDash(); this.err('That lobby filled up just before you got in.'); } };
     Net.on('start', (m) => {
       if (m.to && m.to !== Net.id) return;
       if (Crew.active || this.started) return;
       this.started = true; Preview.stop();
       const slot = m.to ? m.slot : Math.max(0, Net.list().findIndex((p) => p.id === Net.id));
-      this.startCrew(slot);
+      this.startCrew(slot, m.run || null);
     });
     Net.on('kick', (m) => { if (m.to === Net.id) { this.leaveLobby(); this.err('The host removed you from the lobby.'); } });
     G.onCrewEnd = (r) => this.crewEnd(r);
@@ -64,7 +65,7 @@ export const Online = {
   async open(prefillCode) {
     $('title').classList.add('hide'); $('online').classList.remove('hide');
     if (!Net.configured) { this.err('Online play is not set up on this copy of the game.'); return; }
-    this.showDash();
+    this.showDash(); this.renderRuns();
     if (prefillCode) $('oCode').value = prefillCode;
     $('oLobbies').innerHTML = '<p class="empty">Looking for lobbies…</p>';
     try { await Net.watchLobbies(); this.renderLobbies(Net.lobbyList()); } catch (e) { this.err(e.message); }
@@ -93,7 +94,7 @@ export const Online = {
   },
   renderLobbies(list) {
     const el = $('oLobbies');
-    list = (list || []).filter((l) => l.count > 0 && l.count <= MAX_PLAYERS && (!Net.code || l.code !== Net.code || Net.room)); // a host that just left can linger for a moment
+    list = (list || []).filter((l) => !l.hidden && l.count > 0 && l.count <= MAX_PLAYERS && (!Net.code || l.code !== Net.code || Net.room)); // a host that just left can linger for a moment
     if (!list.length) { el.innerHTML = '<p class="empty">No open lobbies right now. Create one and share the code.</p>'; return; }
     el.innerHTML = '';
     for (const l of list) {
@@ -136,6 +137,7 @@ export const Online = {
     this.renderLobby(); Sound.tone(700, 0.08, 'triangle', 0.06); Sound.tone(1050, 0.1, 'triangle', 0.06, 0.08);
   },
   async leaveLobby() {
+    this.resume = null;
     await Net.leave(); Net.advertise(null);
     history.replaceState(null, '', location.pathname + (/[?&]debug\b/.test(location.search) ? '?debug' : ''));
     this.showDash();
@@ -143,6 +145,7 @@ export const Online = {
   renderLobby() {
     if (!Net.room) return;
     const list = Net.list(), host = Net.isHost(), hid = Net.hostId(), me = Net.players[Net.id] || {};
+    this.renderLobbyRun(list, hid);
     const slots = $('lSlots'); slots.innerHTML = '';
     for (let i = 0; i < MAX_PLAYERS; i++) {
       const p = list[i], d = document.createElement('div');
@@ -167,8 +170,10 @@ export const Online = {
     $('lHint').textContent = host ? 'You are the host. Start when your crew is ready. Missions scale with crew size.' : `Waiting for ${list.find((p) => p.id === hid)?.name || 'the host'} to start.`;
   },
   updateAdvert() {
-    if (!Net.room || !Net.isHost() || !this.isPublic) { Net.advertise(null); return; }
-    Net.advertise({ code: Net.code, host: Net.name, count: Net.list().length, status: Crew.active ? 'playing' : 'open' });
+    // private lobbies of a saved run are still listed (hidden), so that run's crew can find them under Runs
+    const runId = (this.resume && this.resume.id) || Crew.runId;
+    if (!Net.room || !Net.isHost() || (!this.isPublic && !runId)) { Net.advertise(null); return; }
+    Net.advertise({ code: Net.code, host: Net.name, count: Net.list().length, status: Crew.active ? 'playing' : 'open', run: runId || null, hidden: !this.isPublic });
   },
   lobbySay(text) {
     text = cleanText(text); if (!text || !Net.room) return;
@@ -192,11 +197,64 @@ export const Online = {
     if (!Net.isHost() || this.started) return;
     Preview.stop();
     this.started = true;
-    Net.send('start', {});
+    const r = this.resume, run = r ? { id: r.id, step: r.step, secs: r.secs, sac: r.sac || 0, at: r.at || null } : null;
+    Net.send('start', run ? { run } : {});
     // realtime broadcasts can occasionally drop: repeat it (joiners ignore duplicates)
-    for (const ms of [800, 2000, 4500]) setTimeout(() => Net.send('start', {}), ms);
-    this.startCrew(0);
+    for (const ms of [800, 2000, 4500]) setTimeout(() => Net.send('start', run ? { run } : {}), ms);
+    this.startCrew(0, run);
     setTimeout(() => this.updateAdvert(), 500);
+  },
+  // ---- Runs: saved progress, and a way back in with the same crew ----
+  renderRuns() {
+    const el = $('oRuns'); if (!el) return;
+    const runs = Runs.all(), live = {};
+    for (const l of Net.lobbyList()) if (l.run && l.code !== Net.code) live[l.run] = l;
+    $('oRunsN').textContent = runs.length ? `${runs.length} saved` : '';
+    if (!runs.length) { el.innerHTML = '<p class="empty">No saved runs yet. Start a mission: your progress saves itself at every new objective.</p>'; return; }
+    el.innerHTML = '';
+    for (const r of runs) {
+      const L = live[r.id], won = r.status === 'finished', d = document.createElement('div');
+      d.className = 'run' + (L ? ' live' : '');
+      const step = Math.min(r.step, STEP_CH.length), ch = won ? 9 : STEP_CH[step] || r.ch, part = won ? 'The city is cured' : STEP_TITLE[step] || r.title;
+      const inCh = STEP_CH.filter((c) => c === ch).length, nInCh = won ? inCh : STEP_CH.slice(0, step).filter((c) => c === ch).length + 1;
+      const pill = L ? (L.status === 'playing' ? '<span class="pill go">Crew playing now</span>' : '<span class="pill go">Crew in the lobby</span>') : won ? '<span class="pill won">Beaten</span>' : '<span class="pill">In progress</span>';
+      const bar = STEP_CH.map((c, i) => `<i class="${i < step ? 'd' : i === step && !won ? 'c' : ''}"></i>`).join('');
+      const left = Runs.left(r), pct = Math.round((Math.min(step, STEP_CH.length) / STEP_CH.length) * 100);
+      const who = (r.crew || []).map((c) => { const pf = Preview.portrait && Preview.portrait(c.look); return `<span class="${c.away ? 'away' : ''}">${pf ? `<img alt="" src="${pf}">` : `<i style="background:${lookColor(c.look)}"></i>`}${esc(c.name)}${c.me ? ' <em>you</em>' : c.host ? ' <em>host</em>' : ''}</span>`; }).join('');
+      d.innerHTML = `<div class="rh"><small>${won ? 'Velvet Outbreak · beaten' : `Chapter ${ch} of 9 · part ${nInCh} of ${inCh}`}</small><b>${esc(CHAPTERS[ch] || '')}</b><span>${esc(part)}</span></div>${pill}
+        <div class="bar" title="${pct}% of the story">${bar}</div>
+        <dl><div><dt>Progress</dt><dd>${pct}% · part ${Math.min(step + 1, STEP_CH.length)} of ${STEP_CH.length}</dd></div>
+        <div><dt>Time played</dt><dd>${fmtClock(r.secs || 0)}</dd></div>
+        <div><dt>${won ? 'Finished' : 'Left to beat'}</dt><dd>${won ? 'Cured the city' : 'About ' + fmtLong(left)}</dd></div>
+        <div><dt>Last played</dt><dd>${ago(r.updated)}</dd></div>
+        <div><dt>Hosted by</dt><dd>${esc(r.hostName || '?')}</dd></div></dl>
+        <div class="who">${who}</div><div class="acts"></div>`;
+      const acts = d.querySelector('.acts');
+      const btn = (label, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.innerHTML = label; b.onclick = fn; acts.appendChild(b); return b; };
+      if (L) btn(`JOIN ${esc(L.host).toUpperCase()}'S CREW<small>${L.count}/${MAX_PLAYERS} · code ${esc(L.code)}</small>`, 'btn', () => this.joinCode(L.code));
+      else if (!won) btn('JUMP BACK IN<small>Host it, your crew sees it here</small>', 'btn', () => this.resumeHost(r));
+      if (!L && !won) { const n = document.createElement('span'); n.className = 'note'; n.textContent = 'Send your crew the invite link from the lobby, or they can join from their own Runs list.'; acts.appendChild(n); }
+      const del = btn('Delete', 'mini', () => { if (del.dataset.sure) { Runs.remove(r.id); this.renderRuns(); } else { del.dataset.sure = 1; del.textContent = 'Sure? Click again'; setTimeout(() => { if (del.isConnected) { delete del.dataset.sure; del.textContent = 'Delete'; } }, 3000); } });
+      el.appendChild(d);
+    }
+  },
+  // host a saved run: a lobby that carries the run, listed (hidden) so that run's crew can find it
+  async resumeHost(r) {
+    if (this.busy) return; this.saveName(); this.setBusy(true);
+    try {
+      await Net.join(newCode(), { create: true }); this.isPublic = false; this.resume = r;
+      await Net.setMe({ run: { id: r.id, ch: STEP_CH[r.step] || r.ch, title: STEP_TITLE[r.step] || r.title, step: r.step, crew: (r.crew || []).map((c) => c.name) } });
+      this.enterLobby(); this.updateAdvert();
+      this.lobbyLine('', `Picking up your run at chapter ${STEP_CH[r.step] || r.ch}. Your old crew will see this lobby under Runs. You can also send them the invite link.`);
+    } catch (e) { this.err(e.message); }
+    this.setBusy(false);
+  },
+  renderLobbyRun(list, hid) {
+    const box = $('lRun'), host = Net.players[hid], run = host && host.run;
+    if (!run) { box.classList.add('hide'); return; }
+    const here = new Set(list.map((p) => p.name));
+    box.classList.remove('hide');
+    box.innerHTML = `<small>Resuming a saved run · chapter ${run.ch} of 9</small><b>${esc(CHAPTERS[run.ch] || '')} · ${esc(run.title || '')}</b><div class="who">${(run.crew || []).map((n) => `<span class="${here.has(n) ? 'on' : ''}">${here.has(n) ? '✓ ' : ''}${esc(n)}</span>`).join('')}</div>`;
   },
   // ---- the end screen ----
   async crewEnd(r) {
