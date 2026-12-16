@@ -1,7 +1,7 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './online-config.js';
 
 // ---------- Haram City Online: lobbies, presence and messages over Supabase Realtime ----------
-// Nothing here touches the database: lobbies are presence entries on a shared "directory" channel,
+// Only a join log is written to the database. Lobbies are presence entries on a shared "directory" channel,
 // and each lobby is its own channel (presence for the player list, broadcast for everything else).
 export const MAX_PLAYERS = 6;
 const rid = () => Math.random().toString(36).slice(2, 10);
@@ -57,6 +57,8 @@ export const Net = {
     this.code = code; this.joinedAt = Date.now(); this.players = {};
     const ch = (this.room = sb.channel('hc-room-' + code, { config: { presence: { key: this.id }, broadcast: { self: false, ack: false } } }));
     ch.on('presence', { event: 'sync' }, () => this.syncPlayers());
+    // log the join for the owner's stats (insert-only table; nobody can read it from the game)
+    setTimeout(() => { try { sb.from('joins').insert({ player_id: this.id, name: this.name.slice(0, 20), lobby: code, host: !!opts.create, players: Math.min(12, Object.keys(this.players).length || 1) }).then(() => {}, () => {}); } catch (e) {} }, 2500);
     ch.on('broadcast', { event: 'm' }, ({ payload }) => {
       if (!payload || payload.f === this.id) return;
       const p = this.players[payload.f];
