@@ -370,10 +370,10 @@ const PROF = {
   suv: { L: 4.7, W: 1.95, wb: 2.85, wr: 0.42, body: [[-2.35, 0.42], [2.35, 0.42], [2.4, 0.75], [2.3, 1.05], [1.2, 1.15], [-2.3, 1.15], [-2.4, 0.8]], cab: [[1.2, 1.15], [0.6, 1.8], [-2.15, 1.82], [-2.3, 1.15]], max: 29, acc: 9.5, steer: 0.52, grip: 6.5, brake: 19, mass: 1.3 },
 };
 // two-wheelers: the body points are only used for light heights, the cab for the rider's eye line
-PROF.moto = { L: 2.15, W: 0.78, wb: 1.45, wr: 0.33, body: [[-1.05, 0.42], [1.05, 0.42], [1.05, 0.8], [0.9, 0.98], [-0.9, 0.98], [-1.05, 0.8]], cab: [[0.35, 1.0], [0.1, 1.86], [-0.4, 1.86], [-0.6, 1.0]], max: 44, acc: 19, steer: 0.72, grip: 9, brake: 26, mass: 0.35 };
-PROF.scooter = { L: 1.8, W: 0.7, wb: 1.25, wr: 0.25, body: [[-0.9, 0.35], [0.9, 0.35], [0.9, 0.75], [0.75, 0.92], [-0.8, 0.85], [-0.9, 0.7]], cab: [[0.3, 0.95], [0.05, 1.78], [-0.45, 1.78], [-0.6, 0.95]], max: 22, acc: 10, steer: 0.78, grip: 8, brake: 18, mass: 0.25 };
+PROF.moto = { L: 2.15, W: 0.78, wb: 1.45, wr: 0.33, body: [[-1.05, 0.42], [1.05, 0.42], [1.05, 0.8], [0.9, 0.98], [-0.9, 0.98], [-1.05, 0.8]], cab: [[0.35, 1.0], [0.1, 1.86], [-0.4, 1.86], [-0.6, 1.0]], max: 40, acc: 14, steer: 0.62, grip: 10, brake: 26, mass: 0.55 };
+PROF.scooter = { L: 1.8, W: 0.7, wb: 1.25, wr: 0.25, body: [[-0.9, 0.35], [0.9, 0.35], [0.9, 0.75], [0.75, 0.92], [-0.8, 0.85], [-0.9, 0.7]], cab: [[0.3, 0.95], [0.05, 1.78], [-0.45, 1.78], [-0.6, 0.95]], max: 22, acc: 9, steer: 0.66, grip: 9, brake: 18, mass: 0.45 };
 const BASE = { van: 'van', sedan: 'sedan', hatch: 'hatch', sports: 'sports', suv: 'suv', police: 'sedan', taxi: 'sedan', gt: 'sports', phantom: 'sports', ev: 'sedan', moto: 'moto', scooter: 'scooter' };
-const OVR = { police: { max: 39, acc: 15, mass: 1.1 }, gt: { max: 46, acc: 18, grip: 9 }, phantom: { max: 45, acc: 17, grip: 9 }, ev: { max: 37, acc: 17 } };
+const OVR = { police: { max: 39, acc: 15, mass: 1.1 }, gt: { max: 46, acc: 18, grip: 9 }, phantom: { max: 45, acc: 17, grip: 9 }, ev: { max: 37, acc: 15, grip: 8.5, brake: 26 } };
 export const BIKES = new Set(['moto', 'scooter']), ELECTRIC = new Set(['ev', 'scooter']);
 const geoCache = {};
 // every corner of a side profile becomes a short curve, so bodies read as pressed metal, not blocks
@@ -751,8 +751,8 @@ export class Vehicle {
     const s = this.spec;
     if (this.air > 0.25) { thr = 0; st *= 0.2; } // wheels off the ground: no grip
     const along0 = this.vx * this.fx + this.vz * this.fz;
-    const target = st * s.steer * (1 - Math.min(Math.abs(along0) / s.max, 1) * 0.62);
-    this.steer = damp(this.steer, target, 9, dt);
+    const target = st * s.steer * (1 - Math.min(Math.abs(along0) / s.max, 1) * (this.bike ? 0.86 : 0.62));
+    this.steer = damp(this.steer, target, this.bike ? 5.5 : 9, dt);
     if (this.wreck) { thr = 0; hb = true; }
     // only the cars players drive burn fuel; an empty tank (or flat battery) gives no power
     if (this.kind === 'player' && thr) {
@@ -1078,6 +1078,12 @@ function spawnTrafficCar(car, focus, near) {
 }
 // ---------- Parked cars along the curbs ----------
 const PARKED_N = 18;
+// a parked car; now and then a supercar (rare, always with nitro, shown on the map, slow to break into)
+export const SUPERS = ['gt', 'phantom'];
+function makeParked() {
+  if (Math.random() < 0.06) { const v = new Vehicle(pick(SUPERS), pick(['#d4202f', '#f2c230', '#1d1d22', '#2f7ae0', '#f4f4f4', '#ff6a00'])); v.super = true; v.nitroMax = v.nitro = 1; return v; }
+  const t = randomCarType(); return new Vehicle(t === 'taxi' ? 'sedan' : t, pick(CAR_COLS));
+}
 function spawnParked(v, focus, near) {
   for (let tries = 0; tries < 30; tries++) {
     const bx = Math.floor((focus.x + rand(-1, 1) * (near ? 160 : 230) + HALF) / CELL), bz = Math.floor((focus.z + rand(-1, 1) * (near ? 160 : 230) + HALF) / CELL);
@@ -1088,7 +1094,7 @@ function spawnParked(v, focus, near) {
     if (G.vehicles.some((o) => o !== v && o.alive && hyp(o.pos.x, o.pos.z, sp.x, sp.z) < 8)) continue;
     if (G.npcs.some((n) => hyp(n.pos.x, n.pos.z, sp.x, sp.z) < 6)) continue;
     v.place(sp.x, sp.z, sp.h + (Math.random() < 0.5 ? 0 : Math.PI)); v.kind = 'parked'; v.ai = null; v.mesh.visible = true;
-    if (G.fewCars && !v.wreck) { if (v.rare || (!v.bike && BASE[v.type] !== 'sports' && Math.random() < 0.07)) { v.fuel = v.rare ? 60 : 15 + Math.random() * 35; v.hp = v.rare ? 80 : 45 + Math.random() * 30; } else v.burnOut(); } // the outbreak: most abandoned cars are burnt-out shells
+    if (G.fewCars && !v.wreck) { if (v.super || Math.random() < 0.8) { v.fuel = v.super ? 70 : 20 + Math.random() * 45; v.hp = v.super ? 90 : 50 + Math.random() * 40; } else v.burnOut(); } // the outbreak: most abandoned cars are burnt-out shells
     return true;
   }
   v.place(0, -9999, 0); v.mesh.visible = false;
@@ -1305,7 +1311,7 @@ export const Actors = {
       const v = new Vehicle(t, t === 'taxi' ? '#f2c230' : pick(CAR_COLS));
       v.kind = 'traffic'; this.traffic.push(v);
     }
-    for (let i = 0; i < PARKED_N; i++) { const t = randomCarType(); this.parked.push(new Vehicle(t === 'taxi' ? 'sedan' : t, pick(CAR_COLS))); }
+    for (let i = 0; i < PARKED_N; i++) this.parked.push(makeParked());
     for (let i = 0; i < PED_N; i++) { const p = new Ped(); this.peds.push(p); G.peds.push(p); }
     this.respawnAll(f);
   },
@@ -1345,7 +1351,7 @@ export const Actors = {
     // parked pool: recycle cars the player has left far behind
     for (let i = 0; i < this.parked.length; i++) {
       let v = this.parked[i];
-      if (!v.alive) { const t = randomCarType(), rare = G.fewCars && Math.random() < 0.04; v = this.parked[i] = rare ? new Vehicle('sports', pick(['#d4202f', '#f2c230', '#1d1d22', '#2f7ae0'])) : new Vehicle(t === 'taxi' ? 'sedan' : t, pick(CAR_COLS)); v.rare = rare; spawnParked(v, F, false); continue; }
+      if (!v.alive) { v = this.parked[i] = makeParked(); spawnParked(v, F, false); continue; }
       if (v.kind === 'parked' && G.player.car !== v && hyp(v.pos.x, v.pos.z, F.x, F.z) > 260) { if (v.wreck && !v.owned) { v.remove(); continue; } spawnParked(v, F, false); }
     }
     // parked & temp cars slow to a stop; remove temp cars far away

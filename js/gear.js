@@ -57,7 +57,8 @@ export function gunMesh(kind, s = 1) {
     add(profile([[0.04, -0.02], [0.1, -0.02], [0.13, -0.18], [0.075, -0.195]], 0.03, 0.01), metal); // curved magazine
     add(profile([[-0.06, -0.02], [-0.015, -0.02], [-0.04, -0.13], [-0.088, -0.122]], 0.036, 0.012), poly); // pistol grip
     add(profile([[-0.13, 0.04], [-0.13, -0.02], [-0.4, -0.06], [-0.41, 0.055], [-0.3, 0.055]], 0.04, 0.015), tan); // stock
-    add(profile([[0.02, 0.068], [0.08, 0.068], [0.07, 0.11], [0.03, 0.11]], 0.03, 0.006), metal); // sight
+    if (kind === 'sniper') { add(tube(0.026, -0.06, 0.24, 0.115), metal); add(tube(0.032, -0.08, -0.04, 0.115), metal); add(tube(0.032, 0.2, 0.25, 0.115), metal); add(tube(0.012, 0.56, 0.86, 0.012), metal); } // scope and a long barrel
+    else add(profile([[0.02, 0.068], [0.08, 0.068], [0.07, 0.11], [0.03, 0.11]], 0.03, 0.006), metal); // sight
     add(new THREE.TorusGeometry(0.02, 0.004, 6, 12, Math.PI).rotateY(Math.PI / 2).rotateX(Math.PI).translate(0, -0.03, 0.0), metal);
     grip = [0, -0.06, -0.05]; fore = [0, -0.02, 0.32]; muzzle = [0, 0.012, 0.61];
   }

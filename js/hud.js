@@ -259,6 +259,8 @@ export const HUD = {
     if (G.wanted > 0 && G.hideouts) for (const s of G.hideouts.spots) b.push({ x: s.x, z: s.z, c: '#9fb6ff', r: 4, sq: true, edge: hyp(s.x, s.z, G.player.pos.x, G.player.pos.z) < 260 });
     for (const s of G.stations || []) b.push({ x: s.x, z: s.z, c: '#ff7a3d', r: 4.5, sq: true, edge: hyp(s.x, s.z, G.player.pos.x, G.player.pos.z) < 300 || (G.player.car && G.player.car.fuel < 25) });
     for (const r of G.racers || []) b.push({ x: r.pos.x, z: r.pos.z, c: '#ff8a3d', r: 4 });
+    // supercars: rare, pinged on the map so the crew can go and get one
+    for (const v of G.vehicles) if (v.super && v.alive && !v.wreck && G.player.car !== v) b.push({ x: v.pos.x, z: v.pos.z, c: '#ff2bd6', r: 4.5, sq: true, edge: hyp(v.pos.x, v.pos.z, G.player.pos.x, G.player.pos.z) < 420 });
     // prayer mats (red plus), things to collect, the starter car
     for (const ic of G.mapIcons || []) if (ic.r > 0) b.push(ic.plus ? { ...ic, edge: hyp(ic.x, ic.z, G.player.pos.x, G.player.pos.z) < 260 } : ic);
     for (const r of G.crewDots || []) b.push({ x: r.x, z: r.z, c: '#3fd8ff', r: 4.5, edge: true });

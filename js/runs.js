@@ -5,7 +5,7 @@ import { CHAPTERS, STEP_CH } from './crew.js';
 
 const KEY = 'haramcity.runs.v1', MAX = 30;
 // roughly how long each chapter takes a crew, in minutes (used for "time left to beat")
-export const EST_MIN = [0, 12, 14, 12, 14, 14, 18, 13, 14, 16];
+export const EST_MIN = [0, 12, 14, 12, 14, 14, 18, 13, 20, 16];
 
 export const Runs = {
   all() { try { const l = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },

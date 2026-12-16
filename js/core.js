@@ -78,6 +78,11 @@ export class Grid {
       }
     return b;
   }
+  remove(b) {
+    const c = this.cell, i = this.all.indexOf(b); if (i >= 0) this.all.splice(i, 1);
+    for (let i = Math.floor(b.x0 / c); i <= Math.floor(b.x1 / c); i++)
+      for (let j = Math.floor(b.z0 / c); j <= Math.floor(b.z1 / c); j++) { const a = this.map.get(this.key(i, j)); if (a) { const k = a.indexOf(b); if (k >= 0) a.splice(k, 1); } }
+  }
   query(x, z, r) {
     const out = this.out; out.length = 0;
     const c = this.cell, st = ++this.stamp;
@@ -85,7 +90,7 @@ export class Grid {
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       const a = this.map.get(this.key(i, j));
       if (!a) continue;
-      for (const b of a) if (b._s !== st) { b._s = st; out.push(b); }
+      for (const b of a) if (b._s !== st) { b._s = st; if (!b.off) out.push(b); }
     }
     return out;
   }

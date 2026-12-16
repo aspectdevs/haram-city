@@ -393,11 +393,24 @@ export const Fight = {
       } else this.enterJacked(t - 1.55, 0.5);
     } else {
       P.heading = face; h.anim(0, dt);
-      const t = j.t - 0.4 + j.skip;
+      const t = j.t - 0.4 + j.skip, wire = v.super ? 4.25 : 0; // supercars: smash the glass, then hot-wire it (5 s)
       if (t < 0.75) this.smashWindow(j, h, t, v);
-      else this.enterJacked(t - 0.75, 0.5);
+      else if (t < 0.75 + wire) this.hotwire(j, h, (t - 0.75) / wire, v, dt);
+      else { if (j.wired !== true && wire) { j.wired = true; HUD.prompt(null); HUD.toast('Engine started.', 'good'); } this.enterJacked(t - 0.75 - wire, 0.5); }
     }
     P.root.position.copy(P.pos); P.root.rotation.y = P.heading;
+  },
+  // lean in through the broken window and work the wires under the dash: sparks, a few tries, then it catches
+  hotwire(j, h, k, v, dt) {
+    const w = Math.sin(j.t * 15) * 0.18, lean = Math.min(1, k * 5);
+    h.body.rotation.x = 0.55 * lean; h.body.position.y = -0.12 * lean; h.body.rotation.y = -0.3 * j.side;
+    h.armL.rotation.x = -1.35 * lean + w; h.armR.rotation.x = -1.25 * lean - w; h.armL.rotation.z = 0.25; h.armR.rotation.z = -0.25;
+    h.elbowL.rotation.x = -0.7 + w * 0.6; h.elbowR.rotation.x = -0.8 - w * 0.6;
+    h.legL.rotation.x = -0.15; h.legR.rotation.x = 0.25; h.kneeR && (h.kneeR.rotation.x = 0.3);
+    const ix = j.door.x - j.lx * j.side * 1.1 + v.fx * 0.4, iz = j.door.z - j.lz * j.side * 1.1 + v.fz * 0.4;
+    j.sp = (j.sp || 0) - dt; if (j.sp <= 0) { j.sp = 0.25 + Math.random() * 0.45; if (G.fx) G.fx.emit('spark', ix, 0.85, iz, 6, 1.2); Sound.tone && Sound.tone(2200 + Math.random() * 900, 0.04, 'square', 0.03); }
+    if (k > 0.55 && !j.crank) { j.crank = true; Sound.tone && Sound.tone(90, 0.5, 'sawtooth', 0.06); }
+    HUD.prompt('Hot-wiring the ' + (v.type === 'gt' ? 'GT' : 'Phantom') + '… ' + Math.round(k * 100) + '%');
   },
   // two elbow strikes on the side window: a crack, then it shatters
   smashWindow(j, h, t, v) {

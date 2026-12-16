@@ -32,8 +32,9 @@ export const GUNS = {
   pistol: { name: 'Pistol', mag: 12, dmg: 1, rate: 0.24, spread: 0.01, range: 75, pellets: 1, max: 96, reload: 1.1, slot: 1 },
   shotgun: { name: 'Shotgun', mag: 6, dmg: 0.7, rate: 0.85, spread: 0.075, range: 26, pellets: 7, max: 36, reload: 1.9, slot: 2 },
   rifle: { name: 'Carbine', mag: 30, dmg: 0.75, rate: 0.1, spread: 0.022, range: 95, pellets: 1, max: 180, reload: 1.6, slot: 3, auto: true },
+  sniper: { name: 'Hunting rifle', mag: 5, dmg: 4, rate: 1.05, spread: 0.0015, range: 240, pellets: 1, max: 40, reload: 2.4, slot: 5, scope: true },
 };
-const ORDER = ['pistol', 'shotgun', 'rifle'];
+const ORDER = ['pistol', 'shotgun', 'rifle', 'sniper'];
 export const NADE_MAX = 4;
 // a cricket bat: swings hit harder and reach further than fists
 export function batMesh(s = 1) {

@@ -17,6 +17,12 @@ The single-player story mode has been removed: the game is multiplayer only now.
 - **The shipment truck:** a whole chapter in the back of a hijacked box truck while Muhammad drives the long way to the port. The broken shutter keeps rolling up, the sides have holes to shoot through, and there's a roadblock, a bus to push past and a checkpoint where you mustn't make a sound
 - **Hardly any cars:** no traffic, and most cars are burnt-out wrecks. The crew gets one weak starter car with little fuel, which comes back each chapter if it's destroyed
 - **Fight your way:** press 4 to put the guns away and fight with fists and kicks (or a cricket bat, if you find one) to save ammo. G throws a grenade
+- **Walk into almost any building:** about 1,400 buildings in the city have a door on the street. Walk up and the building opens up with rooms, cover and stairs; taller ones have up to 8 floors, and the shorter towers have a flat roof you can climb onto
+- **West Tower (chapter 8):** fight up six floors to the roof, pick up a hunting rifle (5 to equip, right mouse to scope) and cover Zaid's ambulance from above
+- **Break into any car:** most parked cars still run during the outbreak. The first time, you smash the window to get in; after that the car is open
+- **Supercars:** rare GTs and Phantoms, shown as pink squares on the map. They always have nitro, and breaking in takes about 5 seconds because you also have to hot-wire them
+- **Camera:** a close over-the-shoulder view that pulls in tighter when you aim; the hunting rifle zooms right in
+- **Intro:** opens on Haram City before the outbreak, then shows the first person turning: his heartbeat speeds up, veins creep in from the edges of the screen and his eyes start to glow
 - **Nitro:** every sports car has it and about one ordinary car in five does too (hold Shift, watch the purple bar). In the outbreak a few abandoned cars still run, and sports cars are rarer finds
 - **Prayer mats** show as a red plus on the minimap and the big map, and getting revived gives you back all your guns and ammo
 - **Fires:** the infected knock over grills, lamps and gas cans, and the city burns. New fires start while you play, and standing in one hurts

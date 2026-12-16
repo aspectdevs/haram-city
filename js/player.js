@@ -26,16 +26,16 @@ export const Player = {
     if (this.plane) { const pl = this.plane; pl.exit(); pl.reset(); }
     this.camT = null; this.jy = this.jv = 0;
     this.pos.set(x, y === undefined ? groundY(x, z) : y, z); this.heading = h; this.vx = this.vz = 0;
-    this.camYaw = h + Math.PI; this.camPitch = 0.28; this.camD = 4.4;
+    this.camYaw = h + Math.PI; this.camPitch = 0.12; this.camD = 2.75;
     this.root.position.copy(this.pos); this.root.rotation.y = h;
   },
   update(dt) {
     const lock = G.lock;
     const ax = lock ? { x: 0, y: 0 } : axis();
     const ldx = G.mouse.dx + G.look.dx; let ldy = G.mouse.dy + G.look.dy;
-    const sens = (G.aiming ? 0.6 : 1) * ((G.settings && G.settings.sens) || 1); // finer control while aiming down the sights
+    const sens = (G.aiming ? (G.outbreakApi && G.outbreakApi.cur === 'sniper' ? 0.22 : 0.6) : 1) * ((G.settings && G.settings.sens) || 1); // finer control while aiming down the sights
     if (G.settings && G.settings.invertY) ldy = -ldy;
-    if (ldx || ldy) { this.camYaw -= ldx * 0.0028 * sens; this.camPitch = clamp(this.camPitch + ldy * 0.0022 * sens, this.fp() ? -1.2 : G.armed ? -0.6 : -0.2, 1.15); this.lastLook = G.t; }
+    if (ldx || ldy) { this.camYaw -= ldx * 0.0028 * sens; this.camPitch = clamp(this.camPitch + ldy * 0.0022 * sens, this.fp() ? -1.2 : -0.55, 1.1); this.lastLook = G.t; }
     if (!lock && (this.car || this.rideCar || this.plane) && hit('KeyV')) this.cycleView();
     else if (!lock && !this.car && !this.rideCar && !this.plane && hit('KeyO')) this.cycleView();
     G.lastAxis = ax;
@@ -235,6 +235,7 @@ export const Player = {
     if (this.human) this.human.root.visible = !this.car && !this.plane && (!this.rideCar || !!this.rideTrunk) && !hideBody;
     if (G.cutCam) {
       const c = G.cutCam; cam.position.copy(c.pos); cam.lookAt(c.look);
+      if (this.shake > 0) { cam.rotateZ((Math.random() - 0.5) * this.shake * 0.06); cam.rotateX((Math.random() - 0.5) * this.shake * 0.04); this.shake = Math.max(0, this.shake - G.dt * 1.8); }
       if (Math.abs(cam.fov - c.fov) > 0.01) { cam.fov = this.fov = c.fov; cam.updateProjectionMatrix(); }
       this.camT = null; return;
     }
@@ -309,15 +310,20 @@ export const Player = {
     if (car) {
       const c = car, s = Math.abs(c.speed);
       if (G.t - this.lastLook > 1.2) { this.camYaw = dampAngle(this.camYaw, c.heading + Math.PI, 3.2, dt); this.camPitch = damp(this.camPitch, 0.2, 2, dt); }
-      dist = (view === 'Far chase' ? 12.5 : 7.2) + Math.min(s, 40) * 0.07; tx = c.pos.x; ty = c.y + 1.5; tz = c.pos.z; fov = 60 + Math.min(s, 42) * 0.38;
+      dist = (view === 'Far chase' ? 9.5 : 5.4) + Math.min(s, 40) * 0.05; tx = c.pos.x; ty = c.y + 1.35; tz = c.pos.z; fov = 60 + Math.min(s, 42) * 0.38;
       tx += c.vx * 0.06; tz += c.vz * 0.06; // look slightly ahead of where the car is going
     } else {
       const F = G.fight, fight = F && (F.move || F.blocking || F.hurtT < 1.5), a = this.aimE;
-      const d0 = view === 'Far' ? 8.5 : G.armed ? 3.7 : fight ? 5.2 : 4.4, f0 = G.armed ? 57 : this.speed > 4 ? 63 : 58, s0 = G.armed ? 0.5 : 0.35;
-      dist = d0 + (2.1 - d0) * a; fov = f0 + (44 - f0) * a; aimCam = true;
+      // a close over-the-shoulder camera, like modern third-person action games: the player sits
+      // left of centre, a little closer when armed, right behind the shoulder when aiming
+      const sprint = this.speed > 6 ? Math.min(1, (this.speed - 6) / 3) : 0;
+      this.sprK = damp(this.sprK || 0, sprint, 3, dt);
+      const d0 = view === 'Far' ? 5.6 : G.armed ? 2.45 : fight ? 3.3 : 2.75 + this.sprK * 0.35, f0 = (G.armed ? 56 : 60) + this.sprK * 6, s0 = G.armed ? 0.62 : 0.55;
+      const scoped = G.outbreakApi && G.outbreakApi.cur === 'sniper';
+      dist = d0 + (1.25 - d0) * a; fov = f0 + ((scoped ? 14 : 42) - f0) * a; aimCam = true;
       // over-the-shoulder offset (tight over the right shoulder when aiming)
-      const so = s0 + (0.72 - s0) * a, sx = Math.cos(this.camYaw) * so, sz = -Math.sin(this.camYaw) * so;
-      tx = this.pos.x - sx; ty = this.pos.y + 1.55 + this.jy * 0.5; tz = this.pos.z - sz;
+      const so = s0 + (0.68 - s0) * a, sx = Math.cos(this.camYaw) * so, sz = -Math.sin(this.camYaw) * so;
+      tx = this.pos.x - sx; ty = this.pos.y + 1.6 + this.jy * 0.35 - 0.06 * a; tz = this.pos.z - sz;
       if (this.cargo) { dist = Math.min(dist, 1.5 + 0.3 * (1 - a)); fov = Math.max(fov, 66 - 18 * a); } // inside the truck: close over the shoulder
     }
     if (!this.camT) this.camT = new THREE.Vector3(tx, ty, tz);
@@ -329,13 +335,14 @@ export const Player = {
     // walls pull the camera in quickly but smoothly; poles and trunks are ignored, so running
     // past them no longer makes the camera snap in and out
     const t = rayHit(tx, ty, tz, dx, dy, dz, dist + 0.4, 1.0);
-    const want = Math.max(1.0, Math.min(dist, t - 0.35)), wall = t - 0.35 < dist;
+    const want = Math.max(0.7, Math.min(dist, t - 0.3)), wall = t - 0.35 < dist;
     // walls pull in fast; otherwise follow the (already smooth) aim distance closely, both ways
     this.camD = wall && want < this.camD ? (this.camD - want > 2.5 ? damp(this.camD, want, 30, dt) : damp(this.camD, want, 18, dt)) : damp(this.camD, want, aimCam ? 14 : 3, dt);
     let px = tx + dx * this.camD, py = ty + dy * this.camD, pz = tz + dz * this.camD;
     py = Math.max(py, surfY(px, pz, ty - 1.4) + 0.4);
     if (this.shake > 0) { px += (Math.random() - 0.5) * this.shake * 0.4; py += (Math.random() - 0.5) * this.shake * 0.4; this.shake = Math.max(0, this.shake - dt * 2.5); }
-    cam.position.set(px, py, pz); cam.lookAt(tx, ty + 0.2, tz);
+    // look along the view direction (not at the pivot), so the frame stays steady as the camera pulls in
+    cam.position.set(px, py, pz); cam.lookAt(px - dx * 10, py - dy * 10 + (car ? 1.4 : 0.15), pz - dz * 10);
     this.setFov(fov, aimCam && this.aimE > 0.01 && this.aimE < 0.99 ? dt * 6 : dt);
   },
 };

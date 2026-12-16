@@ -58,6 +58,7 @@ function places() {
   PL.depot = door('depot'); PL.depotIn = inside('depot', 0, 0, 0.5);
   PL.warehouse = door('warehouse'); { const q = SITE.warehouse, w = q.toW(0, q.D + 6); PL.dock = { x: w.x, z: w.z }; }
   PL.relay = door('relay');
+  PL.overDoor = door('overlook'); { const q = SITE.overlook; PL.overRoof = { ...q.roofAt, y: q.roofY, site: 'overlook' }; }
   PL.yard = door('hq'); PL.boss = { ...top('hq'), site: 'hq' }; { const w = SITE.hq.toW(9, -10); PL.vanSpot = { x: w.x, z: w.z }; const b = SITE.hq.toW(-3, -4); PL.bombOut = { x: b.x, z: b.z }; }
   PL.notes = [curbR(13, 8, 'w', -10), curbR(13, 9, 'n', 0), door('library')];
 }
@@ -258,6 +259,26 @@ const STEPS = [
     after: [['Zaid', 'People are hiding all over the city. They need to know a cure is coming, or they will open their doors to the wrong people.'], ['Zaid', 'There is an old relay station in the west suburbs, with a radio mast. Fix it, and every radio in the city hears us.']],
   },
   {
+    ch: 8, title: 'West Tower', phase: 'plague2', type: 'reach', where: 'overDoor', r: 8, text: 'Get to West Tower on the way west',
+    dir: { max: 16, rate: 0.9, runners: 0.3 },
+    radio: [['Zaid', "The road west runs right under West Tower. Six floors and a flat roof."], ['Zaid', "Get up there with a rifle and you'll see everything coming before it sees us."]],
+  },
+  {
+    ch: 8, title: 'Six Flights', phase: 'plague2', type: 'clear', site: 'overlook', per: (n) => 2 + n, text: 'Fight up West Tower to the roof',
+    dir: { max: 10, rate: 0.6, runners: 0.2 },
+  },
+  {
+    ch: 8, title: 'The Roof', phase: 'plague2', type: 'reach', where: 'overRoof', r: 7, text: 'Get onto the roof of West Tower',
+    after: [['Zaid', "There's a hunting rifle in the box up there. Press 5 for it, right mouse to look down the scope."], ['Zaid', "I'm driving the ambulance down that road. Keep them off me."]],
+    give: 'sniper',
+  },
+  {
+    ch: 8, title: 'Overwatch', phase: 'plague2', type: 'hold', where: 'overRoof', r: 14, time: 120, text: "Overwatch: cover Zaid's ambulance from the roof",
+    dir: { max: 26, rate: 1.6, runners: 0.4 },
+    radio: [['Zaid', 'Moving now. Watch the crossroads.']],
+    after: [['Zaid', "Made it through. Come down, I'll wait at the end of the road."]],
+  },
+  {
     ch: 8, title: 'The Long Way Round', phase: 'plague2', type: 'route', route: 'west', r: 14, text: 'Cross the whole city to the west suburbs',
     dir: { max: 20, rate: 0.85, runners: 0.3 },
     after: [['Zaid', "The relay station. Two floors. Rayyan's people took it over to listen to everyone."]],
@@ -326,35 +347,103 @@ function clearProps() { for (const p of props) scene.remove(p.root); props.lengt
 const at = (p, dx, y, dz) => [p.x + dx, y + (p.y || 0), p.z + dz];
 const mist = (x, z, n, r) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, d = Math.random() * r; G.fx && G.fx.emit('mist', x + Math.cos(a) * d, 0.5 + Math.random() * 2.5, z + Math.sin(a) * d, 1, 1.5, 3); } };
 const vialMat = new THREE.MeshStandardMaterial({ color: '#8a2be2', emissive: '#6a1bb0', emissiveIntensity: 1.4, roughness: 0.2 });
+// purple veins that crawl up the neck and over the face while someone turns
+function veinTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  x.strokeStyle = '#8a24d8'; x.lineCap = 'round'; x.globalAlpha = 0.85;
+  const branch = (px, py, a, w, n) => { for (let i = 0; i < n; i++) { const nx = px + Math.cos(a) * 9, ny = py + Math.sin(a) * 9; x.lineWidth = w; x.beginPath(); x.moveTo(px, py); x.lineTo(nx, ny); x.stroke(); px = nx; py = ny; a += (Math.random() - 0.5) * 0.9; w *= 0.93; if (Math.random() < 0.18 && w > 0.8) branch(px, py, a + (Math.random() < 0.5 ? 0.9 : -0.9), w * 0.7, n - i); } };
+  for (let i = 0; i < 16; i++) branch(Math.random() * 256, 256, -Math.PI / 2 + (Math.random() - 0.5) * 0.8, 1.9, 26);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+// the turn: veins, eyes, convulsions, then he comes for the camera
+function turnFX(h) {
+  const fx = { k: 0 };
+  // his own eyes start to glow (the rigged model's eyes, or the simple model's)
+  const eyeMats = [];
+  const P = h.people;
+  if (P && P.model) P.model.traverse((o) => { if (o.isMesh && /eye/i.test(o.name) && !/brow/i.test(o.name)) { o.material = o.material.clone(); o.material.emissive = new THREE.Color('#c070ff'); o.material.emissiveIntensity = 0; eyeMats.push(o.material); } });
+  let em = null;
+  if (!eyeMats.length) { em = new THREE.MeshBasicMaterial({ color: '#e6c4ff', transparent: true, opacity: 0 }); for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.019, 10, 8), em); e.position.set(sx * 0.046, 1.706, 0.124); h.body.add(e); } }
+  // a violet light on his face, from below
+  const glow = new THREE.PointLight('#a040ff', 0, 2.5, 2); scene.add(glow); props.push({ root: glow }); fx.glow = glow;
+  fx.follow = () => { const r = h.root, a = r.rotation.y; glow.position.set(r.position.x + Math.sin(a) * 0.35, r.position.y + 1.45, r.position.z + Math.cos(a) * 0.35); };
+  fx.set = (k, quiet) => {
+    fx.k = k; fx.follow();
+    const e = clamp((k - 0.4) * 2.2, 0, 1);
+    for (const m of eyeMats) m.emissiveIntensity = e * 4; if (em) em.opacity = e;
+    glow.intensity = (0.4 + e * 2.2) * (0.8 + Math.random() * 0.4) * Math.min(1, k * 3);
+    if (!quiet) veinOverlay(k);
+  };
+  return fx;
+}
+// veins creeping in from the edges of the screen, throbbing with the heartbeat
+let vo = null;
+function veinOverlay(k) {
+  if (!vo && k <= 0) return;
+  if (!vo) {
+    vo = document.createElement('div'); vo.id = 'turnFX';
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 576; const x = c.getContext('2d');
+    x.lineCap = 'round';
+    const branch = (px, py, a, w, n) => { for (let i = 0; i < n; i++) { const nx = px + Math.cos(a) * 14, ny = py + Math.sin(a) * 14; x.strokeStyle = `rgba(${120 + Math.random() * 40},20,${170 + Math.random() * 60},${0.55 + w / 10})`; x.lineWidth = w; x.beginPath(); x.moveTo(px, py); x.lineTo(nx, ny); x.stroke(); px = nx; py = ny; a += (Math.random() - 0.5) * 0.7; w *= 0.94; if (Math.random() < 0.16 && w > 0.9) branch(px, py, a + (Math.random() < 0.5 ? 0.9 : -0.9), w * 0.72, n - i); } };
+    for (let i = 0; i < 26; i++) { const side = i % 4, t = Math.random(); const [px, py, a] = side === 0 ? [t * 1024, 0, Math.PI / 2] : side === 1 ? [t * 1024, 576, -Math.PI / 2] : side === 2 ? [0, t * 576, 0] : [1024, t * 576, Math.PI]; branch(px, py, a + (Math.random() - 0.5) * 0.6, 5, 30); }
+    vo.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;background:url(${c.toDataURL()}) center/cover,radial-gradient(ellipse at center,transparent 35%,rgba(40,0,50,.85) 100%);mix-blend-mode:normal;transition:opacity .2s`;
+    document.body.appendChild(vo);
+  }
+  vo.style.opacity = k <= 0 ? 0 : Math.min(1, k * 1.1) * (0.75 + 0.25 * Math.abs(Math.sin(G.t * (3 + k * 5))));
+  vo.style.webkitMaskImage = vo.style.maskImage = `radial-gradient(ellipse at center, transparent ${Math.max(0, 62 - k * 50)}%, #000 ${Math.max(10, 90 - k * 45)}%)`;
+}
+function heartbeat(v = 0.22) { Sound.tone(52, 0.12, 'sine', v); Sound.tone(46, 0.14, 'sine', v * 0.8, 0.2); }
 function montage() {
   const A = { x: bc(9, 14).x + 40, z: bc(9, 14).z - 40 }, mk = {};
-  const stall = { x: A.x + 6, z: A.z + 16 };
+  const stall = { x: A.x + 6, z: A.z + 16 }, K = PL.bakery, M = PL.mosque;
   return [
-    { from: at(A, 2.2, 1.75, 2.0), to: at(A, 1.6, 1.7, 1.4), look: at(A, 0, 1.6, 0), dur: 2.6, fov: 38, text: 'Velvet X. One taste.',
+    // ---- before: an ordinary afternoon ----
+    { from: at(A, 120, 70, 140), to: at(A, 80, 48, 95), look: at(A, 0, 4, 0), dur: 4.2, text: 'Haram City. Before.',
+      onStart: () => setPhase('afternoon', true) },
+    { from: at(K, -7, 2.2, -7), to: at(K, -4.6, 1.9, -4.8), look: at(K, 0, 1.3, 0), dur: 4.5, text: "Karim's bakery opened at five every morning. His son Muhammad carried the trays.",
+      onStart: () => { const k = prop(LOOKS.karim, K.x - 0.8, K.z, 0.6); k.armR.rotation.x = -0.9; const m = prop(LOOKS.muhammad, K.x + 0.9, K.z + 0.3, -0.5); m.armL.rotation.x = m.armR.rotation.x = -1.1; } },
+    { from: at(M, -30, 4, 18), to: at(M, -22, 3, 12), look: at(M, 0, 2, 0), dur: 4.2, text: 'On Fridays the masjid filled all the way to the street.',
+      onStart: () => { for (let i = 0; i < 9; i++) prop(lookFor(i), M.x - 14 + (i % 3) * 1.6, M.z + 4 + Math.floor(i / 3) * 1.8, Math.PI / 2); } },
+    { from: at(A, 6, 1.9, 5), to: at(A, 4.2, 1.7, 3.6), look: at(A, 0, 1.4, 0), dur: 4.4, fov: 44, text: "And on the corners, Rayyan's men sold Velvet. Then Rayyan made it stronger.",
+      onStart: () => { setPhase('dusk', true); const d = prop(LOOKS.jinx, A.x + 0.7, A.z - 0.6, -2.4); d.armR.rotation.x = -1.3; mk.h = prop(LOOKS.tariq, A.x, A.z, Math.PI / 4); } },
+    // ---- the turn ----
+    { from: at(A, 2.4, 1.7, 2.2), to: at(A, 1.6, 1.62, 1.4), look: at(A, 0, 1.45, 0), dur: 3, fov: 38, text: 'Velvet X. One taste.',
       onStart: () => {
-        mk.h = prop(LOOKS.tariq, A.x, A.z, Math.PI / 4); mk.h.anim(0, 0.016);
+        setPhase('midnight', true); clearProps(); mk.h = prop(LOOKS.tariq, A.x, A.z, Math.PI / 4); mk.h.anim(0, 0.016);
         const v = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.12, 8), vialMat); v.position.set(0, -0.3, 0.06); mk.h.elbowR.add(v);
-        mk.h.armR.rotation.x = -2.4; mk.h.armR.rotation.z = -0.3; mk.h.head && (mk.h.head.rotation.x = -0.4);
+        mk.h.armR.rotation.x = -2.4; mk.h.armR.rotation.z = -0.3; mk.fx = turnFX(mk.h);
       } },
-    { from: at(A, 3.4, 1.4, 2.6), to: at(A, 2.4, 1.3, 1.8), look: at(A, 0, 1.2, 0), dur: 3.2, fov: 42, text: 'Then the shaking. Then the purple in the eyes.',
-      onStart: () => { mk.h.armR.rotation.set(0, 0, 0); },
+    { from: at(A, 0.9, 1.6, 0.75), to: at(A, 0.62, 1.58, 0.52), look: at(A, 0, 1.56, 0), dur: 4.6, fov: 30, text: 'Then the heartbeat.',
+      onStart: () => { mk.h.armR.rotation.set(0, 0, 0); mk.beat = 0; },
       onUpdate: (k) => {
-        const r = mk.h.root, j = Math.min(1, k * 1.4) * 0.25;
-        r.rotation.z = (Math.random() - 0.5) * j; r.rotation.x = (Math.random() - 0.5) * j; mk.h.body.rotation.x = 0.5 * Math.min(1, k * 2);
-        mk.h.armL.rotation.x = -0.4 - Math.random() * 1.2 * k; mk.h.armR.rotation.x = -0.4 - Math.random() * 1.2 * k;
-        if (Math.random() < 0.5 && G.fx) G.fx.emit('velvet', A.x, 1.2 + Math.random() * 0.6, A.z, 1, 0.4);
-        if (k > 0.7 && !mk.z) {
-          mk.z = prop(lookFor(2), A.x, A.z, Math.PI / 4, { zombie: true }); mk.h.root.visible = false;
-          if (G.fx) { G.fx.emit('velvet', A.x, 1.4, A.z, 18, 0.8); G.fx.emit('dark', A.x, 1, A.z, 6, 0.6); } Sound.groan && Sound.groan();
-        }
-        if (mk.z) mk.z.root.rotation.z = Math.sin(G.t * 30) * 0.05;
+        mk.fx.set(k * 0.75);
+        mk.beat -= 1 / 60; if (mk.beat <= 0) { mk.beat = 0.9 - k * 0.6; heartbeat(0.18 + k * 0.12); Player.shake = Math.max(Player.shake || 0, 0.05 + k * 0.1); }
+        const r = mk.h.root, j = k * k * 0.18; r.rotation.z = (Math.random() - 0.5) * j; mk.h.body.rotation.x = 0.15 * k;
+        mk.h.armL.rotation.x = -0.3 - Math.random() * 0.8 * k; mk.h.armR.rotation.x = -0.3 - Math.random() * 0.8 * k;
       } },
-    { from: at(stall, -7, 2.6, -6), to: at(stall, -5, 2.2, -4), look: at(stall, 0, 1, 0), dur: 2.6, text: "They don't mean to. A grill tips over. A lamp falls.",
+    { from: at(A, 0.46, 1.6, 0.4), to: at(A, 0.36, 1.58, 0.31), look: at(A, 0, 1.55, 0), dur: 2.8, fov: 26, text: '',
+      onUpdate: (k) => {
+        mk.fx.set(0.75 + k * 0.25);
+        // the head snaps back, the eyes flare, the light stutters
+        mk.h.body.rotation.x = -0.35 * Math.min(1, k * 3) + (Math.random() - 0.5) * 0.15; mk.h.root.rotation.z = (Math.random() - 0.5) * 0.2;
+        if (Math.random() < 0.25) mk.fx.glow.intensity = Math.random() < 0.5 ? 0 : 8;
+        if (k > 0.5 && !mk.scr) { mk.scr = true; Sound.tone(180, 1.2, 'sawtooth', 0.05, 0, 70); Sound.groan(); Player.shake = 0.5; G.fx && G.fx.emit('velvet', A.x, 1.7, A.z, 24, 0.6); }
+      } },
+    { from: at(A, 2.6, 1.6, 2.2), to: at(A, 2.5, 1.6, 2.1), look: at(A, 0, 1.4, 0), dur: 1.9, fov: 40, text: '',
+      onStart: () => { mk.h.body.rotation.x = 0.35; mk.h.armL.rotation.x = mk.h.armR.rotation.x = -1.5; mk.h.root.rotation.z = 0; Sound.tone(90, 0.6, 'sawtooth', 0.08, 0, 220); },
+      onUpdate: (k) => {
+        // he comes for the camera
+        const e = k * k, r = mk.h.root; r.position.x = A.x + 2.0 * e; r.position.z = A.z + 1.7 * e; mk.fx.glow.intensity = 6;
+        r.rotation.y = Math.PI / 4; mk.h.anim(4, 1 / 60); mk.h.armL.rotation.x = mk.h.armR.rotation.x = -1.6; mk.fx.follow();
+        if (k > 0.85 && !mk.hit) { mk.hit = true; Player.shake = 1; Sound.crash && Sound.crash(14); HUD.flash && HUD.flash('#4a0a3a'); }
+      } },
+    { from: at(stall, -7, 2.6, -6), to: at(stall, -5, 2.2, -4), look: at(stall, 0, 1, 0), dur: 2.8, text: "They don't mean to. They're still people. A grill tips over. A lamp falls.",
       onStart: () => {
-        for (let i = 0; i < 3; i++) { const z = prop(lookFor(i + 4), stall.x - 2 + i * 1.6, stall.z - 1.5, 0.2, { zombie: true }); z.body.rotation.x = 0.4; }
+        setPhase('plague', true); clearProps(); veinOverlay(0);
+        for (let i = 0; i < 3; i++) { const z = prop(lookFor(i + 4), stall.x - 2 + i * 1.6, stall.z - 1.5, 0.2, { zombie: true }); z.body.rotation.x = 0.4; turnFX(z).set(1, true); }
         mk.f = Fires.add(stall.x, stall.z, 1.3, 'stall'); Sound.crash && Sound.crash();
       } },
-    { from: at(A, 140, 90, 120), to: at(A, 110, 75, 95), look: at(A, 0, 10, 0), dur: 2.8, text: 'By the third night, Haram City was burning.',
+    { from: at(A, 140, 90, 120), to: at(A, 110, 75, 95), look: at(A, 0, 10, 0), dur: 3, text: 'By the third night, Haram City was burning.',
       onStart: () => { for (const f of Fires.list.slice(0, 20)) G.fx && G.fx.emit('plume', f.x, 4, f.z, 4, 2); } },
   ];
 }
@@ -362,7 +451,6 @@ const CUTS = {
   intro() {
     const Y = PL.yard, M = PL.mosque, me = Player.pos;
     return [...montage(),
-      { from: at(Y, 70, 75, 60), to: at(Y, 25, 45, 30), look: at(Y, 0, 0, 0), dur: 5.5, text: 'Rayyan always wanted more. More money. More power. A stronger Velvet.' },
       { from: at(M, -62, 5, -8), to: at(M, -30, 3.5, -3), look: at(M, 0, 2, 0), dur: 6, text: 'He called it Velvet X. One taste and you never stop wanting. Three days later, Haram City stopped sleeping.',
         onStart: () => { for (let i = 0; i < 7; i++) prop(lookFor(i), M.x - 40 + i * 3.2, M.z - 4 + (i % 3) * 3, Math.PI / 2, { zombie: true }); } },
       { from: at(M, 34, 26, 30), to: at(M, 14, 10, 9), look: at(M, -6, 6, 0), dur: 5, text: "The only lights still on are at the masjid. That's where you found each other." },
@@ -815,7 +903,8 @@ export const Crew = {
     if (m.sac && !this.sacDone) { this.sacDone = true; if (Outbreak.guide) Outbreak.removeGuide(); }
     this.marker.hide(); G.objective = null; HUD.setTimer(null);
     this.clearItems();
-    this.step = m.i; this.prog = null;
+    this.step = m.i; this.prog = null; veinOverlay(0);
+    const prev = STEPS[m.i - 1]; if (prev && prev.give && !Outbreak.inv[prev.give]) { Outbreak.give(prev.give, 15); Outbreak.equip(prev.give); HUD.toast('Hunting rifle · 5 to equip · right mouse to scope', 'calm'); }
     this.cur = { ...m, t: 0, hereIds: new Set(), k0: Outbreak.kills, held: 0, arm: 0, done: false, failed: false, wi: 0, got: new Set() };
     setPhase(m.phase);
     const ch = m.ch || 1, newCh = ch !== this.chapter;
@@ -1038,6 +1127,7 @@ export const Crew = {
   },
   // ================= every frame =================
   update(dt) {
+    if (!G.cutCam && vo && vo.style.opacity !== "0") veinOverlay(0); // a skipped intro never leaves the veins on screen
     if (!this.active) return;
     Truck.update(dt);
     if (this.starter && this.starter.mapIcon) { const v = this.starter, ic = v.mapIcon; ic.x = v.pos.x; ic.z = v.pos.z; if (!G.mapIcons.includes(ic) && v.alive && !v.wreck) G.mapIcons.push(ic); if ((!v.alive || v.wreck) && G.mapIcons.includes(ic)) G.mapIcons.splice(G.mapIcons.indexOf(ic), 1); }

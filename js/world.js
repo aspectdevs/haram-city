@@ -118,6 +118,7 @@ export const mapData = { buildings: [], lakes: [], landmarks: [] };
 const neonMats = [], glowMats = [], billMats = [];
 let scene, poolMesh, lampGlowMat, poolMat, waterNormal, searchLights = [];
 
+let customing = false; // buildings made by hand-built places (shops, mosque…) keep their own insides
 function addB(style, x, z, w, d, h, color, y0 = 0, collide = true) {
   const cs = CS[style];
   w = Math.max(cs[0], Math.floor(w / cs[0]) * cs[0]);
@@ -125,7 +126,8 @@ function addB(style, x, z, w, d, h, color, y0 = 0, collide = true) {
   h = 0.3 + Math.max(1, Math.round((h - 0.3) / cs[1])) * cs[1] + (style === 'glass' ? 0.3 : 0.6);
   const b = { x, z, w, d, h, y0, color, style };
   B[style].push(b);
-  if (collide) colliders.add({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y0 + h });
+  if (collide) b.col = colliders.add({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y0 + h });
+  if (customing) b.custom = true;
   mapData.buildings.push(b);
   return b;
 }
@@ -779,6 +781,7 @@ function inst1(geo, material, items, f, o) {
   items.forEach((it, i) => {
     d.position.set(0, 0, 0); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1);
     f(d, it); d.updateMatrix(); m.setMatrixAt(i, d.matrix);
+    if (o.track) { it._m = m; it._i = i; } else if (o.trackDoor) { it._dm = m; it._di = i; it._dmat = d.matrix.clone(); }
     if (o.color) { c.set(it.color || '#ffffff'); m.setColorAt(i, c); }
   });
   m.castShadow = o.cast !== false; m.receiveShadow = o.recv !== false;
@@ -796,9 +799,13 @@ function buildBuildings() {
       const aB = new Float32Array(list.length * 4);
       list.forEach((b, i) => aB.set([b.x, b.z, b.w, b.d], i * 4));
       geo.setAttribute('aBld', new THREE.InstancedBufferAttribute(aB, 4));
-      inst(geo, material, list, (d, b) => { d.position.set(b.x, b.y0, b.z); d.scale.set(b.w, b.h, b.d); }, { color: true, chunk: false });
+      inst(geo, material, list, (d, b) => { d.position.set(b.x, b.y0, b.z); d.scale.set(b.w, b.h, b.d); }, { color: true, chunk: false, track: true });
     }
   }
+  // a door on the street side of every building you can walk into (it opens up as you come close)
+  for (const style in B) for (const b of B[style]) if (b.col) Interiors.register(b);
+  const doorT = canvasTex(64, 96, (c, w, h) => { c.fillStyle = '#2a211c'; c.fillRect(0, 0, w, h); c.fillStyle = '#4a3a2e'; c.fillRect(4, 4, w / 2 - 6, h - 8); c.fillRect(w / 2 + 2, 4, w / 2 - 6, h - 8); c.fillStyle = 'rgba(160,200,220,.35)'; c.fillRect(8, 10, w / 2 - 14, 34); c.fillRect(w / 2 + 6, 10, w / 2 - 14, 34); c.fillStyle = '#c9a24a'; c.fillRect(w / 2 - 5, h / 2, 3, 8); c.fillRect(w / 2 + 2, h / 2, 3, 8); });
+  inst(new THREE.PlaneGeometry(3.0, 3.15).translate(0, 1.575, 0), new THREE.MeshStandardMaterial({ map: doorT, roughness: 0.7 }), Interiors.doors, (d, b) => { const o = b.door; d.position.set(o.o[0] + o.out[0] * 0.04, 0.25, o.o[1] + o.out[1] * 0.04); d.rotation.y = o.rot + Math.PI; }, { trackDoor: true, chunk: false });
   // pitched roofs
   const tri = new THREE.Shape(); tri.moveTo(-0.5, 0); tri.lineTo(0.5, 0); tri.lineTo(0, 1); tri.lineTo(-0.5, 0);
   const rg = new THREE.ExtrudeGeometry(tri, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateY(Math.PI / 2);
@@ -1114,7 +1121,7 @@ export function buildWorld(sc, progress) {
     const site = SITE_AT[bx + ',' + bz];
     if (site) { Interiors.build(site, k, scene); streetProps(bx, bz, k, d); mapData.landmarks.push({ x: site.center.x, z: site.center.z, label: site.name.split(' ')[0], c: '#e0b04a' }); continue; }
     if (d === 'park') { genPark(bx, bz, k); streetProps(bx, bz, k, d); continue; }
-    if (cust && cust.whole) { cust.build(k); streetProps(bx, bz, k, d); continue; }
+    if (cust && cust.whole) { customing = true; cust.build(k); customing = false; streetProps(bx, bz, k, d); continue; }
     if (d === 'old') genOld(k, cust && cust.skip);
     else if (d === 'downtown') genDowntown(k);
     else if (d === 'mid') genMid(k);
@@ -1122,7 +1129,7 @@ export function buildWorld(sc, progress) {
     else if (d === 'strip') genStrip(k);
     else if (d === 'docks') genDocks(k);
     else genIndustrial(k);
-    if (cust && cust.build) cust.build(k);
+    if (cust && cust.build) { customing = true; cust.build(k); customing = false; }
     streetProps(bx, bz, k, d);
   }
   progress && progress(0.45, 'Raising the towers…');
