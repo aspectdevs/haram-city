@@ -139,7 +139,7 @@ export const Truck = {
     this.on = true; this.arrived = false; this.s = 0; this.v = 0; this.door = 0; this.doorWant = 0; this.doorT = rand(25, 40); this.ev = null; this.evDone = {}; this.chatI = 0; this.chatT = 70; this.pos = null;
     this.dt = 0.016; this.place(0); this.g.visible = true;
     // a mat in the back, so a downed rider can be brought back while the truck drives
-    this.mat = { x: 0, z: 0, g: new THREE.Group(), glow: { material: { opacity: 0 } }, icon: { x: 0, z: 0, c: '#3fe0c8', r: 0 }, moving: true };
+    this.mat = { x: 0, z: 0, g: new THREE.Group(), glow: { material: { opacity: 0 } }, icon: { x: 0, z: 0, c: '#e8262f', r: 0, plus: true }, moving: true };
     Outbreak.mats.push(this.mat);
     this.passive = [];
     if (Net.isHost()) setTimeout(() => { if (this.on) this.say(LINES.go); }, 2500);

@@ -104,6 +104,10 @@ function setupInput() {
   });
   $('mResume').onclick = closeMenu;
   $('mMap').onclick = openMap;
+  // the big map: hover shows coordinates, click pings that spot for the crew
+  const bm = $('bigMap'), mapXY = (e) => { const r = bm.getBoundingClientRect(), W = HUD.mapWorld(); return { x: ((e.clientX - r.left) / r.width - 0.5) * W, z: ((e.clientY - r.top) / r.height - 0.5) * W }; };
+  bm.addEventListener('mousemove', (e) => { const p = mapXY(e); $('mapXY').textContent = `X ${Math.round(p.x)} · Z ${Math.round(p.z)}`; });
+  bm.addEventListener('click', (e) => { if (!G.crewMode) return; const p = mapXY(e); Crew.pingAt(p.x, p.z); HUD.drawBig(); });
   $('mGfx').onclick = () => { userGfx = true; resScale = 1; G.quality = { high: 'medium', medium: 'low', low: 'high' }[G.quality] || 'high'; G.settings.quality = G.quality; Settings.save(); applyQuality(); };
   $('mSnd').onclick = () => { Sound.init(); Sound.setMuted(!G.muted); $('mSnd').textContent = 'SOUND: ' + (G.muted ? 'OFF' : 'ON'); };
   $('mSet').onclick = () => Menu.openSettings();
@@ -219,7 +223,8 @@ function step(dt) {
   if (G.mode === 'play') {
     const mapOpen = !$('mapView').classList.contains('hide');
     if (hit('Escape', 'KeyP') && G.frame - menuFrame > 10) { if (G.paused) closeMenu(); else openMenu(); }
-    else if (hit('KeyM') && !G.lock) { if (mapOpen) closeMenu(); else if (!G.paused) openMap(); }
+    else if (hit('KeyM', 'Tab') && !G.lock) { if (mapOpen) closeMenu(); else if (!G.paused) openMap(); }
+    if (mapOpen && G.crewMode && G.frame % 10 === 0) HUD.drawBig();
   }
   if (G.mode === 'title') {
     G.t += dt;

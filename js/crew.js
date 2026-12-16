@@ -645,7 +645,7 @@ export const Crew = {
     G.onKO = () => this.goDown();
     G.onBusted = () => {};
     Player.rideUpdate = (dt) => this.rideUpdate(dt);
-    this.addChat('', 'T or Enter to chat · X to ping · Tab to change camera · 1-3 weapons · R reload', 'sys');
+    this.addChat('', 'T or Enter to chat · X to ping · Tab for the big map (click it to ping a spot, or type /ping x z) · V changes the car camera · Shift for nitro · 1-3 weapons · 4 fists · G grenade', 'sys');
     // your own kit from that run (each player keeps their own copy of the save)
     const mine = this.runId && Runs.get(this.runId), kit = mine && mine.kit;
     if (kit) setTimeout(() => {
@@ -874,6 +874,9 @@ export const Crew = {
   goDown() {
     if (Outbreak.downed) return;
     if (Player.car) Player.leaveCar(); if (Player.rideCar) this.exitRide();
+    // your guns and ammo are kept for when you're back up (they're only put away while you're down)
+    const inv = {}; for (const [k, v] of Object.entries(Outbreak.inv)) inv[k] = { mag: v.mag, res: v.res };
+    this.kept = { inv, cur: Outbreak.cur, fists: !Outbreak.cur };
     Outbreak.downed = true; G.downed = true; Fight.hp = 0; Outbreak.dropAll();
     if (this.carrying()) { Net.send('drop', { x: Player.pos.x, z: Player.pos.z }); if (Net.isHost()) this.hostBomb({ st: 'item', x: Player.pos.x, z: Player.pos.z }); }
     Player.human._down = null; // fall from standing
@@ -885,9 +888,19 @@ export const Crew = {
     getUp(Player.human, Player.human.root); Player.human.root.position.y = 0;
     if (x !== undefined && !pointBlocked(x, z, 0.4)) Player.teleport(x, z, Player.heading);
     if (Truck.on && x !== undefined && Truck.pos && hyp(x, z, Truck.pos.x, Truck.pos.z) < 7) Truck.board(this.slot || 0);
-    Outbreak.give('pistol', 24); Outbreak.equip('pistol');
+    this.restoreKit();
     document.getElementById('downed').classList.add('hide');
     HUD.banner('BACK ON YOUR FEET', by ? `${by} made dua for you` : 'The crew regroups', false, 2600); Sound.chime();
+  },
+  restoreKit() {
+    const k = this.kept; this.kept = null;
+    if (k && Object.keys(k.inv).length) {
+      for (const [g, v] of Object.entries(k.inv)) if (GUNS[g]) Outbreak.inv[g] = { mag: v.mag, res: v.res };
+      if (k.cur && Outbreak.inv[k.cur]) { Outbreak.equip(k.cur); Outbreak.fistsByChoice = false; } else Outbreak.holster(true);
+      // an empty gun still gets a magazine, so you're never back up with nothing
+      const c = Outbreak.cur && Outbreak.inv[Outbreak.cur]; if (c && c.mag + c.res === 0) c.mag = GUNS[Outbreak.cur].mag;
+    } else { Outbreak.give('pistol', 24); Outbreak.equip('pistol'); }
+    Outbreak.updateWeaponHud();
   },
   reviveAll(m) {
     if (m.trk) { if (Outbreak.downed) this.revive(); Truck.board(this.slot || 0); Fight.hp = Math.max(Fight.hp, 70); if (!Outbreak.inv.pistol) Outbreak.give('pistol', 24); return; }
@@ -1310,7 +1323,8 @@ export const Crew = {
   },
   closeChat(send) {
     const inp = document.getElementById('chatIn');
-    if (send) this.say(inp.value);
+    const pm = send && /^\s*\/ping\s+(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)\s*$/i.exec(inp.value);
+    if (pm) { this.pingAt(+pm[1], +pm[2]); inp.value = ''; } else if (send) this.say(inp.value);
     this.typing = false; inp.blur();
     document.getElementById('chatRow').classList.add('hide'); document.getElementById('chatBox').classList.remove('open');
     document.getElementById('c').focus(); G.lockPointer && G.lockPointer();
@@ -1321,12 +1335,18 @@ export const Crew = {
     let x, z;
     if (d.y < -0.02) { const t = Math.min(250, cam.position.y / -d.y); x = cam.position.x + d.x * t; z = cam.position.z + d.z * t; }
     else { x = cam.position.x + d.x * 120; z = cam.position.z + d.z * 120; }
+    this.pingAt(x, z);
+  },
+  // ping any spot (from the big map, or typed as /ping x z in chat)
+  pingAt(x, z) {
+    x = clamp(x, -1100, 1100); z = clamp(z, -1100, 1100);
     Net.send('ping', { x: +x.toFixed(1), z: +z.toFixed(1) }); this.showPing(x, z, Net.name);
   },
   showPing(x, z, who) {
     const pm = this.pingMarkers[this.pingI = ((this.pingI || 0) + 1) % this.pingMarkers.length];
     pm.set(x, z, 2.2, '#3fd8ff'); pm.until = G.t + 8;
-    this.addChat('', `${who} pinged the map`, 'sys'); Sound.tone(1500, 0.12, 'sine', 0.05); Sound.tone(1900, 0.12, 'sine', 0.05, 0.1);
+    G.mapPings = (G.mapPings || []).filter((p) => G.t < p.until); G.mapPings.push({ x, z, who, until: G.t + 12 });
+    this.addChat('', `${who} pinged the map at X ${Math.round(x)} · Z ${Math.round(z)} (${Math.round(hyp(x, z, Player.pos.x, Player.pos.z))} m away)`, 'sys'); Sound.tone(1500, 0.12, 'sine', 0.05); Sound.tone(1900, 0.12, 'sine', 0.05, 0.1);
   },
   // ---- the end ----
   playSecs() { return Net.isHost() || !this.elAt ? (Date.now() - this.startT) / 1000 : this.elBase + (Date.now() - this.elAt) / 1000; },

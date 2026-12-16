@@ -141,7 +141,7 @@ export const Outbreak = {
       const glow = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.75, 40).rotateX(-Math.PI / 2), ringMat('#3fe0c8')); glow.position.y = 0.05; g.add(glow);
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 7, 6), ringMat('#3fe0c8')); beam.position.y = 3.5; g.add(beam);
       g.position.set(s.x, y, s.z); scene.add(g);
-      const m = { x: s.x, z: s.z, g, glow, icon: { x: s.x, z: s.z, c: '#3fe0c8', r: 4.5, edge: true } };
+      const m = { x: s.x, z: s.z, g, glow, icon: { x: s.x, z: s.z, c: '#e8262f', r: 4.5, edge: true, plus: true } };
       this.mats.push(m); icons.push(m.icon);
     }
     G.mapIcons = icons;

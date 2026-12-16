@@ -17,6 +17,8 @@ The single-player story mode has been removed: the game is multiplayer only now.
 - **The shipment truck:** a whole chapter in the back of a hijacked box truck while Muhammad drives the long way to the port. The broken shutter keeps rolling up, the sides have holes to shoot through, and there's a roadblock, a bus to push past and a checkpoint where you mustn't make a sound
 - **Hardly any cars:** no traffic, and most cars are burnt-out wrecks. The crew gets one weak starter car with little fuel, which comes back each chapter if it's destroyed
 - **Fight your way:** press 4 to put the guns away and fight with fists and kicks (or a cricket bat, if you find one) to save ammo. G throws a grenade
+- **Nitro:** every sports car has it and about one ordinary car in five does too (hold Shift, watch the purple bar). In the outbreak a few abandoned cars still run, and sports cars are rarer finds
+- **Prayer mats** show as a red plus on the minimap and the big map, and getting revived gives you back all your guns and ammo
 - **Fires:** the infected knock over grills, lamps and gas cans, and the city burns. New fires start while you play, and standing in one hurts
 - A short opening montage shows how people turned, and how the fires started
 - **Saved runs:** progress saves at every new objective, and from SAVE PROGRESS in the pause menu. The **Runs** panel on the Crew Online screen lists every run with its chapter, progress, time played, an estimate of the time left to beat it, and who you played with. Jump back in by hosting the run again (your old crew sees it in their own Runs list), or join them if they're already playing. Your guns, grenades and bat come back with you
@@ -60,8 +62,10 @@ The single-player story mode has been removed: the game is multiplayer only now.
 | G | Throw a grenade |
 | B / right mouse | Block |
 | Q | Dodge roll |
-| Tab | Change camera; in a car this includes first-person from the driver's seat |
-| M | City map |
+| Tab / M | Big city map: hover for coordinates, click to ping a spot for your crew (or type `/ping x z` in chat) |
+| V (in a car) | Change camera, including first-person from the driver's seat |
+| O (on foot) | Change camera |
+| Shift (in a car) | Nitro, on cars that have it |
 | Right mouse (armed) | Aim down the sights |
 | Esc / P | Pause menu (graphics and sound settings, leave the crew) |
 

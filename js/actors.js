@@ -691,6 +691,9 @@ function addScorch(x, z) {
 export class Vehicle {
   constructor(type, color) {
     this.type = type;
+    // nitro: every sports car has it, and about one ordinary car in five
+    this.nitroMax = BASE[type] === 'sports' ? 1 : ['sedan', 'hatch', 'suv', 'ev', 'taxi'].includes(type) && Math.random() < 0.2 ? 0.6 : 0;
+    this.nitro = this.nitroMax; this.boost = false;
     const g = carGeos(type);
     this.P = g.P; this.spec = Object.assign({}, g.P, OVR[type] || {});
     this.color = color;
@@ -763,8 +766,13 @@ export class Vehicle {
     this.yawV *= Math.exp(-2.6 * dt);
     const fx = this.fx, fz = this.fz, rx = -fz, rz = fx;
     let along = this.vx * fx + this.vz * fz, lat = this.vx * rx + this.vz * rz;
-    const prev = along, vmax = s.max * (0.55 + 0.45 * eng);
-    if (thr > 0) along += s.acc * eng * thr * Math.max(0.08, 1 - Math.max(0, along) / vmax) * dt;
+    // nitro: a hard shove and a higher top speed while it lasts, then it slowly refills
+    const nos = this.boost && thr > 0 && this.nitro > 0 && !this.wreck && this.air <= 0.25;
+    if (nos) this.nitro = Math.max(0, this.nitro - dt / 4); else if (this.nitroMax) this.nitro = Math.min(this.nitroMax, this.nitro + dt / 45);
+    this.nosOn = nos;
+    const prev = along, vmax = s.max * (0.55 + 0.45 * eng) * (nos ? 1.35 : 1);
+    if (thr > 0) along += s.acc * eng * thr * (nos ? 1.9 : 1) * Math.max(0.08, 1 - Math.max(0, along) / vmax) * dt;
+    if (nos && G.fx && Math.random() < 0.7) { const bx = this.pos.x - this.fx * (this.P.L / 2 + 0.2), bz = this.pos.z - this.fz * (this.P.L / 2 + 0.2); G.fx.emit('fire', bx, (this.y || 0) + 0.35, bz, 2, 0.15); }
     else if (thr < 0) { if (along > 0.5) along -= s.brake * -thr * dt; else if (along > -s.max * 0.3) along += thr * s.acc * 0.6 * dt; }
     along -= along * 0.06 * dt;
     if (!thr) along -= Math.sign(along) * Math.min(Math.abs(along), 2.2 * dt);
@@ -1080,7 +1088,7 @@ function spawnParked(v, focus, near) {
     if (G.vehicles.some((o) => o !== v && o.alive && hyp(o.pos.x, o.pos.z, sp.x, sp.z) < 8)) continue;
     if (G.npcs.some((n) => hyp(n.pos.x, n.pos.z, sp.x, sp.z) < 6)) continue;
     v.place(sp.x, sp.z, sp.h + (Math.random() < 0.5 ? 0 : Math.PI)); v.kind = 'parked'; v.ai = null; v.mesh.visible = true;
-    if (G.fewCars && !v.wreck) v.burnOut(); // the outbreak: abandoned cars are burnt-out shells
+    if (G.fewCars && !v.wreck) { if (v.rare || (!v.bike && BASE[v.type] !== 'sports' && Math.random() < 0.07)) { v.fuel = v.rare ? 60 : 15 + Math.random() * 35; v.hp = v.rare ? 80 : 45 + Math.random() * 30; } else v.burnOut(); } // the outbreak: most abandoned cars are burnt-out shells
     return true;
   }
   v.place(0, -9999, 0); v.mesh.visible = false;
@@ -1337,7 +1345,7 @@ export const Actors = {
     // parked pool: recycle cars the player has left far behind
     for (let i = 0; i < this.parked.length; i++) {
       let v = this.parked[i];
-      if (!v.alive) { const t = randomCarType(); v = this.parked[i] = new Vehicle(t === 'taxi' ? 'sedan' : t, pick(CAR_COLS)); spawnParked(v, F, false); continue; }
+      if (!v.alive) { const t = randomCarType(), rare = G.fewCars && Math.random() < 0.04; v = this.parked[i] = rare ? new Vehicle('sports', pick(['#d4202f', '#f2c230', '#1d1d22', '#2f7ae0'])) : new Vehicle(t === 'taxi' ? 'sedan' : t, pick(CAR_COLS)); v.rare = rare; spawnParked(v, F, false); continue; }
       if (v.kind === 'parked' && G.player.car !== v && hyp(v.pos.x, v.pos.z, F.x, F.z) > 260) { if (v.wreck && !v.owned) { v.remove(); continue; } spawnParked(v, F, false); }
     }
     // parked & temp cars slow to a stop; remove temp cars far away

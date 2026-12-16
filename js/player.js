@@ -36,7 +36,8 @@ export const Player = {
     const sens = (G.aiming ? 0.6 : 1) * ((G.settings && G.settings.sens) || 1); // finer control while aiming down the sights
     if (G.settings && G.settings.invertY) ldy = -ldy;
     if (ldx || ldy) { this.camYaw -= ldx * 0.0028 * sens; this.camPitch = clamp(this.camPitch + ldy * 0.0022 * sens, this.fp() ? -1.2 : G.armed ? -0.6 : -0.2, 1.15); this.lastLook = G.t; }
-    if (!lock && hit('Tab')) this.cycleView();
+    if (!lock && (this.car || this.rideCar || this.plane) && hit('KeyV')) this.cycleView();
+    else if (!lock && !this.car && !this.rideCar && !this.plane && hit('KeyO')) this.cycleView();
     G.lastAxis = ax;
     if (this.rideCar) { this.rideUpdate && this.rideUpdate(dt); return; }
     if (G.jack || this.plane) { if (G.jack) HUD.prompt(null); return; }
@@ -85,6 +86,8 @@ export const Player = {
     const c = this.car;
     if (!c.alive) { this.car = null; this.human.root.visible = true; return; }
     const hb = key('Space') || G.tbtn.brake;
+    c.boost = !lock && (key('ShiftLeft') || key('ShiftRight') || G.tbtn.run);
+    if (c.boost && c.nitro > 0 && c.nitroMax && !this._nosT) { this._nosT = 1; Sound.whoosh && Sound.whoosh(); } if (!c.nosOn) this._nosT = 0;
     c.drive(dt, lock ? 0 : ax.y, lock ? 0 : -ax.x, lock || hb);
     this.pos.copy(c.pos); this.speed = Math.abs(c.speed);
     if (c.impact > 6) { Sound.crash(c.impact); this.shake = Math.min(1, c.impact / 18); }
@@ -173,7 +176,7 @@ export const Player = {
     this.fov = damp(this.fov, f, 3, dt);
     if (Math.abs(G.camera.fov - this.fov) > 0.02) { G.camera.fov = this.fov; G.camera.updateProjectionMatrix(); }
   },
-  // ---- camera views: Tab (or CAM on touch) cycles them ----
+  // ---- camera views: V in a car (O on foot, or CAM on touch) cycles them ----
   views: { foot: ['Third person', 'Far', 'First person'], car: ['Chase', 'Far chase', 'Driver seat', 'Hood'], plane: ['Chase', 'Cockpit'] },
   viewI: { foot: 0, car: 0, plane: 0 },
   viewKind() { return this.plane ? 'plane' : this.car || this.rideCar ? 'car' : 'foot'; },
